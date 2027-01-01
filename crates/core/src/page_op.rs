@@ -56,10 +56,12 @@ pub const NO_ACTIVE_TAB: &str = "no active tab; run `goto <url>` first";
 /// where the engine suppresses `LoadFailed`) without modifying `crates/engine`.
 pub const GOTO_VERIFY_JS: &str = "(() => { const h = String(location.href || ''); if (!h.startsWith('chrome-error://')) return { ok: true }; const c = (document.querySelector('.error-code') || document.querySelector('#main-message'))?.textContent?.trim() || 'chrome-error'; return { ok: false, error: c }; })()";
 
-/// Guard point in a `Type` [`PageOp`] where the live agent policy layer must re-verify origin
-/// pinning before emitting typing or submission CDP commands.
+/// Guard point in a `Click` or `Type` [`PageOp`] where the live agent policy layer must re-verify
+/// origin pinning and caller liveness before emitting action CDP commands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TypeGuardStage {
+pub enum ActionGuardStage {
+    /// Immediately after `resolve_target_js` (`ClickResolve`) and before `Input.dispatchMouseEvent`.
+    BeforeClickDispatch,
     /// Immediately after `focus_target_js` (`TypeFocus`) and before `Input.insertText`.
     BeforeInsertText,
     /// After `Input.insertText` (`TypeInsert` / `StateReadback`) and before `Enter` (`submit: true`).
@@ -288,17 +290,29 @@ impl PageOp {
         matches!(self, PageOp::Eval { kind: EvalKind::Snapshot, .. })
     }
 
-    /// Classifies an incoming `CdpResult` on a `Type` state machine step so the live agent policy
-    /// layer can enforce origin pinning immediately before `Input.insertText` (`TypeFocus`) and
-    /// before `Enter` (`TypeInsert { submit: true }` / `StateReadback { enter: true }`).
-    pub fn type_guard_stage(&self, cdp_id: u64) -> Option<TypeGuardStage> {
+    /// True when this operation reads untrusted page content back to the caller (`Eval`, `Snapshot`,
+    /// `Text`, `Screenshot`) so completion can re-taint `EgressGuard` on mid-read navigation.
+    pub fn is_read_op(&self) -> bool {
+        matches!(
+            self,
+            PageOp::Eval { kind: EvalKind::Raw | EvalKind::Snapshot | EvalKind::Text(_), .. }
+                | PageOp::Screenshot { .. }
+        )
+    }
+
+    /// Classifies an incoming `CdpResult` on a `Click` or `Type` state machine step so the live
+    /// agent policy layer can enforce origin pinning and caller liveness immediately before
+    /// `Input.dispatchMouseEvent` (`ClickResolve`), `Input.insertText` (`TypeFocus`), and `Enter`
+    /// (`TypeInsert { submit: true }` / `StateReadback { enter: true }`).
+    pub fn action_guard_stage(&self, cdp_id: u64) -> Option<ActionGuardStage> {
         match self {
-            PageOp::TypeFocus { cdp_id: id, .. } if *id == cdp_id => Some(TypeGuardStage::BeforeInsertText),
+            PageOp::ClickResolve { cdp_id: id, .. } if *id == cdp_id => Some(ActionGuardStage::BeforeClickDispatch),
+            PageOp::TypeFocus { cdp_id: id, .. } if *id == cdp_id => Some(ActionGuardStage::BeforeInsertText),
             PageOp::TypeInsert { cdp_id: id, submit: true, .. }
             | PageOp::StateReadback { cdp_id: id, enter: true, .. }
                 if *id == cdp_id =>
             {
-                Some(TypeGuardStage::BeforeSubmitEnter)
+                Some(ActionGuardStage::BeforeSubmitEnter)
             }
             _ => None,
         }

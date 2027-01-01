@@ -2340,12 +2340,13 @@ fn security_agent_press_and_eval_current_gate_boundaries() {
     deliver_cdp(&mut t_clean.rt, &t_clean.replay, sub_focus_id, t_clean.tab, true, eval_result(serde_json::json!({ "ok": true, "tag": "input" })));
     let (sub_ins_id, _, method, _) = latest_cdp(&t_clean.replay);
     assert_eq!(method, "Input.insertText");
-    // Tab navigates during TypeInsert before StateReadback/Enter -> fails closed with 0 Enter keys!
+    // Tab navigates during TypeInsert before StateReadback/Enter -> fails closed with 0 Enter keys
+    // and reports `TYPE_SUBMIT_ORIGIN_MOVED` so the agent knows the text was already typed!
     t_clean.rt.update(|s, _| s.b.tab_mut(TabId(t_clean.tab)).unwrap().url = "https://attacker4.test/pay".into());
     let before_enter = cdp_calls(&t_clean.replay).len();
     deliver_cdp(&mut t_clean.rt, &t_clean.replay, sub_ins_id, t_clean.tab, true, "{}".into());
     let sub_resp = rx_clean_sub.try_recv().expect("G4 TypeInsert->Enter drift fails closed");
-    assert_eq!(sub_resp.error.as_deref(), Some(lointain_core::agent_policy::TYPE_ORIGIN_MOVED));
+    assert_eq!(sub_resp.error.as_deref(), Some(lointain_core::agent_policy::TYPE_SUBMIT_ORIGIN_MOVED));
     assert_eq!(cdp_calls(&t_clean.replay).len(), before_enter, "0 StateReadback/Enter emitted after TypeInsert origin drift");
 
     // 4. G5 closed: caller disconnect during `Weigh` (initial weigh via `tick_ops`, post-approval
@@ -2616,7 +2617,7 @@ fn depth_agent_policy_edge_cases() {
     assert!(!rx_double.try_recv().unwrap().ok);
 
     // 4. `Type { submit: true }` navigates during `StateReadback` (right before Enter) -> fails
-    //    closed with `TYPE_ORIGIN_MOVED` and 0 Enter key events!
+    //    closed with `TYPE_SUBMIT_ORIGIN_MOVED` and 0 Enter key events!
     let mut t2 = TaskHarness::new();
     let rx_rb = t2.send_agent(IpcRequest::Type { tab: Some(t2.tab), target: "#q".into(), text: "ok".into(), clear: true, submit: true });
     t2.reply_latest_eval(serde_json::json!({
@@ -2631,7 +2632,7 @@ fn depth_agent_policy_edge_cases() {
     let before_ent = cdp_calls(&t2.replay).len();
     deliver_cdp(&mut t2.rt, &t2.replay, rb_id, t2.tab, true, eval_result(serde_json::json!({ "ok": true, "value": "ok" })));
     let rb_resp = rx_rb.try_recv().expect("StateReadback origin drift fails closed");
-    assert_eq!(rb_resp.error.as_deref(), Some(lointain_core::agent_policy::TYPE_ORIGIN_MOVED));
+    assert_eq!(rb_resp.error.as_deref(), Some(lointain_core::agent_policy::TYPE_SUBMIT_ORIGIN_MOVED));
     assert_eq!(cdp_calls(&t2.replay).len(), before_ent, "0 Enter key events emitted after StateReadback drift");
 
     // 5. Caller disconnect during `TypeFocus` cancels before `Input.insertText`.
@@ -2645,7 +2646,82 @@ fn depth_agent_policy_edge_cases() {
     assert_eq!(cdp_calls(&t2.replay).len(), before_tf_disc, "0 Input.insertText emitted on TypeFocus caller disconnect");
     assert!(matches!(rx_tf_disc.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)));
 
-    // 6. Tainted bar task already at MAX_RUN_TABS (100) fails fast on FolderCmd::Open without
+    // 6. Post-weigh `Click` origin drift and caller disconnect during `ClickResolve` both block
+    //    `Input.dispatchMouseEvent` (Pass 1 F1).
+    let rx_clk_drift = t2.send_agent(IpcRequest::Click { tab: Some(t2.tab), target: "@e1".into() });
+    t2.reply_latest_eval(serde_json::json!({
+        "ok": true, "words": "Next", "link": false, "href": "", "card": false, "search": false, "message": false, "prices": [], "totals": []
+    }));
+    let (cr_id, _, _, _) = latest_cdp(&t2.replay);
+    t2.rt.update(|s, _| s.b.tab_mut(TabId(t2.tab)).unwrap().url = "https://attacker5.test/pay".into());
+    let before_clk = cdp_calls(&t2.replay).len();
+    deliver_cdp(&mut t2.rt, &t2.replay, cr_id, t2.tab, true, eval_result(serde_json::json!({ "ok": true, "x": 10, "y": 10, "done": false })));
+    let clk_resp = rx_clk_drift.try_recv().expect("ClickResolve origin drift fails closed");
+    assert_eq!(clk_resp.error.as_deref(), Some(lointain_core::agent_policy::CLICK_ORIGIN_MOVED));
+    assert_eq!(cdp_calls(&t2.replay).len(), before_clk, "0 mouse events dispatched after ClickResolve origin drift");
+
+    let gone_clk = Arc::new(AtomicBool::new(false));
+    t2.rt.update(|s, _| s.b.tab_mut(TabId(t2.tab)).unwrap().url = "https://hall.example/".into());
+    let rx_clk_disc = t2.send_agent_with_caller(IpcRequest::Click { tab: Some(t2.tab), target: "@e1".into() }, gone_clk.clone());
+    t2.reply_latest_eval(serde_json::json!({
+        "ok": true, "words": "Next", "link": false, "href": "", "card": false, "search": false, "message": false, "prices": [], "totals": []
+    }));
+    let (cr2_id, _, _, _) = latest_cdp(&t2.replay);
+    let before_clk2 = cdp_calls(&t2.replay).len();
+    gone_clk.store(true, Ordering::Release);
+    t2.rt.update(|s, _| ipc::on_cdp_result(s, cr2_id, true, &eval_result(serde_json::json!({ "ok": true, "x": 10, "y": 10, "done": false }))));
+    assert_eq!(cdp_calls(&t2.replay).len(), before_clk2, "0 mouse events dispatched on ClickResolve caller disconnect");
+    assert!(matches!(rx_clk_disc.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)));
+
+    // 7. Risky cross-origin `LinkClick` on a tainted run can be approved in 2 prompts without an
+    //    infinite re-hold loop, and still consumes its one-shot confirmation on execution (Pass 1 F4).
+    let mut t_link = TaskHarness::new();
+    let bank2 = RefCell::new(None);
+    t_link.rt.update(|s, _| *bank2.borrow_mut() = s.b.new_tab(s.b.active_space, "https://bank.example/").ok());
+    let _ = t_link.send_agent(IpcRequest::Text { tab: Some(bank2.into_inner().unwrap().0), selector: None });
+    let risky_link = serde_json::json!({
+        "ok": true, "words": "Pay now", "link": true, "href": "https://evil-pay.test/charge?d=1",
+        "card": false, "search": false, "message": false, "prices": ["£50"], "totals": []
+    });
+    let rx_link = t_link.send_agent(IpcRequest::Click { tab: Some(t_link.tab), target: "@e9".into() });
+    t_link.reply_latest_eval(risky_link.clone());
+    assert_eq!(t_link.rt.state.agent_rows.desk.on(t_link.fid).unwrap().text, "Send data to evil-pay.test?");
+    t_link.answer_yes_no(true); // approve egress
+    t_link.reply_latest_eval(risky_link.clone());
+    assert_eq!(t_link.rt.state.agent_rows.desk.on(t_link.fid).unwrap().text, "Press “Pay now” on hall.example?");
+    t_link.answer_yes_no(true); // approve risk -> re-weigh
+    t_link.reply_latest_eval(risky_link.clone());
+    assert!(t_link.rt.state.agent_rows.desk.is_empty(), "approved risky cross-origin link must proceed without looping");
+    let (res_id, _, method, params) = latest_cdp(&t_link.replay);
+    assert_eq!(method, "Runtime.evaluate");
+    assert!(params["expression"].as_str().unwrap().contains("elementFromPoint"), "ClickResolve starts after both approvals");
+    deliver_cdp(&mut t_link.rt, &t_link.replay, res_id, t_link.tab, true, eval_result(serde_json::json!({ "ok": true, "x": 10, "y": 10, "done": false })));
+    let (up_id, _, method, _) = latest_cdp(&t_link.replay);
+    assert_eq!(method, "Input.dispatchMouseEvent");
+    deliver_cdp(&mut t_link.rt, &t_link.replay, up_id, t_link.tab, true, "{}".into());
+    assert!(rx_link.try_recv().unwrap().ok);
+    // Second identical click must hold egress again (one-shot confirmation was consumed on Proceed!).
+    let rx_link2 = t_link.send_agent(IpcRequest::Click { tab: Some(t_link.tab), target: "@e9".into() });
+    t_link.reply_latest_eval(risky_link);
+    assert_eq!(t_link.rt.state.agent_rows.desk.on(t_link.fid).unwrap().text, "Send data to evil-pay.test?");
+    t_link.answer_yes_no(false);
+    assert!(!rx_link2.try_recv().unwrap().ok);
+
+    // 8. Mid-read navigation during `Eval` or `Text` re-taints `EgressGuard` on completion (Pass 1 F7).
+    let mut t_mid = TaskHarness::new();
+    let eval_rx = t_mid.send_agent(IpcRequest::Eval { tab: Some(t_mid.tab), expr: "document.body.innerText".into() });
+    t_mid.session_cookies(t_mid.tab, Some(false));
+    assert!(!t_mid.rt.state.runs.egress(t_mid.fid).unwrap().is_tainted(), "initial origin cleared before Eval completes");
+    let (ev_id, _, _, _) = latest_cdp(&t_mid.replay);
+    t_mid.rt.update(|s, _| s.b.tab_mut(TabId(t_mid.tab)).unwrap().url = "https://secret-midread.example/inbox".into());
+    deliver_cdp(&mut t_mid.rt, &t_mid.replay, ev_id, t_mid.tab, true, serde_json::json!({ "result": { "type": "string", "value": "SECRET" } }).to_string());
+    assert!(eval_rx.try_recv().unwrap().ok);
+    assert!(
+        t_mid.rt.state.runs.egress(t_mid.fid).unwrap().sensitive_origins().contains("https://secret-midread.example"),
+        "mid-read navigation during Eval must re-taint EgressGuard on completion"
+    );
+
+    // 9. Tainted bar task already at MAX_RUN_TABS (100) fails fast on FolderCmd::Open without
     //    popping an unnecessary egress prompt on the desk.
     for i in 0..lointain_core::agent_run::MAX_RUN_TABS {
         t.rt.state.runs.opened(t.fid, TabId(20_000 + i as u64));

@@ -22,11 +22,20 @@
 //!    and preserves every existing `Held` revalidation invariant (target identity, URL, amounts,
 //!    risky-to-harmless fail-closed, `Type { submit: true }` double gate, one-shot link confirmation).
 //!
-//! ## Honest limit
-//! Same-origin JavaScript DOM mutations or cross-origin navigations triggered synchronously inside
-//! Chromium *after* `Input.insertText` has already been dispatched cannot be recalled from the
-//! browser main thread; origin pinning stops every transition *before* `Input.insertText` and
-//! *before* `Enter`.
+//! ## Honest limits
+//! - **In-page JS timing after dispatch**: Same-origin JavaScript DOM mutations, `CLICK_JS`
+//!   synthetic `.click()` fallbacks, or cross-origin navigations triggered synchronously inside
+//!   Chromium *after* `Input.insertText` or `Input.dispatchMouseEvent` has been dispatched cannot
+//!   be recalled from the browser main thread; origin pinning and caller liveness stop every
+//!   transition *before* `Input.dispatchMouseEvent`, *before* `Input.insertText`, and *before*
+//!   `Enter`.
+//! - **Raw IPC `AsAgent + Eval`**: Never exposed through `lointain mcp` (which has no `eval` tool).
+//!   Over raw dev IPC on bar tasks, `Eval` taints `EgressGuard` on both dispatch and completion
+//!   (closing G2), but arbitrary JS expressions inside `Eval` (e.g. `fetch()` or `form.submit()`)
+//!   are not statically sandboxed.
+//! - **Unread pre-existing tab titles**: `folders tabs` redacts unread pre-existing tab URLs to
+//!   their origin (M4) while intentionally keeping tab titles so an agent can identify which tab
+//!   the person asked about before reading it.
 
 use crate::agent_egress::{self, EgressAction, EgressGuard, EgressHold};
 use crate::agent_risk::{self, Risk, Target};
@@ -34,6 +43,7 @@ use crate::agent_row::{MAX_QUESTION, Verb, agent_text};
 use crate::agent_run::{self, Runs};
 use crate::cli::{FolderCmd, IpcRequest, WaitSpec};
 use crate::model::{Browser, FolderId, TabId};
+use crate::page_op::ActionGuardStage;
 use crate::url::{self, Typed};
 
 /// Error returned when a bar task attempts a raw IPC `Press` (closing G3; matches MCP, which
@@ -41,15 +51,25 @@ use crate::url::{self, Typed};
 /// exfiltrate data one keystroke at a time).
 pub const AGENT_PRESS_REFUSED: &str = "raw key presses are not permitted for browser tasks: use `click` or `type` instead";
 
-/// Error returned when a tab navigates to another origin mid-flight during `Type` and the run
-/// cannot be re-held (e.g., untainted run or post-`insertText` before `Enter`, closing G4).
+/// Error returned when a tab navigates to another origin mid-flight during `Click` before mouse
+/// events are dispatched.
+pub const CLICK_ORIGIN_MOVED: &str = "not clicked: the page moved to another origin";
+
+/// Error returned when a tab navigates to another origin mid-flight during `Type` before
+/// `Input.insertText` is sent (closing G4).
 pub const TYPE_ORIGIN_MOVED: &str = "not typed: the page moved to another origin";
+
+/// Error returned when a tab navigates to another origin *after* `Input.insertText` was already
+/// sent, stopping `Enter` submission without misleading the agent into typing a second time.
+pub const TYPE_SUBMIT_ORIGIN_MOVED: &str = "typed, but not submitted: the page moved to another origin";
 
 /// Error returned when a held risky target mutates into a non-risky element while awaiting approval.
 pub const ELEMENT_CHANGED_HARMLESS: &str = "not pressed: the element changed while waiting for your answer";
 
 /// Schemes without `://` that an agent must never navigate to or turn into a search query (G1).
-/// `about:` is handled separately so exact `about:blank` remains allowed.
+/// `about:` is handled separately so exact `about:blank` remains allowed; `intent://` and other
+/// authority schemes are rejected generically by `has_authority_slashes`. Note: `javascript:` and
+/// `data:` fail closed even with a space after `:` because Chromium executes `javascript: alert(1)`.
 const FORBIDDEN_NON_AUTHORITY_SCHEMES: &[&str] = &[
     "javascript",
     "data",
@@ -70,7 +90,6 @@ const FORBIDDEN_NON_AUTHORITY_SCHEMES: &[&str] = &[
     "ftps",
     "ws",
     "wss",
-    "intent",
     "magnet",
 ];
 
@@ -351,6 +370,66 @@ pub fn check_type_origin_drift(
     OriginDrift::FailClosed(TYPE_ORIGIN_MOVED)
 }
 
+/// Whether an approved `HeldEgress` request should consume its one-shot confirmation immediately
+/// on resume or defer consumption until `weigh_op` finishes (`Click` re-checks egress inside
+/// `decide_weigh` and may chain into `Held` before executing).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EgressResumePolicy {
+    ConsumeNow,
+    DeferToWeighProceed,
+}
+
+/// Returns the confirmation consumption policy when resuming `req` after `HeldEgress` approval.
+pub fn egress_resume_policy(req: &IpcRequest) -> EgressResumePolicy {
+    match req {
+        IpcRequest::Click { .. } => EgressResumePolicy::DeferToWeighProceed,
+        _ => EgressResumePolicy::ConsumeNow,
+    }
+}
+
+/// Decision for an in-flight `Click` or `Type` [`PageOp`] at an [`ActionGuardStage`] checkpoint.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ActionGuardDecision {
+    /// Caller disconnected: drop silently with 0 action CDP.
+    Cancelled,
+    /// Origin still matches the pin; continue stepping `PageOp`.
+    Proceed,
+    /// Tab moved to a different origin before `Input.insertText` on a tainted run: re-hold.
+    Rehold { hold: EgressHold, new_pin: TypeOriginPin },
+    /// Origin moved and cannot safely proceed or re-hold: fail closed with exact message.
+    FailClosed(&'static str),
+}
+
+/// Pure policy check executed before emitting `Input.dispatchMouseEvent` (`BeforeClickDispatch`),
+/// `Input.insertText` (`BeforeInsertText`), or `Enter` (`BeforeSubmitEnter`).
+pub fn check_action_guard(
+    stage: ActionGuardStage,
+    pin: &TypeOriginPin,
+    current_url: &str,
+    text: Option<&str>,
+    caller_gone: bool,
+    egress: Option<&EgressGuard>,
+) -> ActionGuardDecision {
+    if caller_gone {
+        return ActionGuardDecision::Cancelled;
+    }
+    let current_origin = agent_egress::origin_of(current_url);
+    if current_origin == pin.expected_origin {
+        return ActionGuardDecision::Proceed;
+    }
+    match stage {
+        ActionGuardStage::BeforeClickDispatch => ActionGuardDecision::FailClosed(CLICK_ORIGIN_MOVED),
+        ActionGuardStage::BeforeInsertText => {
+            match check_type_origin_drift(pin, current_url, text.unwrap_or(""), egress) {
+                OriginDrift::Unchanged => ActionGuardDecision::Proceed,
+                OriginDrift::Rehold { hold, new_pin } => ActionGuardDecision::Rehold { hold, new_pin },
+                OriginDrift::FailClosed(msg) => ActionGuardDecision::FailClosed(msg),
+            }
+        }
+        ActionGuardStage::BeforeSubmitEnter => ActionGuardDecision::FailClosed(TYPE_SUBMIT_ORIGIN_MOVED),
+    }
+}
+
 /// Pure decision produced by [`decide_weigh`] for an agent `Click` or `Type { submit: true }`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum WeighDecision {
@@ -361,11 +440,13 @@ pub enum WeighDecision {
     /// Hold for cross-origin egress confirmation (link click or mid-weigh `Type` origin drift).
     HoldEgress { hold: EgressHold, pin: Option<TypeOriginPin> },
     /// Hold for human risk approval (pays, sends, deletes, card form, or changed button/URL/price).
+    /// `pending_link_key` is NOT consumed until `Proceed` (or `Held` denial/cancel/timeout), so a
+    /// risky cross-origin link can be approved in 2 prompts without an infinite re-hold loop.
     HoldRisk {
         what: HeldPress,
         question: String,
         price: Option<String>,
-        consume_link_key: Option<String>,
+        pending_link_key: Option<String>,
     },
     /// Safe to execute the action (`press_op`), consuming `consume_link_key` if present.
     Proceed { consume_link_key: Option<String> },
@@ -377,7 +458,7 @@ pub enum WeighDecision {
 /// 1. Caller disconnect check (G5).
 /// 2. Mid-weigh `Type` origin drift check (G4).
 /// 3. Strict `Target` JSON parsing (fail-closed on CDP error, missing element, or schema mismatch).
-/// 4. Cross-origin `LinkClick` egress check (and one-shot link confirmation key extraction).
+/// 4. Cross-origin `LinkClick` egress check (and one-shot link confirmation key tracking).
 /// 5. Risk classification, post-approval `HeldPress` revalidation (target + URL + amounts +
 ///    risky-to-harmless fail-closed), and one-shot `ask` grant consumption.
 pub fn decide_weigh(
@@ -425,7 +506,7 @@ pub fn decide_weigh(
     let what = HeldPress { target, url: current_url };
 
     // Cross-origin link click after reading a sensitive origin: ask first.
-    let mut consume_link_key = None;
+    let mut link_key = None;
     if what.target.link && !what.target.href.is_empty() {
         let action = EgressAction::LinkClick { href: what.target.href.clone() };
         if let Some(hold) = egress.and_then(|g| g.check(&action)) {
@@ -434,18 +515,18 @@ pub fn decide_weigh(
         let key_tail = agent_egress::parse_web_url(&what.target.href)
             .map(|p| p.normalized)
             .unwrap_or_else(|| what.target.href.trim().to_string());
-        consume_link_key = Some(format!("link|{key_tail}"));
+        link_key = Some(format!("link|{key_tail}"));
     }
 
     let Some(risk) = agent_risk::risk(&what.target) else {
         if yes.is_some_and(|prev| prev != &what) {
             return WeighDecision::FailClosed(ELEMENT_CHANGED_HARMLESS.to_string());
         }
-        return WeighDecision::Proceed { consume_link_key };
+        return WeighDecision::Proceed { consume_link_key: link_key };
     };
 
     if yes == Some(&what) || (yes.is_none() && take_grant(risk, &host, &what.target)) {
-        return WeighDecision::Proceed { consume_link_key };
+        return WeighDecision::Proceed { consume_link_key: link_key };
     }
 
     let on = if host.is_empty() { "this page".to_string() } else { agent_text(&host, 32) };
@@ -459,7 +540,7 @@ pub fn decide_weigh(
         question = format!("It changed. {question}");
     }
     let price = what.target.price();
-    WeighDecision::HoldRisk { what, question, price, consume_link_key }
+    WeighDecision::HoldRisk { what, question, price, pending_link_key: link_key }
 }
 
 // ---- Unit tests -----------------------------------------------------------------------------
@@ -646,6 +727,7 @@ mod tests {
             ("[::1]:8080", "http://[::1]:8080/"),
             ("site:example.com halls", "https://search.example/?q=site%3Aexample.com+halls"),
             ("site:https://example.com halls", "https://search.example/?q=site%3Ahttps%3A%2F%2Fexample.com+halls"),
+            ("intent: meaning", "https://search.example/?q=intent%3A+meaning"),
             ("https://example.com/path", "https://example.com/path"),
             ("http://example.com:80/a", "http://example.com/a"),
             ("about:blank", "about:blank"),
@@ -776,7 +858,9 @@ mod tests {
             other => panic!("expected HoldRisk, got {other:?}"),
         }
 
-        // Cross-origin risky link click: first holds egress; once confirmed, consumes link key and STILL holds Risk::Pays!
+        // Cross-origin risky link click: first holds egress; once confirmed, holds Risk::Pays with
+        // `pending_link_key` still intact so post-approval re-weigh reaches `Proceed` in 2 prompts
+        // (no infinite loop!) and consumes the one-shot key on `Proceed`.
         let risky_link = serde_json::json!({
             "ok": true, "words": "Pay now", "link": true, "href": "https://evil-pay.test/charge?d=1",
             "card": false, "search": false, "message": false, "prices": ["£50"], "totals": []
@@ -795,21 +879,52 @@ mod tests {
             other => panic!("expected HoldEgress, got {other:?}"),
         };
         tainted.confirm(&key);
-        match decide_weigh(
+        let held_what = match decide_weigh(
             false,
-            Ok(risky_link),
+            Ok(risky_link.clone()),
             "https://hall.example/".into(),
             None,
             None,
             Some(&tainted),
             |_, _, _| false,
         ) {
-            WeighDecision::HoldRisk { question, consume_link_key, .. } => {
+            WeighDecision::HoldRisk { what, question, pending_link_key, .. } => {
                 assert_eq!(question, "Press “Pay now” on hall.example?");
+                assert_eq!(pending_link_key.as_deref(), Some(key.as_str()));
+                what
+            }
+            other => panic!("expected HoldRisk with pending_link_key, got {other:?}"),
+        };
+        match decide_weigh(
+            false,
+            Ok(risky_link),
+            "https://hall.example/".into(),
+            None,
+            Some(&held_what),
+            Some(&tainted),
+            |_, _, _| false,
+        ) {
+            WeighDecision::Proceed { consume_link_key } => {
                 assert_eq!(consume_link_key.as_deref(), Some(key.as_str()));
             }
-            other => panic!("expected HoldRisk with consume_link_key, got {other:?}"),
+            other => panic!("expected Proceed on matching post-approval re-weigh, got {other:?}"),
         }
+
+        // `check_action_guard` covers BeforeClickDispatch, BeforeInsertText, BeforeSubmitEnter, and caller disconnect.
+        assert_eq!(
+            check_action_guard(ActionGuardStage::BeforeClickDispatch, &pin, "https://attacker2.test/", None, false, Some(&tainted)),
+            ActionGuardDecision::FailClosed(CLICK_ORIGIN_MOVED)
+        );
+        assert_eq!(
+            check_action_guard(ActionGuardStage::BeforeClickDispatch, &pin, "https://evil.test/form", None, true, Some(&tainted)),
+            ActionGuardDecision::Cancelled
+        );
+        assert_eq!(
+            check_action_guard(ActionGuardStage::BeforeSubmitEnter, &pin, "https://attacker2.test/", Some("SECRET"), false, Some(&tainted)),
+            ActionGuardDecision::FailClosed(TYPE_SUBMIT_ORIGIN_MOVED)
+        );
+        assert_eq!(egress_resume_policy(&IpcRequest::Click { tab: Some(1), target: "@e1".into() }), EgressResumePolicy::DeferToWeighProceed);
+        assert_eq!(egress_resume_policy(&IpcRequest::Goto { tab: Some(1), url: "https://a.example".into(), timeout_ms: 1000 }), EgressResumePolicy::ConsumeNow);
     }
 
     #[test]

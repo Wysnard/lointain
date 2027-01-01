@@ -27,10 +27,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-use lointain_core::agent_policy::{self, HeldPress, OriginDrift, TypeOriginPin, WeighDecision};
+use lointain_core::agent_policy::{self, ActionGuardDecision, EgressResumePolicy, HeldPress, OriginDrift, TypeOriginPin, WeighDecision};
 use lointain_core::cli::{FolderCmd, FolderInfo, IpcRequest, IpcResponse, SpaceInfo, StatusInfo, TabInfo};
 use lointain_core::commands::Action;
-use lointain_core::page_op::{self, OpEffect, OpEvent, PageOp, PageRequest, TypeGuardStage, resolved_target};
+use lointain_core::page_op::{self, OpEffect, OpEvent, PageOp, PageRequest, resolved_target};
 use lointain_core::url::{self, Typed};
 use lointain_core::{SpaceColor, TabId};
 use lointain_engine::Command;
@@ -516,10 +516,11 @@ pub fn send_request_watched_typed(
 
 // ---- In-flight async page operations (CDP / Goto / Wait) -------------------------------------
 
-/// Origin pin and caller state carried by an active bar-task `Type` page operation so
-/// `TypeFocus` (before `Input.insertText`) and `TypeInsert`/`StateReadback` (before `Enter`)
-/// re-verify origin pinning (closing G4) and caller liveness.
-struct TypeGuard {
+/// Origin pin and caller state carried by an active bar-task `Click` or `Type` page operation so
+/// `ClickResolve` (before `Input.dispatchMouseEvent`), `TypeFocus` (before `Input.insertText`),
+/// and `TypeInsert`/`StateReadback` (before `Enter`) re-verify origin pinning (closing G4 +
+/// post-weigh Click drift) and caller liveness.
+struct ActionGuard {
     fid: lointain_core::FolderId,
     pin: TypeOriginPin,
     req: Box<IpcRequest>,
@@ -533,7 +534,7 @@ enum ActiveOp {
         op: PageOp,
         origin: Instant,
         read_run: Option<(lointain_core::FolderId, TabId, String)>,
-        type_guard: Option<TypeGuard>,
+        action_guard: Option<ActionGuard>,
         reply: mpsc::Sender<IpcResponse>,
     },
     /// An agent is about to press something: the page is asked what it is.
@@ -549,12 +550,14 @@ enum ActiveOp {
         reply: mpsc::Sender<IpcResponse>,
     },
     /// The press waits for the person's yes (`agent_rows::hold`). It has no time of its own: the
-    /// question has.
+    /// question has. `pending_link_key` is held until `Proceed` or consumed on denial/cancel/timeout
+    /// so a risky cross-origin link can be approved without an infinite re-hold loop.
     Held {
         answer: mpsc::Receiver<IpcResponse>,
         fid: lointain_core::FolderId,
         what: HeldPress,
         origin_pin: Option<TypeOriginPin>,
+        pending_link_key: Option<String>,
         asked: Asked,
         req: Box<IpcRequest>,
         caller: Arc<AtomicBool>,
@@ -720,7 +723,8 @@ fn push_op(op: ActiveOp) {
 
 /// Ends every op whose run is over or whose tab left the run's folder: an agent learns nothing
 /// more about a page once its token stops reaching it.
-fn drop_lapsed_ops(s: &State) {
+fn drop_lapsed_ops(s: &mut State) {
+    let mut dropped_keys = Vec::new();
     OPS.with(|o| {
         let ops = std::mem::take(&mut *o.borrow_mut());
         let mut kept = Vec::with_capacity(ops.len());
@@ -733,11 +737,19 @@ fn drop_lapsed_ops(s: &State) {
             if live {
                 kept.push((tag, op));
             } else {
+                if let ActiveOp::Held { fid, pending_link_key: Some(ref key), .. } = op {
+                    dropped_keys.push((fid, key.clone()));
+                }
                 op.reply_err(lointain_core::agent_run::REFUSED);
             }
         }
         *o.borrow_mut() = kept;
     });
+    for (fid, key) in dropped_keys {
+        if let Some(g) = s.runs.egress_mut(fid) {
+            g.consume_confirmation(&key);
+        }
+    }
     sync_active_flag();
 }
 
@@ -811,14 +823,18 @@ fn apply_page_effects(
                 wake = Some(wake.map_or(d, |cur| cur.min(d)));
             }
             OpEffect::Complete(resp) => {
-                // Also taint from the snapshot's returned URL in case the tab navigated mid-read.
-                if is_snapshot
-                    && resp.ok
+                // Re-taint on completion for every read op (`Eval`, `Text`, `Screenshot`, `Snapshot`)
+                // so a mid-read navigation to a sensitive origin never escapes `EgressGuard` (G2).
+                if resp.ok
                     && let Some((fid, tab, tok)) = read_run
                     && s.runs.folder(tok, &s.b) == Some(*fid)
-                    && let Some(snap_url) = resp.data.as_ref().and_then(|d| d["url"].as_str())
                 {
-                    note_agent_read_url(s, *fid, *tab, tok, snap_url);
+                    note_agent_read(s, *fid, *tab, tok);
+                    if is_snapshot
+                        && let Some(snap_url) = resp.data.as_ref().and_then(|d| d["url"].as_str())
+                    {
+                        note_agent_read_url(s, *fid, *tab, tok, snap_url);
+                    }
                 }
                 let _ = reply.send(resp);
             }
@@ -841,12 +857,13 @@ fn start_page_op_raw(
     s: &mut State,
     tab: u64,
     req: PageRequest,
-    type_guard: Option<TypeGuard>,
+    action_guard: Option<ActionGuard>,
     reply: mpsc::Sender<IpcResponse>,
 ) -> (Option<ActiveOp>, Option<Duration>) {
     let origin = Instant::now();
     let is_snapshot = matches!(req, PageRequest::Snapshot { .. });
-    let read_run = if is_snapshot {
+    let is_read = matches!(req, PageRequest::Snapshot { .. } | PageRequest::Text { .. } | PageRequest::Screenshot { .. } | PageRequest::Eval { .. });
+    let read_run = if is_read {
         SERVING.with(|r| r.borrow().clone()).and_then(|(tok, t)| {
             let fid = s.runs.folder(&tok, &s.b)?;
             crate::agent_rows::is_task(s, fid).then(|| (fid, t.unwrap_or(TabId(tab)), tok))
@@ -857,7 +874,7 @@ fn start_page_op_raw(
     let timeout_override = OP_TIMEOUT.get();
     let (next, effects) = PageOp::start_with_timeout(tab, req, timeout_override, 0, &mut next_cdp_id);
     let wake = apply_page_effects(s, effects, is_snapshot, &read_run, &reply);
-    let active = next.map(|op| ActiveOp::Page { op, origin, read_run, type_guard, reply });
+    let active = next.map(|op| ActiveOp::Page { op, origin, read_run, action_guard, reply });
     (active, wake)
 }
 
@@ -872,45 +889,44 @@ fn start_page_op(s: &mut State, tx: &mut Tx, tab: u64, req: PageRequest, reply: 
     }
 }
 
-/// Steps a single [`ActiveOp::Page`] with `event` at `now`, enforcing mid-flight `Type` origin
-/// pinning (G4) before `Input.insertText` and before `Enter`, executing emitted effects, and
-/// returning the updated op (if still in flight) plus any wakeup cadence.
+/// Steps a single [`ActiveOp::Page`] with `event` at `now`, delegating action checkpoints
+/// (`ClickResolve`, `TypeFocus`, `TypeInsert`, `StateReadback`) to [`agent_policy::check_action_guard`].
 fn step_page_active(
     s: &mut State,
     op: PageOp,
     origin: Instant,
     read_run: Option<(lointain_core::FolderId, TabId, String)>,
-    mut type_guard: Option<TypeGuard>,
+    mut action_guard: Option<ActionGuard>,
     reply: mpsc::Sender<IpcResponse>,
     event: OpEvent<'_>,
     now: Instant,
 ) -> (Option<ActiveOp>, Option<Duration>) {
     if let OpEvent::CdpResult { id, .. } = event
-        && let Some(stage) = op.type_guard_stage(id)
-        && let Some(guard) = type_guard.take()
+        && let Some(stage) = op.action_guard_stage(id)
+        && let Some(guard) = action_guard.take()
     {
-        if guard.caller.load(Ordering::Acquire) {
-            return (None, None);
-        }
         let current_url = s.b.tab(TabId(op.tab())).map(|t| t.url.clone()).unwrap_or_default();
         let text = match &*guard.req {
-            IpcRequest::Type { text, .. } => text.as_str(),
-            _ => "",
+            IpcRequest::Type { text, .. } => Some(text.as_str()),
+            _ => None,
         };
-        match agent_policy::check_type_origin_drift(&guard.pin, &current_url, text, s.runs.egress(guard.fid)) {
-            OriginDrift::Unchanged => {
-                type_guard = Some(guard);
+        match agent_policy::check_action_guard(
+            stage,
+            &guard.pin,
+            &current_url,
+            text,
+            guard.caller.load(Ordering::Acquire),
+            s.runs.egress(guard.fid),
+        ) {
+            ActionGuardDecision::Cancelled => return (None, None),
+            ActionGuardDecision::Proceed => {
+                action_guard = Some(guard);
             }
-            OriginDrift::Rehold { hold, new_pin } if stage == TypeGuardStage::BeforeInsertText => {
+            ActionGuardDecision::Rehold { hold, new_pin } => {
                 let held = hold_egress_op(s, guard.fid, hold, Some(new_pin), guard.req, guard.caller, reply);
                 return (Some(held), Some(Duration::from_millis(50)));
             }
-            OriginDrift::Rehold { .. } => {
-                // Text was already inserted before redirect; fail closed without sending Enter.
-                let _ = reply.send(IpcResponse::err(agent_policy::TYPE_ORIGIN_MOVED));
-                return (None, None);
-            }
-            OriginDrift::FailClosed(msg) => {
+            ActionGuardDecision::FailClosed(msg) => {
                 let _ = reply.send(IpcResponse::err(msg));
                 return (None, None);
             }
@@ -920,7 +936,7 @@ fn step_page_active(
     let is_snapshot = op.is_snapshot();
     let (next, effects) = op.step(event, now_ms, &mut next_cdp_id);
     let wake = apply_page_effects(s, effects, is_snapshot, &read_run, &reply);
-    let active = next.map(|op| ActiveOp::Page { op, origin, read_run, type_guard, reply });
+    let active = next.map(|op| ActiveOp::Page { op, origin, read_run, action_guard, reply });
     (active, wake)
 }
 
@@ -932,8 +948,8 @@ fn dispatch_page_event(s: &mut State, event: OpEvent<'_>) {
     drop_lapsed_ops(s);
     let now = Instant::now();
     step_ops(|op, next_ops| match op {
-        ActiveOp::Page { op, origin, read_run, type_guard, reply } => {
-            if let (Some(next), _) = step_page_active(s, op, origin, read_run, type_guard, reply, event, now) {
+        ActiveOp::Page { op, origin, read_run, action_guard, reply } => {
+            if let (Some(next), _) = step_page_active(s, op, origin, read_run, action_guard, reply, event, now) {
                 next_ops.push(next);
             }
         }
@@ -954,8 +970,8 @@ pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
                 next_ops.push(next);
             }
         }
-        ActiveOp::Page { op, origin, read_run, type_guard, reply } => {
-            if let (Some(next), _) = step_page_active(s, op, origin, read_run, type_guard, reply, OpEvent::CdpResult { id, ok, result }, now) {
+        ActiveOp::Page { op, origin, read_run, action_guard, reply } => {
+            if let (Some(next), _) = step_page_active(s, op, origin, read_run, action_guard, reply, OpEvent::CdpResult { id, ok, result }, now) {
                 next_ops.push(next);
             }
         }
@@ -1051,7 +1067,7 @@ fn weighed(
     let decision = agent_policy::decide_weigh(
         caller.load(Ordering::Acquire),
         said,
-        current_url,
+        current_url.clone(),
         type_context,
         yes.as_ref(),
         egress.as_ref(),
@@ -1064,12 +1080,7 @@ fn weighed(
             None
         }
         WeighDecision::HoldEgress { hold, pin } => Some(hold_egress_op(s, fid, hold, pin, req, caller, reply)),
-        WeighDecision::HoldRisk { what, question, price, consume_link_key } => {
-            if let Some(key) = consume_link_key
-                && let Some(g) = s.runs.egress_mut(fid)
-            {
-                g.consume_confirmation(&key);
-            }
+        WeighDecision::HoldRisk { what, question, price, pending_link_key } => {
             let (tell, answer) = mpsc::channel();
             let clock = s.agent_rows.now_ms as f64 / 1000.0;
             let asked = Asked(Arc::default());
@@ -1083,6 +1094,7 @@ fn weighed(
                 fid,
                 what,
                 origin_pin,
+                pending_link_key,
                 asked,
                 req,
                 caller,
@@ -1096,8 +1108,9 @@ fn weighed(
             {
                 g.consume_confirmation(&key);
             }
-            let type_guard = origin_pin.map(|pin| TypeGuard { fid, pin, req: req.clone(), caller });
-            Some(press_op(s, *req, type_guard, reply))
+            let pin = origin_pin.unwrap_or_else(|| TypeOriginPin::from_url(&current_url));
+            let action_guard = Some(ActionGuard { fid, pin, req: req.clone(), caller });
+            Some(press_op(s, *req, action_guard, reply))
         }
     }
 }
@@ -1133,11 +1146,11 @@ fn hold_egress_op(
 }
 
 /// Starts a click or a typing that passed the policy gate.
-fn press_op(s: &mut State, req: IpcRequest, type_guard: Option<TypeGuard>, reply: mpsc::Sender<IpcResponse>) -> ActiveOp {
+fn press_op(s: &mut State, req: IpcRequest, action_guard: Option<ActionGuard>, reply: mpsc::Sender<IpcResponse>) -> ActiveOp {
     let Ok((Some(tab), page_req)) = PageRequest::try_from_ipc(req) else {
         unreachable!("only a click or a typing with a tab is weighed");
     };
-    start_page_op_raw(s, tab, page_req, type_guard, reply).0.expect("Click and Type always start async PageOp")
+    start_page_op_raw(s, tab, page_req, action_guard, reply).0.expect("Click and Type always start async PageOp")
 }
 
 fn tick_ops(s: &mut State, tx: &mut Tx) {
@@ -1148,11 +1161,11 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
         wake = Some(wake.map_or(d, |cur| cur.min(d)));
     };
     step_ops(|op, next_ops| {
-        if let ActiveOp::Page { op, origin, read_run, type_guard, reply } = op {
-            if type_guard.as_ref().is_some_and(|g| g.caller.load(Ordering::Acquire)) {
+        if let ActiveOp::Page { op, origin, read_run, action_guard, reply } = op {
+            if action_guard.as_ref().is_some_and(|g| g.caller.load(Ordering::Acquire)) {
                 return;
             }
-            let (next, w) = step_page_active(s, op, origin, read_run, type_guard, reply, OpEvent::Tick, now);
+            let (next, w) = step_page_active(s, op, origin, read_run, action_guard, reply, OpEvent::Tick, now);
             if let Some(d) = w {
                 note_wake(d);
             }
@@ -1162,14 +1175,25 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
             return;
         }
         if now >= op.deadline() {
+            if let ActiveOp::Held { fid, pending_link_key: Some(ref key), .. } = op
+                && let Some(g) = s.runs.egress_mut(fid)
+            {
+                g.consume_confirmation(key);
+            }
             op.reply_timeout();
             return;
         }
         match op {
             // The agent stopped waiting (including during Weigh — G5): drop cleanly so no
             // action executes behind its back and any `Asked` question comes off the desk.
+            ActiveOp::Held { fid, ref pending_link_key, ref caller, .. } if caller.load(Ordering::Acquire) => {
+                if let Some(key) = pending_link_key
+                    && let Some(g) = s.runs.egress_mut(fid)
+                {
+                    g.consume_confirmation(key);
+                }
+            }
             ActiveOp::Weigh { ref caller, .. }
-            | ActiveOp::Held { ref caller, .. }
             | ActiveOp::HeldEgress { ref caller, .. }
                 if caller.load(Ordering::Acquire) => {}
             ActiveOp::HeldEgress { answer, fid, egress_key, origin_pin, asked, req, caller, deadline, reply } => match answer.try_recv() {
@@ -1198,20 +1222,17 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
                     }
                     if let Some(g) = s.runs.egress_mut(fid) {
                         g.confirm(&egress_key);
+                        if agent_policy::egress_resume_policy(&req) == EgressResumePolicy::ConsumeNow {
+                            g.consume_confirmation(&egress_key);
+                        }
                     }
                     match *req {
                         IpcRequest::Folder { cmd } => {
-                            if let Some(g) = s.runs.egress_mut(fid) {
-                                g.consume_confirmation(&egress_key);
-                            }
                             if finish_agent_folder(s, fid, cmd, tx.clock(), reply) {
                                 s.dirty = true;
                             }
                         }
                         IpcRequest::Goto { tab: Some(id), url, timeout_ms } => {
-                            if let Some(g) = s.runs.egress_mut(fid) {
-                                g.consume_confirmation(&egress_key);
-                            }
                             let nav_url = match agent_policy::resolve_agent_url_normalized(&url, &s.config().search.url) {
                                 Ok(u) => u,
                                 Err(e) => {
@@ -1236,21 +1257,14 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
                             }
                         }
                         req @ IpcRequest::Click { .. } => {
-                            // `weigh_op` checks egress once more, so keep confirmation until then.
                             next_ops.push(weigh_op(s, fid, Box::new(req), None, None, caller, reply));
                         }
                         req @ IpcRequest::Type { submit: true, .. } => {
-                            if let Some(g) = s.runs.egress_mut(fid) {
-                                g.consume_confirmation(&egress_key);
-                            }
                             next_ops.push(weigh_op(s, fid, Box::new(req), origin_pin, None, caller, reply));
                         }
                         req @ IpcRequest::Type { submit: false, .. } => {
-                            if let Some(g) = s.runs.egress_mut(fid) {
-                                g.consume_confirmation(&egress_key);
-                            }
-                            let type_guard = origin_pin.map(|pin| TypeGuard { fid, pin, req: Box::new(req.clone()), caller });
-                            next_ops.push(press_op(s, req, type_guard, reply));
+                            let action_guard = origin_pin.map(|pin| ActionGuard { fid, pin, req: Box::new(req.clone()), caller });
+                            next_ops.push(press_op(s, req, action_guard, reply));
                         }
                         other => {
                             let _ = reply.send(IpcResponse::err(format!("unexpected held egress request: {other:?}")));
@@ -1268,21 +1282,36 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
                 }
             },
             // Nothing to look for between frames: what ends the wait wakes the app.
-            ActiveOp::Held { answer, fid, what, origin_pin, asked, req, caller, deadline, reply } => match answer.try_recv() {
+            ActiveOp::Held { answer, fid, what, origin_pin, pending_link_key, asked, req, caller, deadline, reply } => match answer.try_recv() {
                 Err(mpsc::TryRecvError::Empty) => {
-                    next_ops.push(ActiveOp::Held { answer, fid, what, origin_pin, asked, req, caller, deadline, reply })
+                    next_ops.push(ActiveOp::Held { answer, fid, what, origin_pin, pending_link_key, asked, req, caller, deadline, reply })
                 }
                 Ok(r) if r.data.as_ref().is_some_and(|d| d["answer"] == "yes") => {
                     note_wake(Duration::from_millis(50));
                     next_ops.push(weigh_op(s, fid, req, origin_pin, Some(what), caller, reply));
                 }
                 Ok(IpcResponse { data: Some(d), .. }) if d["answer"] == "words" => {
+                    if let Some(key) = pending_link_key
+                        && let Some(g) = s.runs.egress_mut(fid)
+                    {
+                        g.consume_confirmation(&key);
+                    }
                     let _ = reply.send(IpcResponse::err(format!("not pressed: the person was asked and answered {:?}. Do what that says", d["label"].as_str().unwrap_or_default())));
                 }
                 Ok(IpcResponse { error: Some(e), .. }) => {
+                    if let Some(key) = pending_link_key
+                        && let Some(g) = s.runs.egress_mut(fid)
+                    {
+                        g.consume_confirmation(&key);
+                    }
                     let _ = reply.send(IpcResponse::err(format!("not pressed: {e}")));
                 }
                 _ => {
+                    if let Some(key) = pending_link_key
+                        && let Some(g) = s.runs.egress_mut(fid)
+                    {
+                        g.consume_confirmation(&key);
+                    }
                     let _ = reply.send(IpcResponse::err("not pressed: the person was asked and said no. Do not try it another way: go on without it, or finish and say so"));
                 }
             },
@@ -1423,14 +1452,15 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                         tx.wake_after(Duration::from_millis(50));
                         false
                     } else {
-                        let type_guard = Some(TypeGuard { fid, pin, req: Box::new(req.clone()), caller });
-                        let op = press_op(s, req, type_guard, reply);
+                        let action_guard = Some(ActionGuard { fid, pin, req: Box::new(req.clone()), caller });
+                        let op = press_op(s, req, action_guard, reply);
                         push_op(op);
                         tx.wake_after(Duration::from_millis(50));
                         false
                     }
                 }
-                // A press of a task's agent is looked at first.
+                // A press of a task's agent is looked at first; once weighed and approved,
+                // `WeighDecision::Proceed` pins `ActionGuard` to the weighed page's origin through `ClickResolve`.
                 page @ IpcRequest::Click { .. } if is_task => {
                     let _serving = Serving::start(token.0, tab);
                     if target_engine_tab(s, tab.map(|t| t.0), &reply).is_none() {
