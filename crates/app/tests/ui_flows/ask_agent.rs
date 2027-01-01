@@ -1028,6 +1028,40 @@ fn a_question_uncovered_by_settings_over_find_takes_no_press_at_once() {
     assert_eq!(answer_of(&rx).as_deref(), Some("yes: Yes, book it"));
 }
 
+/// A double click on a bar row lands its second press on the card under it: Stop and the cross of
+/// what waits let that one by, as the other buttons do. ⌘. is no press, and stops at once.
+#[test]
+fn a_double_click_in_the_bar_neither_stops_the_agent_nor_drops_what_waits() {
+    let closed_by_a_row = || {
+        let (mut rt, fid) = running();
+        option_return(&mut rt);
+        let space = rt.state.b.active_space;
+        rt.state.pills.next.entry(space).or_default().push_back("then the trains".into());
+        frames(&mut rt, 120);
+        rt.key(cmd('t'));
+        frames(&mut rt, 120);
+        click(&mut rt, "bar-here");
+        assert!(!rt.state.bar.open && has_key(&rt, "agent-stop"), "precondition: the row closed the bar");
+        (rt, fid, space)
+    };
+    let (mut rt, fid, space) = closed_by_a_row();
+    click(&mut rt, "agent-next-drop");
+    assert_eq!(rt.state.pills.next[&space], ["then the trains"]);
+    click(&mut rt, "agent-stop");
+    assert_eq!(tasks(&rt.state), [(fid, true)]);
+    frames(&mut rt, 60);
+    click(&mut rt, "agent-next-drop");
+    assert!(rt.state.pills.next[&space].is_empty());
+    click(&mut rt, "agent-stop");
+    assert_eq!(tasks(&rt.state), [(fid, false)]);
+
+    let (mut rt, fid, _) = closed_by_a_row();
+    option_return(&mut rt);
+    rt.key(cmd('.'));
+    frames(&mut rt, 2);
+    assert_eq!(tasks(&rt.state), [(fid, false)]);
+}
+
 /// Ending private browsing takes the bar or Find away and brings the card up in one go.
 #[test]
 fn a_card_that_ending_private_browsing_brings_up_takes_no_press_at_once() {
