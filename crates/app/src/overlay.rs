@@ -742,9 +742,10 @@ impl<H> OverlayRegistry<H> {
         if pres.visible || pres.prewarm {
             self.ensure_window(o, placer);
         }
+        let has_window = self.has_window(o);
         let cur_shown = self.slot(o).shown;
         let cur_attached = self.slot(o).attached;
-        if pres.visible == cur_shown && (!pres.visible || cur_attached) {
+        if pres.visible == cur_shown && (!pres.visible || cur_attached || !has_window) {
             return HudStep {
                 placed_step: false,
                 shown: cur_shown,
@@ -752,10 +753,9 @@ impl<H> OverlayRegistry<H> {
                 waiting_for_window: false,
             };
         }
-        let has_window = self.has_window(o);
         let placed = if has_window {
             let rect = pres.visible.then(whole);
-            self.slot(o).window.as_ref().is_some_and(|w| placer.place(o, w, rect, true))
+            self.slot(o).window.as_ref().is_some_and(|w| placer.place(o, w, rect, pres.visible))
         } else {
             false
         };
@@ -794,11 +794,13 @@ impl<H> OverlayRegistry<H> {
                 Some(r)
             }
             None => {
-                let valid_exit = pres.exit_secs.filter(|s| s.is_finite() && *s > 0.0);
+                let valid_exit = pres
+                    .exit_secs
+                    .filter(|s| clock.is_finite() && s.is_finite() && *s > 0.0 && (clock + *s).is_finite());
                 if let (Some(secs), Some(prev)) = (valid_exit, prev_rect) {
                     let until = *self.slot_mut(o).exit_until.get_or_insert(clock + secs);
                     if clock < until {
-                        let rem_ms = ((until - clock) * 1000.0).ceil().max(16.0) as u64;
+                        let rem_ms = ((until - clock) * 1000.0).ceil().clamp(16.0, 60_000.0) as u64;
                         placer.wake_after(Duration::from_millis(rem_ms));
                         Some(prev)
                     } else {
@@ -814,22 +816,31 @@ impl<H> OverlayRegistry<H> {
         if want.is_some() {
             self.ensure_window(o, placer);
         }
+        let has_window = self.has_window(o);
         let cur_rect = self.slot(o).rect;
         let need_attach = want.is_some() && !self.slot(o).attached;
         let exiting = self.slot(o).exit_until.is_some();
-        let shadow_from_change = pres
-            .shadow_secs
-            .filter(|_| want != cur_rect || need_attach || exiting)
-            .map(|secs| clock + secs);
-        let shadow_deadline = match (pres.shadow_until, shadow_from_change) {
-            (Some(a), Some(b)) => Some(a.max(b)),
-            (a, b) => a.or(b),
-        };
-        if let Some(until) = shadow_deadline {
-            self.schedule_shadow(o, until);
+        if has_window {
+            let shadow_from_change = pres
+                .shadow_secs
+                .filter(|s| {
+                    clock.is_finite()
+                        && s.is_finite()
+                        && *s > 0.0
+                        && (want != cur_rect || need_attach || exiting)
+                })
+                .map(|secs| clock + secs);
+            let shadow_deadline = match (pres.shadow_until.filter(|t| t.is_finite()), shadow_from_change) {
+                (Some(a), Some(b)) => Some(a.max(b)),
+                (a, b) => a.or(b),
+            };
+            if let Some(until) = shadow_deadline {
+                self.schedule_shadow(o, until);
+            }
         }
         let pending_cancel = want.is_none() && self.slot(o).pending_show;
-        if want == cur_rect && !need_attach && !pending_cancel {
+        let headless_noop = !has_window && want.is_some() && !self.slot(o).attached;
+        if (want == cur_rect && !need_attach && !pending_cancel) || headless_noop {
             return PanelStep {
                 placed_step: false,
                 rect_changed: false,
@@ -839,7 +850,6 @@ impl<H> OverlayRegistry<H> {
                 waiting_for_window: false,
             };
         }
-        let has_window = self.has_window(o);
         let placed = self.slot(o).window.as_ref().is_some_and(|w| placer.place(o, w, want, need_attach));
         let attached = want.is_some() && placed;
         if placed || want.is_none() {
@@ -875,6 +885,7 @@ impl<H> OverlayRegistry<H> {
             return false;
         }
         self.slot_mut(o).exit_until = None;
+        self.shadows.retain(|w| w.0 != o);
         let had_rect = self.take_rect(o).is_some();
         let was_pending = std::mem::replace(&mut self.slot_mut(o).pending_show, false);
         let was_showing = had_rect || was_pending;
@@ -971,6 +982,9 @@ impl<H> OverlayRegistry<H> {
 
     /// Records that `o`'s native window shadow should be refreshed each frame until `until`.
     pub fn schedule_shadow(&mut self, o: Overlay, until: f64) {
+        if !until.is_finite() {
+            return;
+        }
         self.shadows.retain(|w| w.0 != o);
         self.shadows.push((o, until));
     }
@@ -1821,22 +1835,42 @@ mod tests {
         assert_eq!(s5, HudStep { placed_step: true, shown: true, attached: true, waiting_for_window: false });
         assert_eq!(placer.places, vec![(Overlay::Drag, Some(whole), true)]);
 
-        // 7. Hide -> calls place(None, true), then subsequent hidden frame does zero work.
+        // 7. Hide -> calls place(None, false), then subsequent hidden frame does zero work.
         placer.clear_log();
         let s6 = reg.step_hud(Overlay::Drag, HudPresentation::visible(false), || { whole_calls += 1; whole }, &mut placer);
         assert_eq!(s6, HudStep { placed_step: true, shown: false, attached: false, waiting_for_window: false });
-        assert_eq!(placer.places, vec![(Overlay::Drag, None, true)]);
+        assert_eq!(placer.places, vec![(Overlay::Drag, None, false)]);
         placer.clear_log();
         let s7 = reg.step_hud(Overlay::Drag, HudPresentation::visible(false), || { whole_calls += 1; whole }, &mut placer);
         assert!(!s7.placed_step && placer.places.is_empty());
 
-        // 8. Headless (can_open == false, no handle) never schedules retry wakes or calls whole().
+        // 8. Headless (can_open == false, no handle) never schedules retry wakes or calls whole(),
+        //    and steady visible headless frames do zero work (`placed_step == false`).
         let mut headless = MockPlacer::new(false, None);
         let mut headless_whole = 0usize;
         let sh = reg.step_hud(Overlay::Hover, HudPresentation::visible(true), || { headless_whole += 1; whole }, &mut headless);
         assert_eq!(sh, HudStep { placed_step: true, shown: true, attached: false, waiting_for_window: false });
         assert_eq!(headless_whole, 0);
         assert!(headless.wakes_after.is_empty() && headless.places.is_empty());
+        let sh_steady = reg.step_hud(Overlay::Hover, HudPresentation::visible(true), || { headless_whole += 1; whole }, &mut headless);
+        assert_eq!(sh_steady, HudStep { placed_step: false, shown: true, attached: false, waiting_for_window: false });
+        assert_eq!(headless_whole, 0);
+        // Once a native handle arrives later (e.g., pre-allocated window adopted), step_hud attaches it.
+        reg.register_window(Overlay::Hover, MockHandle::new(Some(777)), None);
+        reg.set_hud(Overlay::Hover, true, false);
+        let sh_adopt = reg.step_hud(Overlay::Hover, HudPresentation::visible(true), || { headless_whole += 1; whole }, &mut headless);
+        assert_eq!(sh_adopt, HudStep { placed_step: true, shown: true, attached: true, waiting_for_window: false });
+        assert_eq!(headless_whole, 1);
+
+        // 9. Cancelling a HUD while still waiting for window_number orders it hidden with raise=false.
+        let mut unnum = MockPlacer::new(true, None);
+        let mut reg_unnum = OverlayRegistry::<MockHandle>::new();
+        let u1 = reg_unnum.step_hud(Overlay::Status, HudPresentation::visible(true), || whole, &mut unnum);
+        assert!(u1.waiting_for_window && u1.shown && !u1.attached);
+        unnum.clear_log();
+        let u2 = reg_unnum.step_hud(Overlay::Status, HudPresentation::visible(false), || whole, &mut unnum);
+        assert_eq!(u2, HudStep { placed_step: true, shown: false, attached: false, waiting_for_window: false });
+        assert_eq!(unnum.places, vec![(Overlay::Status, None, false)]);
     }
 
     #[test]
@@ -2105,6 +2139,74 @@ mod tests {
         let mut reshadowed = Vec::new();
         assert!(reg.step_shadows(40.95, 0.1, |o, _| reshadowed.push(o)), "longer shadow_until (41.0) must stay active past 40.22");
         assert!(reshadowed.contains(&Overlay::Agent));
+
+        // 8. Non-finite shadow deadlines are ignored rather than wedging step_shadows open forever.
+        let mut reg_s = OverlayRegistry::<MockHandle>::new();
+        reg_s.schedule_shadow(Overlay::Toast, f64::INFINITY);
+        reg_s.schedule_shadow(Overlay::Toast, f64::NAN);
+        assert!(!reg_s.has_shadows(), "non-finite shadow deadlines must be ignored");
+
+        // 9. Headless (can_open == false, no handle) step_panel does zero work and schedules no shadows.
+        let mut headless = MockPlacer::new(false, None);
+        let sh = reg_s.step_panel(
+            Overlay::Peek,
+            PanelPresentation { rect: Some(pr), exit_secs: Some(0.26), shadow_secs: Some(0.26), shadow_until: Some(50.0) },
+            45.0,
+            &mut headless,
+        );
+        assert_eq!(sh, PanelStep::default());
+        assert!(!reg_s.has_shadows() && headless.places.is_empty() && headless.wakes_after.is_empty());
+
+        // 10. Cancelling a pending_show panel with exit_secs skips exit-fade and hides immediately.
+        let mut unnum = MockPlacer::new(true, None);
+        let mut reg_u = OverlayRegistry::<MockHandle>::new();
+        let p_wait = reg_u.step_panel(
+            Overlay::Toast,
+            PanelPresentation { rect: Some(r), exit_secs: Some(0.22), shadow_secs: Some(0.22), shadow_until: None },
+            1.0,
+            &mut unnum,
+        );
+        assert!(p_wait.waiting_for_window && reg_u.is_pending_show(Overlay::Toast));
+        unnum.clear_log();
+        let p_cancel = reg_u.step_panel(
+            Overlay::Toast,
+            PanelPresentation { rect: None, exit_secs: Some(0.22), shadow_secs: Some(0.22), shadow_until: None },
+            1.01,
+            &mut unnum,
+        );
+        assert!(p_cancel.placed_step && !p_cancel.attached && !reg_u.is_exiting(Overlay::Toast));
+        assert_eq!(unnum.places, vec![(Overlay::Toast, None, false)]);
+        assert!(unnum.wakes_after.is_empty(), "never-shown panel must not arm an exit-fade timer");
+
+        // 11. Page switch during exit-fade re-raises the exiting panel, and hide_panel clears pending shadows.
+        let mut reg_e = OverlayRegistry::<MockHandle>::new();
+        let mut live_e = MockPlacer::new(true, Some(1));
+        let _ = reg_e.step_panel(
+            Overlay::Toast,
+            PanelPresentation { rect: Some(r), exit_secs: Some(0.22), shadow_secs: Some(0.22), shadow_until: None },
+            10.0,
+            &mut live_e,
+        );
+        let _ = reg_e.step_panel(
+            Overlay::Toast,
+            PanelPresentation { rect: None, exit_secs: Some(0.22), shadow_secs: Some(0.22), shadow_until: None },
+            10.05,
+            &mut live_e,
+        );
+        assert!(reg_e.is_exiting(Overlay::Toast) && reg_e.has_shadows());
+        reg_e.mark_all_child_unattached();
+        live_e.clear_log();
+        let e_reraise = reg_e.step_panel(
+            Overlay::Toast,
+            PanelPresentation { rect: None, exit_secs: Some(0.22), shadow_secs: Some(0.22), shadow_until: None },
+            10.10,
+            &mut live_e,
+        );
+        assert!(e_reraise.placed_step && e_reraise.raised && e_reraise.attached);
+        assert_eq!(live_e.places, vec![(Overlay::Toast, Some(r), true)]);
+        assert!(reg_e.hide_panel(Overlay::Toast));
+        assert!(!reg_e.has_shadows(), "hide_panel must clear stale pending shadows");
+        assert!(!reg_e.is_exiting(Overlay::Toast));
     }
 
     #[test]

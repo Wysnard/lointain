@@ -538,7 +538,9 @@ fn overlay_logically_active(s: &State, o: Overlay) -> bool {
         Overlay::Peek => s.peek.is_visible(),
         Overlay::Preview => s.link_preview.is_some(),
         Overlay::Quick => s.quick_preview.is_some(),
-        Overlay::NavHistory => s.nav_history.is_visible(),
+        Overlay::NavHistory => s.nav_history.is_visible() || s.split_hover.visible(),
+        // `place_agent` and `place_report` run earlier in `poll_inner`; while visible or opening,
+        // `is_overlay_shown_or_placed` keeps them active via their slot `rect` or `pending_show`.
         Overlay::Agent | Overlay::Report => false,
     }
 }

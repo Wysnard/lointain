@@ -97,9 +97,33 @@
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "        if pres.visible == cur_shown && (!pres.visible || cur_attached) {",
-    "replace": "        if false && pres.visible == cur_shown && (!pres.visible || cur_attached) {",
+    "find": "        if pres.visible == cur_shown && (!pres.visible || cur_attached || !has_window) {",
+    "replace": "        if false && pres.visible == cur_shown && (!pres.visible || cur_attached || !has_window) {",
     "why": "Skip steady-state zero-work fast path in step_hud"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        let placed = if has_window {\n            let rect = pres.visible.then(whole);\n            self.slot(o).window.as_ref().is_some_and(|w| placer.place(o, w, rect, pres.visible))\n        } else {",
+    "replace": "        let placed = if has_window {\n            let rect = pres.visible.then(whole);\n            self.slot(o).window.as_ref().is_some_and(|w| placer.place(o, w, rect, true))\n        } else {",
+    "why": "Pass raise=true even when hiding a full-window HUD"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        let headless_noop = !has_window && want.is_some() && !self.slot(o).attached;",
+    "replace": "        let headless_noop = false;",
+    "why": "Allow headless step_panel to report placed_step=true with no native window"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "        self.slot_mut(o).exit_until = None;\n        self.shadows.retain(|w| w.0 != o);\n        let had_rect = self.take_rect(o).is_some();",
+    "replace": "        self.slot_mut(o).exit_until = None;\n        let had_rect = self.take_rect(o).is_some();",
+    "why": "Leave stale pending shadow entry when hide_panel orders a panel out"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "    pub fn schedule_shadow(&mut self, o: Overlay, until: f64) {\n        if !until.is_finite() {\n            return;\n        }",
+    "replace": "    pub fn schedule_shadow(&mut self, o: Overlay, until: f64) {\n        if false && !until.is_finite() {\n            return;\n        }",
+    "why": "Accept non-finite shadow deadlines in schedule_shadow"
   },
   {
     "file": "crates/app/src/overlay.rs",
