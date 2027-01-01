@@ -1404,18 +1404,16 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key == rune::Key::Escape && s.bar.open {
         return s.bar.query.preedit().is_none() && bar::on_key(s, ev, tx);
     }
+    // An input method composing on the agent's card keeps Escape: nothing under it closes.
+    if ev.key == rune::Key::Escape && s.tab_menu.is_none() && s.page_menu.is_none() && agent_pill::composing(s) {
+        return false;
+    }
     if ev.key == rune::Key::Escape && s.link_preview.is_some() {
         s.dismiss_link_preview(tx);
         return true;
     }
-    if s.tab_menu.is_none() && s.page_menu.is_none() {
-        // An input method composing on the card keeps Escape: nothing under it closes.
-        if ev.key == rune::Key::Escape && agent_pill::composing(s) {
-            return false;
-        }
-        if agent_pill::key_beside(s, ev, tx) {
-            return true;
-        }
+    if s.tab_menu.is_none() && s.page_menu.is_none() && agent_pill::key_beside(s, ev, tx) {
+        return true;
     }
     if s.tab_menu.is_some() && tab_menu::on_key(s, ev, tx) {
         return true;

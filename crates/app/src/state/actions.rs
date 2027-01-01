@@ -92,14 +92,12 @@ impl State {
                 }
             }
             Action::Settings => {
-                self.dismiss_for_teardown(crate::surfaces::Teardown::NativePage);
                 self.open_settings();
                 if self.settings_active() {
                     tx.focus_when_shown("settings-search", false);
                 }
             }
             Action::Welcome => {
-                self.dismiss_for_teardown(crate::surfaces::Teardown::NativePage);
                 self.open_welcome();
                 tx.animated();
             }
@@ -207,7 +205,6 @@ impl State {
                 }
             }
             Action::Shortcuts => {
-                self.dismiss_for_teardown(crate::surfaces::Teardown::NativePage);
                 self.open_settings_section(crate::settings::Section::Shortcuts);
                 tx.focus_when_shown("settings-search", false);
             }
@@ -253,7 +250,6 @@ impl State {
                 }
             }
             Action::History => {
-                self.dismiss_for_teardown(crate::surfaces::Teardown::NativePage);
                 self.open_history();
                 if self.history_active() {
                     tx.focus_when_shown(crate::history::SEARCH_KEY, false);
@@ -266,7 +262,6 @@ impl State {
                 }
             }
             Action::ImportBookmarks => {
-                self.dismiss_for_teardown(crate::surfaces::Teardown::NativePage);
                 self.open_settings_section(crate::settings::Section::General);
                 crate::bookmark_import::open(self);
                 tx.focus_when_shown(crate::bookmark_import::SOURCE_KEY, tx.focus_visible());
@@ -651,7 +646,7 @@ impl State {
         };
         self.engine.send(Command::CloseTab(preview.key));
         self.hide_preview_overlay();
-        self.restore_focus_after_link_preview(preview.source_tab);
+        self.focus_page_or_ui(preview.source_tab);
         tx.animated();
         true
     }

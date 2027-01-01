@@ -1458,7 +1458,7 @@ impl State {
         if was_active_here || self.link_preview.is_some() {
             self.keys_to_page(had_page);
         } else if !self.bar_inline {
-            self.keys_to_page(true);
+            self.focus_page_or_ui(None);
         }
     }
 }

@@ -7,8 +7,8 @@
   },
   {
     "file": "crates/app/src/lib.rs",
-    "find": "if ev.key == rune::Key::Escape && agent_pill::composing(s) {",
-    "replace": "if false && agent_pill::composing(s) {",
+    "find": "&& agent_pill::composing(s) {",
+    "replace": "&& false && agent_pill::composing(s) {",
     "why": "window Escape passes a composing agent card and closes what is under it"
   },
   {
@@ -109,7 +109,7 @@
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "Keys::Page(tab) => self.restore_focus_after_link_preview(tab),",
+    "find": "Keys::Page(tab) => self.focus_page_or_ui(tab),",
     "replace": "Keys::Page(tab) => { let t = tab.or(self.b.current().active); if let Some(t) = t { self.engine.send(lointain_engine::Command::FocusPage(t.0)) } }",
     "why": "keys go to a named tab that is no longer open, or nowhere on an empty Space"
   },
@@ -118,5 +118,35 @@
     "find": "            self.dismiss_tab_menu_quiet();\n        }\n    }\n\n    /// Gives the keys back",
     "replace": "        }\n    }\n\n    /// Gives the keys back",
     "why": "letting a folder go leaves its menu open"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "T::NativePage => &[SiteInfo, TabMenu, Find],",
+    "replace": "T::NativePage => &[Find],",
+    "why": "Settings comes up under the tab menu and the site panel"
+  },
+  {
+    "file": "crates/app/src/settings/mod.rs",
+    "find": "        self.dismiss_for_teardown(crate::surfaces::Teardown::NativePage);\n        self.settings.colour_space = None;\n        let existing",
+    "replace": "        self.settings.colour_space = None;\n        let existing",
+    "why": "Settings opens with whatever was over it"
+  },
+  {
+    "file": "crates/app/src/settings/mod.rs",
+    "find": "        self.dismiss_for_teardown(crate::surfaces::Teardown::NativePage);\n        self.settings.colour_space = None;\n        self.settings.section = section;",
+    "replace": "        self.settings.colour_space = None;\n        self.settings.section = section;",
+    "why": "a Settings section opens with whatever was over it"
+  },
+  {
+    "file": "crates/app/src/state/tabs.rs",
+    "find": "        self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);\n        self.private_info_open = false;",
+    "replace": "        self.close_site_info();\n        self.private_info_open = false;",
+    "why": "a new tab leaves the old page's history list"
+  },
+  {
+    "file": "crates/app/src/state/folders.rs",
+    "find": "        self.leave_failed_load(id);\n        self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);",
+    "replace": "        self.leave_failed_load(id);\n        self.close_site_info();",
+    "why": "going back to a kept tab's address leaves the history list"
   }
 ]

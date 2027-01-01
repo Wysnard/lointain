@@ -673,7 +673,7 @@ impl State {
     /// Opens the welcome & setup flow at Step 1 (Welcome).
     pub fn open_welcome(&mut self) {
         self.peek.hide_now();
-        self.close_appearance_picker();
+        self.dismiss_for_teardown(crate::surfaces::Teardown::NativePage);
         self.welcome.open = true;
         self.welcome.step = Step::Welcome;
         self.welcome.demo = DemoView::Command;

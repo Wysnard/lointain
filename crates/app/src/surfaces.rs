@@ -784,7 +784,7 @@ impl State {
                 }
             }
             // The rule a closing link preview follows (`page_lifecycle.rs`).
-            Keys::Page(tab) => self.restore_focus_after_link_preview(tab),
+            Keys::Page(tab) => self.focus_page_or_ui(tab),
         }
     }
 

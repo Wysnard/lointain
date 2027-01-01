@@ -15,7 +15,6 @@ use crate::look::Text;
 use std::time::Duration;
 
 use lointain_core::{SpaceId, TabId};
-use lointain_engine::Command;
 use lointain_engine::seam::Host;
 use rune::{
     Align, Color, Cx, El, Key, KeyEvent, SurfaceFit, Tx, col, el, row, spacer, text,
@@ -213,10 +212,10 @@ pub fn commit(s: &mut State, tx: &mut Tx) {
         if Some(id) != original || s.b.current().active != Some(id) {
             s.select(id);
         } else if was_visible && !s.bar_inline {
-            focus_active_target(s);
+            s.focus_page_or_ui(None);
         }
     } else if was_visible && !s.bar_inline {
-        focus_active_target(s);
+        s.focus_page_or_ui(None);
     }
     tx.animated();
 }
@@ -232,10 +231,10 @@ pub fn commit_tab(s: &mut State, id: TabId, tx: &mut Tx) {
         if s.b.current().active != Some(id) {
             s.select(id);
         } else if was_visible && !s.bar_inline {
-            focus_active_target(s);
+            s.focus_page_or_ui(None);
         }
     } else if was_visible && !s.bar_inline {
-        focus_active_target(s);
+        s.focus_page_or_ui(None);
     }
     tx.animated();
 }
@@ -248,7 +247,7 @@ pub fn cancel(s: &mut State, tx: &mut Tx) {
     let was_visible = s.switcher.is_visible();
     reset_overlay(s, was_visible);
     if was_visible && !s.bar_inline {
-        focus_active_target(s);
+        s.focus_page_or_ui(None);
     }
     tx.animated();
 }
@@ -268,16 +267,6 @@ fn reset_overlay(s: &mut State, was_visible: bool) {
     s.engine.host(Host::SwitcherActive(false));
     if was_visible {
         crate::sync_bar_overlay_no_tx(s);
-    }
-}
-
-fn focus_active_target(s: &mut State) {
-    if let Some(t) = s.b.current().active
-        && !s.is_native_tab(t)
-    {
-        s.engine.send(Command::FocusPage(t.0));
-    } else {
-        s.engine.send(Command::FocusUi);
     }
 }
 

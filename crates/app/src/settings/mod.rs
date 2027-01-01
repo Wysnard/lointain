@@ -285,7 +285,7 @@ impl State {
     /// Opens or focuses the Settings tab (`lointain://settings`) in the current space; if it is
     /// already the active tab, closes it cleanly.
     pub fn open_settings(&mut self) {
-        self.close_appearance_picker();
+        self.dismiss_for_teardown(crate::surfaces::Teardown::NativePage);
         self.settings.colour_space = None;
         let existing = self.b.current().ordered().find(|&id| self.is_settings_tab(id));
         if let Some(existing) = existing {
@@ -303,7 +303,7 @@ impl State {
     /// Opens or focuses the Settings tab (`lointain://settings`) in the current space and
     /// navigates directly to `section` (never toggling the tab closed if it is already active).
     pub fn open_settings_section(&mut self, section: Section) {
-        self.close_appearance_picker();
+        self.dismiss_for_teardown(crate::surfaces::Teardown::NativePage);
         self.settings.colour_space = None;
         self.settings.section = section;
         if !section.holds_import() {

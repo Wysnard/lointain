@@ -2281,73 +2281,162 @@ fn archive_and_restore_space_commit_folder_in_original_space_and_keep_undo() {
     }
 }
 
-/// What a lesser interaction leaves up would sit over whatever came next.
+// ---- What navigating, a native page or a press in the page must not leave up ---------------------
+
+/// The Back history list belongs to the page that is left, by whichever way it is left.
 #[test]
-fn navigating_opening_settings_pressing_the_page_and_hiding_the_sidebar_leave_nothing_behind() {
-    // The Back history list belongs to the page that is left.
-    {
+fn leaving_the_page_closes_its_back_history_list() {
+    type Leave = fn(&mut State, &mut Tx);
+    let ways: [(&str, Leave); 5] = [
+        ("a new tab", |s, _| {
+            s.open_new_tab("https://example.org/new");
+        }),
+        ("an address", |s, _| s.navigate_active("https://example.org/elsewhere")),
+        ("back to a kept tab's address", |s, _| {
+            let tab = s.b.current().active.unwrap();
+            s.keep_tab(tab);
+            s.b.tab_mut(tab).unwrap().url = "https://example.org/wandered".into();
+            s.return_to_original(tab);
+        }),
+        ("a split", |s, _| {
+            let active = s.b.current().active.unwrap();
+            let other = s.b.current().ordered().find(|&t| t != active).expect("a second tab");
+            s.split_with(other, lointain_core::Side::Right);
+        }),
+        ("a folder split", |s, _| {
+            let sp = s.b.active_space;
+            let tabs: Vec<_> = s.b.current().tabs.iter().copied().take(2).collect();
+            let fid = s.b.create_folder(sp, "Pair", Section::Regular, &tabs).expect("folder of two");
+            s.split_in_folder(fid);
+        }),
+    ];
+    for (case, leave) in ways {
         let mut rt = focus_runtime();
         rt.update(|s, tx| nav_history::open(s, NavDirection::Back, [162.0, 5.0, 28.0, 28.0], false, false, tx));
-        assert!(rt.state.nav_history.open.is_some(), "precondition: the list is up");
-        rt.update(|s, _| s.navigate_active("https://example.org/elsewhere"));
-        assert!(rt.state.nav_history.open.is_none() && rt.state.nav_history.pending_open.is_none(), "history list after navigating");
+        assert!(rt.state.nav_history.open.is_some(), "{case}: precondition, the list is up");
+        rt.update(leave);
+        assert!(rt.state.nav_history.open.is_none() && rt.state.nav_history.pending_open.is_none(), "{case}");
     }
-    // Settings has no page to find in, and no Space being coloured.
-    {
+}
+
+/// Settings has no page to find in and no sidebar menu or site panel to keep.
+#[test]
+fn settings_comes_up_with_nothing_over_it() {
+    use lointain_core::commands::Action;
+    for action in [Action::Settings, Action::Extensions] {
         let mut rt = main_runtime(|_| {}, STANDARD);
+        let tab = rt.state.b.current().active.unwrap();
+        let sp = rt.state.b.active_space;
+        let fid = rt.state.b.create_folder(sp, "Menu", Section::Regular, &[]).expect("folder");
+        rt.update(|s, tx| s.open_folder_menu(fid, rune::PointerEvent::default(), String::new(), tx));
+        assert!(rt.state.tab_menu.is_some(), "precondition: a sidebar menu is up");
+        rt.update(|s, tx| s.run(action, tx));
+        assert!(rt.state.tab_menu.is_none(), "{action:?}: menu");
+
+        rt.state.select(tab);
+        rt.update(|s, tx| s.toggle_site_info(tx));
+        assert!(rt.state.site_info.is_some(), "precondition: the site panel is up");
+        rt.update(|s, tx| s.run(action, tx));
+        assert!(rt.state.site_info.is_none(), "{action:?}: site panel");
+
+        rt.state.select(tab);
         rt.update(|s, tx| lointain::find::open(s, tx));
         rt.state.appearance.open = true;
-        rt.update(|s, tx| s.run(lointain_core::commands::Action::Settings, tx));
-        assert!(!rt.state.bar.open, "Find over Settings");
-        assert!(!rt.state.appearance.open, "colour picker over Settings");
+        rt.update(|s, tx| s.run(action, tx));
+        assert!(!rt.state.bar.open && !rt.state.appearance.open, "{action:?}: Find and the colour picker");
     }
-    // A press in the page closes what hangs over it.
-    {
-        let (engine, replay) = Replay::shared(vec![]);
-        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
-        let tab = rt.state.b.current().active.unwrap();
-        rt.update(|s, tx| s.open_zoom_popover(tab, false, tx));
-        rt.state.appearance.open = true;
-        replay.borrow_mut().world.key_page = Some(tab.0);
-        replay.borrow_mut().deliver(Event::PageFocused(tab.0));
+}
+
+/// A press in the page closes what hangs over it.
+#[test]
+fn a_press_in_the_page_closes_the_zoom_popover_and_colour_picker() {
+    let (engine, replay) = Replay::shared(vec![]);
+    let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+    let tab = rt.state.b.current().active.unwrap();
+    rt.update(|s, tx| s.open_zoom_popover(tab, false, tx));
+    rt.state.appearance.open = true;
+    replay.borrow_mut().world.key_page = Some(tab.0);
+    replay.borrow_mut().deliver(Event::PageFocused(tab.0));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.zoom_popover.is_none() && !rt.state.appearance.open);
+}
+
+/// A folder let go while its menu is up (an agent's run, say) takes the menu with it.
+#[test]
+fn letting_a_folder_go_closes_its_menu() {
+    let mut rt = main_runtime(|_| {}, STANDARD);
+    let sp = rt.state.b.active_space;
+    let fid = rt.state.b.create_folder(sp, "Going", Section::Regular, &[]).expect("folder");
+    rt.update(|s, tx| s.open_folder_menu(fid, rune::PointerEvent::default(), String::new(), tx));
+    assert!(rt.state.tab_menu.is_some(), "precondition: the menu is up");
+    rt.update(|s, _| s.let_go_folder(fid));
+    assert!(rt.state.tab_menu.is_none());
+}
+
+#[test]
+fn hiding_the_sidebar_ends_a_space_rename() {
+    let mut rt = main_runtime(|_| {}, STANDARD);
+    let sp = rt.state.b.active_space;
+    rt.update(|s, tx| s.start_space_rename(sp, tx));
+    rt.update(|s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx));
+    assert!(!rt.state.sidebar && rt.state.renaming.is_none());
+}
+
+#[test]
+fn a_page_menu_over_a_closed_kept_tab_gives_the_keys_to_the_page_on_screen() {
+    let (engine, replay) = Replay::shared(vec![]);
+    let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+    let sp = rt.state.b.active_space;
+    let active = rt.state.b.current().active.unwrap();
+    let kept = rt.state.b.new_tab(sp, "https://kept.example/").unwrap();
+    rt.state.b.keep_tab(kept).unwrap();
+    rt.state.b.select_tab(active).unwrap();
+    rt.state.bar_inline = false;
+    rt.update(|s, tx| assert!(s.open_page_menu(page_menu_at(7, kept.0), tx)));
+    rt.state.b.close_page(kept).unwrap();
+    let before = replay.borrow().sent.len();
+    rt.update(|s, tx| s.close_page_menu(tx));
+    let r = replay.borrow();
+    let focused: Vec<_> = r.sent[before..].iter().filter(|c| matches!(c, Command::FocusPage(_))).collect();
+    assert_eq!(focused, [&Command::FocusPage(active.0)]);
+}
+
+/// A preview does not cover the window, so one can be up when a row is picked up.
+#[test]
+fn picking_up_a_row_takes_down_the_hover_preview() {
+    let mut rt = main_runtime(|_| {}, STANDARD);
+    let active = rt.state.b.current().active;
+    let other = rt.state.b.current().tabs.iter().copied().find(|&t| Some(t) != active).expect("a second tab");
+    let [x, y, w, h] = rect_of(&rt, &format!("tab-{}", other.0)).expect("row");
+    rt.pointer_move(x + w * 0.5, y + h * 0.5);
+    for _ in 0..60 {
         rt.frame(1.0 / 60.0);
-        assert!(rt.state.zoom_popover.is_none(), "zoom popover after a press in the page");
-        assert!(!rt.state.appearance.open, "colour picker after a press in the page");
     }
-    // A folder let go while its menu is up (an agent's run, say) takes the menu with it.
-    {
-        let mut rt = main_runtime(|_| {}, STANDARD);
-        let sp = rt.state.b.active_space;
-        let fid = rt.state.b.create_folder(sp, "Going", Section::Regular, &[]).expect("folder");
-        rt.update(|s, tx| s.open_folder_menu(fid, rune::PointerEvent::default(), String::new(), tx));
-        assert!(rt.state.tab_menu.is_some(), "precondition: the menu is up");
-        rt.update(|s, _| s.let_go_folder(fid));
-        assert!(rt.state.tab_menu.is_none(), "menu of a folder that is gone");
-    }
-    // A Space rename cannot go on in a sidebar that is gone.
-    {
-        let mut rt = main_runtime(|_| {}, STANDARD);
-        let sp = rt.state.b.active_space;
-        rt.update(|s, tx| s.start_space_rename(sp, tx));
-        rt.update(|s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx));
-        assert!(!rt.state.sidebar && rt.state.renaming.is_none(), "rename in a hidden sidebar");
-    }
-    // A page menu whose kept tab was closed under it gives the keys to the page on screen.
-    {
-        let (engine, replay) = Replay::shared(vec![]);
-        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
-        let sp = rt.state.b.active_space;
-        let active = rt.state.b.current().active.unwrap();
-        let kept = rt.state.b.new_tab(sp, "https://kept.example/").unwrap();
-        rt.state.b.keep_tab(kept).unwrap();
-        rt.state.b.select_tab(active).unwrap();
-        rt.state.bar_inline = false;
-        rt.update(|s, tx| assert!(s.open_page_menu(page_menu_at(7, kept.0), tx)));
-        rt.state.b.close_page(kept).unwrap();
-        let before = replay.borrow().sent.len();
-        rt.update(|s, tx| s.close_page_menu(tx));
-        let r = replay.borrow();
-        let focused: Vec<_> = r.sent[before..].iter().filter(|c| matches!(c, Command::FocusPage(_))).collect();
-        assert_eq!(focused, [&Command::FocusPage(active.0)], "keys after a page menu over a closed tab");
-    }
+    assert!(rt.state.hover_preview.is_visible(), "precondition: the preview is up");
+    rt.pointer_down(x + w * 0.5, y + h * 0.5);
+    rt.pointer_move(x + w * 0.5 + 10.0, y + h * 0.5);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.drag.is_some() && !rt.state.hover_preview.is_visible());
+}
+
+/// Escape mid-composition on the agent's card closes nothing under it, a link preview included.
+#[test]
+fn window_level_escape_leaves_a_link_preview_under_a_composing_card() {
+    let mut rt = run_scene("agent-pill", STANDARD, |_| {});
+    send_key(&mut rt, Key::Enter, Mods { alt: true, ..Mods::default() });
+    rt.frame(1.0 / 60.0);
+    rt.frame(1.0 / 60.0);
+    let tab = rt.state.b.current().active;
+    rt.update(|s, tx| s.open_link_preview(tab, "https://example.org/under", false, tx));
+    rt.frame(1.0 / 60.0);
+    rt.update(|s, tx| lointain::agent_pill::open(s, tx));
+    rt.frame(1.0 / 60.0);
+    rt.frame(1.0 / 60.0);
+    rt.ime(rune::Ime::Preedit("しつもん".into(), None, vec![]));
+    rt.frame(1.0 / 60.0);
+    rt.update(|s, tx| {
+        tx.blur();
+        assert!(!lointain::on_key(s, &escape(), tx));
+    });
+    assert!(rt.state.link_preview.is_some() && lointain::agent_pill::card_open(&rt.state));
 }
