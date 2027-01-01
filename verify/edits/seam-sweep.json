@@ -261,145 +261,145 @@
   "file": "crates/app/src/agent_pill.rs",
   "find": "        if s.pills.keys {\n            take_keys(s, tx);\n        }",
   "replace": "        if s.pills.keys {\n            { let _ = (&(s), &(tx),); };\n        }",
-  "why": "crates/app/src/agent_pill.rs:1333 take_keys(s, tx) does nothing"
+  "why": "crates/app/src/agent_pill.rs:1338 take_keys(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "            return type_on(s, tx);",
   "replace": "            return { let _ = (&(s), &(tx),); };",
-  "why": "crates/app/src/agent_pill.rs:1357 type_on(s, tx) does nothing"
+  "why": "crates/app/src/agent_pill.rs:1362 type_on(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "        press(s, fid, Act::Stop, tx)",
   "replace": "        { let _ = (&(s), &(fid), &(Act::Stop), &(tx),); }",
-  "why": "crates/app/src/agent_pill.rs:1359 press(s, fid, Act::Stop, tx) does nothing"
+  "why": "crates/app/src/agent_pill.rs:1364 press(s, fid, Act::Stop, tx) does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "        Phase::Answered if inp.copyable => Some(card.copy(once_ready(move |s: &mut State, tx: &mut Tx| press(s, fid, Act::Copy, tx)))),",
   "replace": "        Phase::Answered if inp.copyable => Some(card.copy(once_ready(move |s: &mut State, tx: &mut Tx| { let _ = (&(s), &(fid), &(Act::Copy), &(tx),); }))),",
-  "why": "crates/app/src/agent_pill.rs:1426 press(s, fid, Act::Copy, tx) does nothing"
+  "why": "crates/app/src/agent_pill.rs:1431 press(s, fid, Act::Copy, tx) does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "        Button::new(l, act.words()).primary_if(i == 0).press(once_ready(move |s: &mut State, tx: &mut Tx| press(s, fid, act, tx))).key(format!(\"agent-{}\", act.name()))",
   "replace": "        Button::new(l, act.words()).primary_if(i == 0).press(once_ready(move |s: &mut State, tx: &mut Tx| { let _ = (&(s), &(fid), &(act), &(tx),); })).key(format!(\"agent-{}\", act.name()))",
-  "why": "crates/app/src/agent_pill.rs:1452 press(s, fid, act, tx) does nothing"
+  "why": "crates/app/src/agent_pill.rs:1457 press(s, fid, act, tx) does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "        let field = text(words.to_string()).font(l.font(Text::Body, 450.0)).color(ink).truncate().grow(1.0).min_w(0.0);\n        Some(card.say(field, typed, once_ready(|s, tx| {\n            type_on(s, tx);\n            send(s, tx);\n            s.pills.changed = Some(now(s, tx));",
   "replace": "        let field = text(words.to_string()).font(l.font(Text::Body, 450.0)).color(ink).truncate().grow(1.0).min_w(0.0);\n        Some(card.say(field, typed, once_ready(|s, tx| {\n            { let _ = (&(s), &(tx),); };\n            send(s, tx);\n            s.pills.changed = Some(now(s, tx));",
-  "why": "crates/app/src/agent_pill.rs:1877 type_on(s, tx) does nothing"
+  "why": "crates/app/src/agent_pill.rs:1882 type_on(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "            type_on(s, tx);\n            send(s, tx);\n            s.pills.changed = Some(now(s, tx));",
   "replace": "            type_on(s, tx);\n            { let _ = (&(s), &(tx),); };\n            s.pills.changed = Some(now(s, tx));",
-  "why": "crates/app/src/agent_pill.rs:1878 send(s, tx) does nothing"
+  "why": "crates/app/src/agent_pill.rs:1883 send(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "            typed_for(s);",
   "replace": "            { let _ = (&(s),); };",
-  "why": "crates/app/src/agent_pill.rs:1884 typed_for(s) does nothing"
+  "why": "crates/app/src/agent_pill.rs:1889 typed_for(s) does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "        }).on_input_key(on_key).on_focus_change(field_pressed);\n        Some(card.say(field, typed, once_ready(|s, tx| {\n            type_on(s, tx);\n            send(s, tx);\n            // A second click on Send must not stop the work that just received it.",
   "replace": "        }).on_input_key(on_key).on_focus_change(field_pressed);\n        Some(card.say(field, typed, once_ready(|s, tx| {\n            { let _ = (&(s), &(tx),); };\n            send(s, tx);\n            // A second click on Send must not stop the work that just received it.",
-  "why": "crates/app/src/agent_pill.rs:1888 type_on(s, tx) does nothing"
+  "why": "crates/app/src/agent_pill.rs:1893 type_on(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "            type_on(s, tx);\n            send(s, tx);\n            // A second click on Send must not stop the work that just received it.",
   "replace": "            type_on(s, tx);\n            { let _ = (&(s), &(tx),); };\n            // A second click on Send must not stop the work that just received it.",
-  "why": "crates/app/src/agent_pill.rs:1889 send(s, tx) does nothing"
+  "why": "crates/app/src/agent_pill.rs:1894 send(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "        wanted_open(s);",
   "replace": "        { let _ = (&(s),); };",
-  "why": "crates/app/src/agent_pill.rs:1901 wanted_open(s) does nothing"
+  "why": "crates/app/src/agent_pill.rs:1906 wanted_open(s) does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "        wanted_open(s);\n        take_keys(s, tx);\n        tx.instant();",
   "replace": "        wanted_open(s);\n        { let _ = (&(s), &(tx),); };\n        tx.instant();",
-  "why": "crates/app/src/agent_pill.rs:1902 take_keys(s, tx) does nothing"
+  "why": "crates/app/src/agent_pill.rs:1907 take_keys(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "                let r = el().key(format!(\"agent-asks-{}-{id}\", fid.0)).w_full().child(r.on_press(once_ready(move |s: &mut State, tx: &mut Tx| run_row(s, CardRow::Answer(id, yes), tx))));",
   "replace": "                let r = el().key(format!(\"agent-asks-{}-{id}\", fid.0)).w_full().child(r.on_press(once_ready(move |s: &mut State, tx: &mut Tx| { let _ = (&(s), &(CardRow::Answer(id, yes)), &(tx),); })));",
-  "why": "crates/app/src/agent_pill.rs:1930 run_row(s, CardRow::Answer(id, yes), tx) does nothing"
+  "why": "crates/app/src/agent_pill.rs:1935 run_row(s, CardRow::Answer(id, yes), tx) does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "    out.on_press(once_ready(move |s: &mut State, tx: &mut Tx| run_row(s, r, tx)))",
   "replace": "    out.on_press(once_ready(move |s: &mut State, tx: &mut Tx| { let _ = (&(s), &(r), &(tx),); }))",
-  "why": "crates/app/src/agent_pill.rs:1945 run_row(s, r, tx) does nothing"
+  "why": "crates/app/src/agent_pill.rs:1950 run_row(s, r, tx) does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "        k.typed.insert(words);\n        typed_for(s);\n        take_keys(s, tx);",
   "replace": "        k.typed.insert(words);\n        { let _ = (&(s),); };\n        take_keys(s, tx);",
-  "why": "crates/app/src/agent_pill.rs:1961 typed_for(s) does nothing"
+  "why": "crates/app/src/agent_pill.rs:1966 typed_for(s) does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "        typed_for(s);\n        take_keys(s, tx);\n        tx.instant();",
   "replace": "        typed_for(s);\n        { let _ = (&(s), &(tx),); };\n        tx.instant();",
-  "why": "crates/app/src/agent_pill.rs:1962 take_keys(s, tx) does nothing"
+  "why": "crates/app/src/agent_pill.rs:1967 take_keys(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "            shrink(s, tx);",
   "replace": "            { let _ = (&(s), &(tx),); };",
-  "why": "crates/app/src/agent_pill.rs:1979 shrink(s, tx) does nothing"
+  "why": "crates/app/src/agent_pill.rs:1984 shrink(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "                toggle(s, tx);",
   "replace": "                { let _ = (&(s), &(tx),); };",
-  "why": "crates/app/src/agent_pill.rs:1983 toggle(s, tx) does nothing"
+  "why": "crates/app/src/agent_pill.rs:1988 toggle(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "            Some(r) => run_row(s, r, tx),",
   "replace": "            Some(r) => { let _ = (&(s), &(r), &(tx),); },",
-  "why": "crates/app/src/agent_pill.rs:1990 run_row(s, r, tx) does nothing"
+  "why": "crates/app/src/agent_pill.rs:1995 run_row(s, r, tx) does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "            None if !empty => send(s, tx),",
   "replace": "            None if !empty => { let _ = (&(s), &(tx),); },",
-  "why": "crates/app/src/agent_pill.rs:1991 send(s, tx) does nothing"
+  "why": "crates/app/src/agent_pill.rs:1996 send(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "                    press(s, fid, act, tx);",
   "replace": "                    { let _ = (&(s), &(fid), &(act), &(tx),); };",
-  "why": "crates/app/src/agent_pill.rs:1997 press(s, fid, act, tx) does nothing"
+  "why": "crates/app/src/agent_pill.rs:2002 press(s, fid, act, tx) does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "        _ if ev.is_command('.') && !phase.over() => press(s, fid, Act::Stop, tx),",
   "replace": "        _ if ev.is_command('.') && !phase.over() => { let _ = (&(s), &(fid), &(Act::Stop), &(tx),); },",
-  "why": "crates/app/src/agent_pill.rs:2013 press(s, fid, Act::Stop, tx) does nothing"
+  "why": "crates/app/src/agent_pill.rs:2018 press(s, fid, Act::Stop, tx) does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "            s.notify_success(\"Copied\");",
   "replace": "            { let _ = (&(\"Copied\"),); };",
-  "why": "crates/app/src/agent_pill.rs:2016 s.notify_success(\"Copied\") does nothing"
+  "why": "crates/app/src/agent_pill.rs:2021 s.notify_success(\"Copied\") does nothing"
  },
  {
   "file": "crates/app/src/agent_pill.rs",
   "find": "        _ if ev.is_command('c') && phase == Phase::Answered && !selected => press(s, fid, Act::Copy, tx),",
   "replace": "        _ if ev.is_command('c') && phase == Phase::Answered && !selected => { let _ = (&(s), &(fid), &(Act::Copy), &(tx),); },",
-  "why": "crates/app/src/agent_pill.rs:2018 press(s, fid, Act::Copy, tx) does nothing"
+  "why": "crates/app/src/agent_pill.rs:2023 press(s, fid, Act::Copy, tx) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
@@ -441,49 +441,49 @@
   "file": "crates/app/src/agent_rows.rs",
   "find": "    crate::agent_task::grant(s, fid, covers, told, asked_host, ms(clock));",
   "replace": "    { let _ = (&(s), &(fid), &(covers), &(told), &(asked_host), &(ms(clock)),); };",
-  "why": "crates/app/src/agent_rows.rs:463 crate::agent_task::grant(s, fid, covers, told, asked_host, ms(clock)) does nothing"
+  "why": "crates/app/src/agent_rows.rs:456 crate::agent_task::grant(s, fid, covers, told, asked_host, ms(clock)) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "    tell(s, id, ending, label);",
   "replace": "    { let _ = (&(s), &(id), &(ending), &(label),); };",
-  "why": "crates/app/src/agent_rows.rs:467 tell(s, id, ending, label) does nothing"
+  "why": "crates/app/src/agent_rows.rs:460 tell(s, id, ending, label) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "        crate::agent_task::refuse_long(s);",
   "replace": "        { let _ = (&(s),); };",
-  "why": "crates/app/src/agent_rows.rs:476 crate::agent_task::refuse_long(s) does nothing"
+  "why": "crates/app/src/agent_rows.rs:469 crate::agent_task::refuse_long(s) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "    tell(s, id, ending, Some(words));",
   "replace": "    { let _ = (&(s), &(id), &(ending), &(Some(words)),); };",
-  "why": "crates/app/src/agent_rows.rs:486 tell(s, id, ending, Some(words)) does nothing"
+  "why": "crates/app/src/agent_rows.rs:479 tell(s, id, ending, Some(words)) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "    for (id, why) in ended {\n        tell(s, id, why, None);\n    }",
   "replace": "    for (id, why) in ended {\n        { let _ = (&(s), &(id), &(why), &(None),); };\n    }",
-  "why": "crates/app/src/agent_rows.rs:531 tell(s, id, why, None) does nothing"
+  "why": "crates/app/src/agent_rows.rs:524 tell(s, id, why, None) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "    for (id, why) in s.agent_rows.desk.quit() {\n        tell(s, id, why, None);\n    }",
   "replace": "    for (id, why) in s.agent_rows.desk.quit() {\n        { let _ = (&(s), &(id), &(why), &(None),); };\n    }",
-  "why": "crates/app/src/agent_rows.rs:539 tell(s, id, why, None) does nothing"
+  "why": "crates/app/src/agent_rows.rs:532 tell(s, id, why, None) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "        s.push_toast(toast);",
   "replace": "        { let _ = (&(toast),); };",
-  "why": "crates/app/src/agent_rows.rs:738 s.push_toast(toast) does nothing"
+  "why": "crates/app/src/agent_rows.rs:731 s.push_toast(toast) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "        crate::agent_pill::show_question(s, fid, tx);",
   "replace": "        { let _ = (&(s), &(fid), &(tx),); };",
-  "why": "crates/app/src/agent_rows.rs:747 crate::agent_pill::show_question(s, fid, tx) does nothing"
+  "why": "crates/app/src/agent_rows.rs:740 crate::agent_pill::show_question(s, fid, tx) does nothing"
  },
  {
   "file": "crates/app/src/appearance.rs",
@@ -1875,205 +1875,205 @@
   "file": "crates/app/src/ipc.rs",
   "find": "                    crate::agent_task::block(s, tab, fid);",
   "replace": "                    { let _ = (&(s), &(tab), &(fid),); };",
-  "why": "crates/app/src/ipc.rs:1230 crate::agent_task::block(s, tab, fid) does nothing"
+  "why": "crates/app/src/ipc.rs:1229 crate::agent_task::block(s, tab, fid) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                crate::agent_rows::note(s, fid, tab, verb, tx.clock());",
   "replace": "                { let _ = (&(s), &(fid), &(tab), &(verb), &(tx.clock()),); };",
-  "why": "crates/app/src/ipc.rs:1232 crate::agent_rows::note(s, fid, tab, verb, tx.clock()) does nothing"
+  "why": "crates/app/src/ipc.rs:1231 crate::agent_rows::note(s, fid, tab, verb, tx.clock()) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    crate::agent_rows::ask(s, fid, &question, yes.as_deref(), no.as_deref(), wait_secs, tx.clock(), reply, gone);",
   "replace": "                    { let _ = (&(s), &(fid), &(&question), &(yes.as_deref()), &(no.as_deref()), &(wait_secs), &(tx.clock()), &(reply), &(gone),); };",
-  "why": "crates/app/src/ipc.rs:1244 crate::agent_rows::ask(s, fid, &question, yes.as_deref(), no.as_deref(), wait_secs, tx.clock(), reply, gone) does nothing"
+  "why": "crates/app/src/ipc.rs:1243 crate::agent_rows::ask(s, fid, &question, yes.as_deref(), no.as_deref(), wait_secs, tx.clock(), reply, gone) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                        crate::agent_rows::explain(s, fid, &d);",
   "replace": "                        { let _ = (&(s), &(fid), &(&d),); };",
-  "why": "crates/app/src/ipc.rs:1246 crate::agent_rows::explain(s, fid, &d) does nothing"
+  "why": "crates/app/src/ipc.rs:1245 crate::agent_rows::explain(s, fid, &d) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    s.select(TabId(id));",
   "replace": "                    { let _ = (&(TabId(id)),); };",
-  "why": "crates/app/src/ipc.rs:1365 s.select(TabId(id)) does nothing"
+  "why": "crates/app/src/ipc.rs:1364 s.select(TabId(id)) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    s.select(TabId(id));\n                    s.navigate_active(&resolved);\n                    (s.b.current().active.map(|t| t.0).unwrap_or(id), prev)",
   "replace": "                    s.select(TabId(id));\n                    { let _ = (&(&resolved),); };\n                    (s.b.current().active.map(|t| t.0).unwrap_or(id), prev)",
-  "why": "crates/app/src/ipc.rs:1366 s.navigate_active(&resolved) does nothing"
+  "why": "crates/app/src/ipc.rs:1365 s.navigate_active(&resolved) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    let prev = s.b.current().active.and_then(|id| superseded_url(s, id));\n                    s.navigate_active(&resolved);\n                    match s.b.current().active {",
   "replace": "                    let prev = s.b.current().active.and_then(|id| superseded_url(s, id));\n                    { let _ = (&(&resolved),); };\n                    match s.b.current().active {",
-  "why": "crates/app/src/ipc.rs:1371 s.navigate_active(&resolved) does nothing"
+  "why": "crates/app/src/ipc.rs:1370 s.navigate_active(&resolved) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    s.open_private();",
   "replace": "                    {};",
-  "why": "crates/app/src/ipc.rs:1467 s.open_private() does nothing"
+  "why": "crates/app/src/ipc.rs:1466 s.open_private() does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    Some(sid) => s.switch_space(sid),",
   "replace": "                    Some(sid) => { let _ = (&(sid),); },",
-  "why": "crates/app/src/ipc.rs:1471 s.switch_space(sid) does nothing"
+  "why": "crates/app/src/ipc.rs:1470 s.switch_space(sid) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    s.switch_space(prev_space);",
   "replace": "                    { let _ = (&(prev_space),); };",
-  "why": "crates/app/src/ipc.rs:1480 s.switch_space(prev_space) does nothing"
+  "why": "crates/app/src/ipc.rs:1479 s.switch_space(prev_space) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    s.select(prev);",
   "replace": "                    { let _ = (&(prev),); };",
-  "why": "crates/app/src/ipc.rs:1482 s.select(prev) does nothing"
+  "why": "crates/app/src/ipc.rs:1481 s.select(prev) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "            s.select(id);",
   "replace": "            { let _ = (&(id),); };",
-  "why": "crates/app/src/ipc.rs:1515 s.select(id) does nothing"
+  "why": "crates/app/src/ipc.rs:1514 s.select(id) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "            s.close(id);",
   "replace": "            { let _ = (&(id),); };",
-  "why": "crates/app/src/ipc.rs:1524 s.close(id) does nothing"
+  "why": "crates/app/src/ipc.rs:1523 s.close(id) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                s.switch_space(sid);",
   "replace": "                { let _ = (&(sid),); };",
-  "why": "crates/app/src/ipc.rs:1546 s.switch_space(sid) does nothing"
+  "why": "crates/app/src/ipc.rs:1545 s.switch_space(sid) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    s.end_private();",
   "replace": "                    {};",
-  "why": "crates/app/src/ipc.rs:1577 s.end_private() does nothing"
+  "why": "crates/app/src/ipc.rs:1576 s.end_private() does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                                s.engine.send(Command::CloseTab(t.0));",
   "replace": "                                { let _ = (&(Command::CloseTab(t.0)),); };",
-  "why": "crates/app/src/ipc.rs:1586 s.engine.send(Command::CloseTab(t.0)) does nothing"
+  "why": "crates/app/src/ipc.rs:1585 s.engine.send(Command::CloseTab(t.0)) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                            s.forget_tab(t, false);",
   "replace": "                            { let _ = (&(t), &(false),); };",
-  "why": "crates/app/src/ipc.rs:1588 s.forget_tab(t, false) does nothing"
+  "why": "crates/app/src/ipc.rs:1587 s.forget_tab(t, false) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                s.run(a, tx);",
   "replace": "                { let _ = (&(a), &(tx),); };",
-  "why": "crates/app/src/ipc.rs:1603 s.run(a, tx) does nothing"
+  "why": "crates/app/src/ipc.rs:1602 s.run(a, tx) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "    s.leave_failed_load(id);",
   "replace": "    { let _ = (&(id),); };",
-  "why": "crates/app/src/ipc.rs:1775 s.leave_failed_load(id) does nothing"
+  "why": "crates/app/src/ipc.rs:1774 s.leave_failed_load(id) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "    s.leave_failed_load(id);\n    s.ensure_engine_tab(id);\n    s.engine.send(Command::Navigate { tab: id.0, url: url::with_pdf_navpanes_hidden(&clean) });",
   "replace": "    s.leave_failed_load(id);\n    { let _ = (&(id),); };\n    s.engine.send(Command::Navigate { tab: id.0, url: url::with_pdf_navpanes_hidden(&clean) });",
-  "why": "crates/app/src/ipc.rs:1776 s.ensure_engine_tab(id) does nothing"
+  "why": "crates/app/src/ipc.rs:1775 s.ensure_engine_tab(id) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "    s.engine.send(Command::Navigate { tab: id.0, url: url::with_pdf_navpanes_hidden(&clean) });",
   "replace": "    { let _ = (&(Command::Navigate { tab: id.0, url: url::with_pdf_navpanes_hidden(&clean) }),); };",
-  "why": "crates/app/src/ipc.rs:1777 s.engine.send(Command::Navigate { tab: id.0, url: url::with_pdf_navpanes_hidden(&clean) }) does nothing"
+  "why": "crates/app/src/ipc.rs:1776 s.engine.send(Command::Navigate { tab: id.0, url: url::with_pdf_navpanes_hidden(&clean) }) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    crate::agent_task::block(s, id, fid);",
   "replace": "                    { let _ = (&(s), &(id), &(fid),); };",
-  "why": "crates/app/src/ipc.rs:1805 crate::agent_task::block(s, id, fid) does nothing"
+  "why": "crates/app/src/ipc.rs:1804 crate::agent_task::block(s, id, fid) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    crate::agent_rows::note(s, fid, id, Verb::Open, clock);",
   "replace": "                    { let _ = (&(s), &(fid), &(id), &(Verb::Open), &(clock),); };",
-  "why": "crates/app/src/ipc.rs:1806 crate::agent_rows::note(s, fid, id, Verb::Open, clock) does nothing"
+  "why": "crates/app/src/ipc.rs:1805 crate::agent_rows::note(s, fid, id, Verb::Open, clock) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    s.ensure_engine_tab(id);",
   "replace": "                    { let _ = (&(id),); };",
-  "why": "crates/app/src/ipc.rs:1808 s.ensure_engine_tab(id) does nothing"
+  "why": "crates/app/src/ipc.rs:1807 s.ensure_engine_tab(id) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "            crate::agent_task::handed_back(s, fid, answer, stopped);",
   "replace": "            { let _ = (&(s), &(fid), &(answer), &(stopped),); };",
-  "why": "crates/app/src/ipc.rs:1865 crate::agent_task::handed_back(s, fid, answer, stopped) does nothing"
+  "why": "crates/app/src/ipc.rs:1864 crate::agent_task::handed_back(s, fid, answer, stopped) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                crate::agent_task::announce(s, fid);",
   "replace": "                { let _ = (&(s), &(fid),); };",
-  "why": "crates/app/src/ipc.rs:1872 crate::agent_task::announce(s, fid) does nothing"
+  "why": "crates/app/src/ipc.rs:1871 crate::agent_task::announce(s, fid) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    s.settle_runs();",
   "replace": "                    {};",
-  "why": "crates/app/src/ipc.rs:1991 s.settle_runs() does nothing"
+  "why": "crates/app/src/ipc.rs:1990 s.settle_runs() does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                FolderCmd::Keep { .. } => s.convert_folder(fid, Section::Kept),",
   "replace": "                FolderCmd::Keep { .. } => { let _ = (&(fid), &(Section::Kept),); },",
-  "why": "crates/app/src/ipc.rs:2043 s.convert_folder(fid, Section::Kept) does nothing"
+  "why": "crates/app/src/ipc.rs:2042 s.convert_folder(fid, Section::Kept) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                FolderCmd::Release { .. } => s.convert_folder(fid, Section::Regular),",
   "replace": "                FolderCmd::Release { .. } => { let _ = (&(fid), &(Section::Regular),); },",
-  "why": "crates/app/src/ipc.rs:2044 s.convert_folder(fid, Section::Regular) does nothing"
+  "why": "crates/app/src/ipc.rs:2043 s.convert_folder(fid, Section::Regular) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                FolderCmd::Close { .. } => s.close_folder_tabs(fid),",
   "replace": "                FolderCmd::Close { .. } => { let _ = (&(fid),); },",
-  "why": "crates/app/src/ipc.rs:2045 s.close_folder_tabs(fid) does nothing"
+  "why": "crates/app/src/ipc.rs:2044 s.close_folder_tabs(fid) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    s.let_go_folder(fid);",
   "replace": "                    { let _ = (&(fid),); };",
-  "why": "crates/app/src/ipc.rs:2048 s.let_go_folder(fid) does nothing"
+  "why": "crates/app/src/ipc.rs:2047 s.let_go_folder(fid) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    s.duplicate_folder(fid);",
   "replace": "                    { let _ = (&(fid),); };",
-  "why": "crates/app/src/ipc.rs:2057 s.duplicate_folder(fid) does nothing"
+  "why": "crates/app/src/ipc.rs:2056 s.duplicate_folder(fid) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "                    s.split_in_folder(fid);",
   "replace": "                    { let _ = (&(fid),); };",
-  "why": "crates/app/src/ipc.rs:2069 s.split_in_folder(fid) does nothing"
+  "why": "crates/app/src/ipc.rs:2068 s.split_in_folder(fid) does nothing"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "    }\n    s.ensure_engine_tab(id);\n    Some(id.0)",
   "replace": "    }\n    { let _ = (&(id),); };\n    Some(id.0)",
-  "why": "crates/app/src/ipc.rs:2132 s.ensure_engine_tab(id) does nothing"
+  "why": "crates/app/src/ipc.rs:2131 s.ensure_engine_tab(id) does nothing"
  },
  {
   "file": "crates/app/src/jars.rs",
@@ -2829,265 +2829,265 @@
   "file": "crates/app/src/scenes.rs",
   "find": "        demo_agent_answers(s);\n        crate::agent_pill::shrink_now(s);\n    }),",
   "replace": "        demo_agent_answers(s);\n        { let _ = (&(s),); };\n    }),",
-  "why": "crates/app/src/scenes.rs:1683 crate::agent_pill::shrink_now(s) does nothing"
+  "why": "crates/app/src/scenes.rs:1691 crate::agent_pill::shrink_now(s) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        crate::agent_pill::scene_closed(s);",
   "replace": "        { let _ = (&(s),); };",
-  "why": "crates/app/src/scenes.rs:1694 crate::agent_pill::scene_closed(s) does nothing"
+  "why": "crates/app/src/scenes.rs:1702 crate::agent_pill::scene_closed(s) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        demo_agent(s);\n        s.notify_success(\"Link copied\");\n    }),",
   "replace": "        demo_agent(s);\n        { let _ = (&(\"Link copied\"),); };\n    }),",
-  "why": "crates/app/src/scenes.rs:1700 s.notify_success(\"Link copied\") does nothing"
+  "why": "crates/app/src/scenes.rs:1708 s.notify_success(\"Link copied\") does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        crate::agent_pill::scene_draft(s, \"only ones with parking\");",
   "replace": "        { let _ = (&(s), &(\"only ones with parking\"),); };",
-  "why": "crates/app/src/scenes.rs:1715 crate::agent_pill::scene_draft(s, \"only ones with parking\") does nothing"
+  "why": "crates/app/src/scenes.rs:1723 crate::agent_pill::scene_draft(s, \"only ones with parking\") does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        let fid = demo_task_at_work(s);\n        crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok(\"The last Sunday ferry to Morrowmere leaves at 17:45.\".into())));\n        demo_task_over(s);",
   "replace": "        let fid = demo_task_at_work(s);\n        { let _ = (&(s), &(fid), &(crate::agent_proc::Msg::Over(Ok(\"The last Sunday ferry to Morrowmere leaves at 17:45.\".into()))),); };\n        demo_task_over(s);",
-  "why": "crates/app/src/scenes.rs:1748 crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok(\"The last Sunday ferry to Morrowmere leaves at 17:45.\".into()))) does nothing"
+  "why": "crates/app/src/scenes.rs:1756 crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok(\"The last Sunday ferry to Morrowmere leaves at 17:45.\".into()))) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        let fid = demo_task_at_work(s);\n        crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok(\"The last Sunday ferry to Morrowmere leaves at 17:45.\".into())));\n        crate::agent_rows::settle_buttons(s);",
   "replace": "        let fid = demo_task_at_work(s);\n        { let _ = (&(s), &(fid), &(crate::agent_proc::Msg::Over(Ok(\"The last Sunday ferry to Morrowmere leaves at 17:45.\".into()))),); };\n        crate::agent_rows::settle_buttons(s);",
-  "why": "crates/app/src/scenes.rs:1754 crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok(\"The last Sunday ferry to Morrowmere leaves at 17:45.\".into()))) does nothing"
+  "why": "crates/app/src/scenes.rs:1762 crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok(\"The last Sunday ferry to Morrowmere leaves at 17:45.\".into()))) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        crate::agent_rows::settle_buttons(s);",
   "replace": "        { let _ = (&(s),); };",
-  "why": "crates/app/src/scenes.rs:1755 crate::agent_rows::settle_buttons(s) does nothing"
+  "why": "crates/app/src/scenes.rs:1763 crate::agent_rows::settle_buttons(s) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        let fid = demo_task_at_work(s);\n        crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok(\"The last Sunday ferry to Morrowmere leaves at 17:45.\".into())));\n        s.bar_inline = true;",
   "replace": "        let fid = demo_task_at_work(s);\n        { let _ = (&(s), &(fid), &(crate::agent_proc::Msg::Over(Ok(\"The last Sunday ferry to Morrowmere leaves at 17:45.\".into()))),); };\n        s.bar_inline = true;",
-  "why": "crates/app/src/scenes.rs:1763 crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok(\"The last Sunday ferry to Morrowmere leaves at 17:45.\".into()))) does nothing"
+  "why": "crates/app/src/scenes.rs:1771 crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok(\"The last Sunday ferry to Morrowmere leaves at 17:45.\".into()))) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        s.convert_folder(fid, lointain_core::Section::Kept);",
   "replace": "        { let _ = (&(fid), &(lointain_core::Section::Kept),); };",
-  "why": "crates/app/src/scenes.rs:1776 s.convert_folder(fid, lointain_core::Section::Kept) does nothing"
+  "why": "crates/app/src/scenes.rs:1784 s.convert_folder(fid, lointain_core::Section::Kept) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        crate::agent_task::stop(s, fid);",
   "replace": "        { let _ = (&(s), &(fid),); };",
-  "why": "crates/app/src/scenes.rs:1811 crate::agent_task::stop(s, fid) does nothing"
+  "why": "crates/app/src/scenes.rs:1819 crate::agent_task::stop(s, fid) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        // The site draws its own page over the window's: the agent is where that leaves it seen.\n        crate::agent_pill::shrink_now(s);\n    }),",
   "replace": "        // The site draws its own page over the window's: the agent is where that leaves it seen.\n        { let _ = (&(s),); };\n    }),",
-  "why": "crates/app/src/scenes.rs:1829 crate::agent_pill::shrink_now(s) does nothing"
+  "why": "crates/app/src/scenes.rs:1837 crate::agent_pill::shrink_now(s) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        demo_question(s, agent);\n        s.open_private();\n    }),",
   "replace": "        demo_question(s, agent);\n        {};\n    }),",
-  "why": "crates/app/src/scenes.rs:1834 s.open_private() does nothing"
+  "why": "crates/app/src/scenes.rs:1842 s.open_private() does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        s.enter_command_scope(lointain_core::scope::CommandScope::Spaces);",
   "replace": "        { let _ = (&(lointain_core::scope::CommandScope::Spaces),); };",
-  "why": "crates/app/src/scenes.rs:2143 s.enter_command_scope(lointain_core::scope::CommandScope::Spaces) does nothing"
+  "why": "crates/app/src/scenes.rs:2151 s.enter_command_scope(lointain_core::scope::CommandScope::Spaces) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        let personal = s.b.active_space;\n        let work = s.b.spaces[1].id;\n        s.switch_space(work);\n        s.switch_space(personal);\n        s.switch_space(work);",
   "replace": "        let personal = s.b.active_space;\n        let work = s.b.spaces[1].id;\n        { let _ = (&(work),); };\n        s.switch_space(personal);\n        s.switch_space(work);",
-  "why": "crates/app/src/scenes.rs:2202 s.switch_space(work) does nothing"
+  "why": "crates/app/src/scenes.rs:2210 s.switch_space(work) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        s.switch_space(work);\n        s.switch_space(personal);\n        s.switch_space(work);",
   "replace": "        s.switch_space(work);\n        { let _ = (&(personal),); };\n        s.switch_space(work);",
-  "why": "crates/app/src/scenes.rs:2203 s.switch_space(personal) does nothing"
+  "why": "crates/app/src/scenes.rs:2211 s.switch_space(personal) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        s.switch_space(personal);\n        s.switch_space(work);\n        let w = s.theme.layout.sidebar_width;",
   "replace": "        s.switch_space(personal);\n        { let _ = (&(work),); };\n        let w = s.theme.layout.sidebar_width;",
-  "why": "crates/app/src/scenes.rs:2204 s.switch_space(work) does nothing"
+  "why": "crates/app/src/scenes.rs:2212 s.switch_space(work) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        let personal = s.b.active_space;\n        let work = s.b.spaces[1].id;\n        s.switch_space(work);\n        s.switch_space(personal);\n    }),",
   "replace": "        let personal = s.b.active_space;\n        let work = s.b.spaces[1].id;\n        { let _ = (&(work),); };\n        s.switch_space(personal);\n    }),",
-  "why": "crates/app/src/scenes.rs:2212 s.switch_space(work) does nothing"
+  "why": "crates/app/src/scenes.rs:2220 s.switch_space(work) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        s.switch_space(work);\n        s.switch_space(personal);\n    }),",
   "replace": "        s.switch_space(work);\n        { let _ = (&(personal),); };\n    }),",
-  "why": "crates/app/src/scenes.rs:2213 s.switch_space(personal) does nothing"
+  "why": "crates/app/src/scenes.rs:2221 s.switch_space(personal) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        let work = s.b.spaces[1].id;\n        s.switch_space(work);\n        space_swipe::pose(s, w * 0.3);",
   "replace": "        let work = s.b.spaces[1].id;\n        { let _ = (&(work),); };\n        space_swipe::pose(s, w * 0.3);",
-  "why": "crates/app/src/scenes.rs:2218 s.switch_space(work) does nothing"
+  "why": "crates/app/src/scenes.rs:2226 s.switch_space(work) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "    (\"audio-private\", |s| {\n        s.open_private();\n        let sp = s.b.active_space;",
   "replace": "    (\"audio-private\", |s| {\n        {};\n        let sp = s.b.active_space;",
-  "why": "crates/app/src/scenes.rs:2488 s.open_private() does nothing"
+  "why": "crates/app/src/scenes.rs:2496 s.open_private() does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        s.set_keymap(km);",
   "replace": "        { let _ = (&(km),); };",
-  "why": "crates/app/src/scenes.rs:2940 s.set_keymap(km) does nothing"
+  "why": "crates/app/src/scenes.rs:2948 s.set_keymap(km) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "    (\"confirm-tab-closed\", |s| {\n        if let Some(id) = s.b.current().tabs.last().copied() {\n            s.close(id);\n        }\n    }),",
   "replace": "    (\"confirm-tab-closed\", |s| {\n        if let Some(id) = s.b.current().tabs.last().copied() {\n            { let _ = (&(id),); };\n        }\n    }),",
-  "why": "crates/app/src/scenes.rs:3149 s.close(id) does nothing"
+  "why": "crates/app/src/scenes.rs:3157 s.close(id) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        s.close(extra);",
   "replace": "        { let _ = (&(extra),); };",
-  "why": "crates/app/src/scenes.rs:3197 s.close(extra) does nothing"
+  "why": "crates/app/src/scenes.rs:3205 s.close(extra) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "    let fid = demo_task(s);\n    crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Locked);\n    // A minute in, as the person would first look up at it.",
   "replace": "    let fid = demo_task(s);\n    { let _ = (&(s), &(fid), &(crate::agent_proc::Msg::Locked),); };\n    // A minute in, as the person would first look up at it.",
-  "why": "crates/app/src/scenes.rs:4171 crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Locked) does nothing"
+  "why": "crates/app/src/scenes.rs:4179 crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Locked) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        crate::agent_rows::note(s, fid, id, lointain_core::agent_row::Verb::Read, -20.0);",
   "replace": "        { let _ = (&(s), &(fid), &(id), &(lointain_core::agent_row::Verb::Read), &(-20.0),); };",
-  "why": "crates/app/src/scenes.rs:4184 crate::agent_rows::note(s, fid, id, lointain_core::agent_row::Verb::Read, -20.0) does nothing"
+  "why": "crates/app/src/scenes.rs:4192 crate::agent_rows::note(s, fid, id, lointain_core::agent_row::Verb::Read, -20.0) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "    let fid = crate::agent_task::ask(s, \"Find a hall for 40 people in March\", 0.0).expect(\"a task in the demo\");\n    crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Locked);\n    if let Some(log) = s.runs.log_mut(fid) {",
   "replace": "    let fid = crate::agent_task::ask(s, \"Find a hall for 40 people in March\", 0.0).expect(\"a task in the demo\");\n    { let _ = (&(s), &(fid), &(crate::agent_proc::Msg::Locked),); };\n    if let Some(log) = s.runs.log_mut(fid) {",
-  "why": "crates/app/src/scenes.rs:4195 crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Locked) does nothing"
+  "why": "crates/app/src/scenes.rs:4203 crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Locked) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "    crate::agent_rows::note(s, fid, mine, Verb::Read, 0.0);",
   "replace": "    { let _ = (&(s), &(fid), &(mine), &(Verb::Read), &(0.0),); };",
-  "why": "crates/app/src/scenes.rs:4204 crate::agent_rows::note(s, fid, mine, Verb::Read, 0.0) does nothing"
+  "why": "crates/app/src/scenes.rs:4212 crate::agent_rows::note(s, fid, mine, Verb::Read, 0.0) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        crate::agent_rows::note(s, fid, id, Verb::Read, 0.0);",
   "replace": "        { let _ = (&(s), &(fid), &(id), &(Verb::Read), &(0.0),); };",
-  "why": "crates/app/src/scenes.rs:4218 crate::agent_rows::note(s, fid, id, Verb::Read, 0.0) does nothing"
+  "why": "crates/app/src/scenes.rs:4226 crate::agent_rows::note(s, fid, id, Verb::Read, 0.0) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "    crate::agent_rows::note(s, fid, tab, lointain_core::agent_row::Verb::Click, 0.0);",
   "replace": "    { let _ = (&(s), &(fid), &(tab), &(lointain_core::agent_row::Verb::Click), &(0.0),); };",
-  "why": "crates/app/src/scenes.rs:4232 crate::agent_rows::note(s, fid, tab, lointain_core::agent_row::Verb::Click, 0.0) does nothing"
+  "why": "crates/app/src/scenes.rs:4240 crate::agent_rows::note(s, fid, tab, lointain_core::agent_row::Verb::Click, 0.0) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "    crate::agent_rows::ask(s, fid, \"Book Mill Street Hall for £280?\", Some(\"Yes, book it\"), Some(\"Not now\"), 3600, 0.0, reply, Default::default());",
   "replace": "    { let _ = (&(s), &(fid), &(\"Book Mill Street Hall for £280?\"), &(Some(\"Yes, book it\")), &(Some(\"Not now\")), &(3600), &(0.0), &(reply), &(Default::default()),); };",
-  "why": "crates/app/src/scenes.rs:4239 crate::agent_rows::ask(s, fid, \"Book Mill Street Hall for £280?\", Some(\"Yes, book it\"), Some(\"Not now\"), 3600, 0.0, reply, Default::default()) does nothing"
+  "why": "crates/app/src/scenes.rs:4247 crate::agent_rows::ask(s, fid, \"Book Mill Street Hall for £280?\", Some(\"Yes, book it\"), Some(\"Not now\"), 3600, 0.0, reply, Default::default()) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "    crate::agent_rows::explain(s, fid, \"Saturday 14 March, 10:00 to 17:00. It can be cancelled until 1 March.\");",
   "replace": "    { let _ = (&(s), &(fid), &(\"Saturday 14 March, 10:00 to 17:00. It can be cancelled until 1 March.\"),); };",
-  "why": "crates/app/src/scenes.rs:4240 crate::agent_rows::explain(s, fid, \"Saturday 14 March, 10:00 to 17:00. It can be cancelled until 1 March.\") does nothing"
+  "why": "crates/app/src/scenes.rs:4248 crate::agent_rows::explain(s, fid, \"Saturday 14 March, 10:00 to 17:00. It can be cancelled until 1 March.\") does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "    crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok(\"Mill Street Hall is free on Saturday 14 March for £280. It seats 50 and is inside your £300 budget. Northgate Rooms is free too, for £320.\".into())));",
   "replace": "    { let _ = (&(s), &(fid), &(crate::agent_proc::Msg::Over(Ok(\"Mill Street Hall is free on Saturday 14 March for £280. It seats 50 and is inside your £300 budget. Northgate Rooms is free too, for £320.\".into()))),); };",
-  "why": "crates/app/src/scenes.rs:4245 crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok(\"Mill Street Hall is free on Saturday 14 March for £280. It seats 50 and is inside your £300 budget. Northgate Rooms is free too, for £320.\".into()))) does nothing"
+  "why": "crates/app/src/scenes.rs:4253 crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok(\"Mill Street Hall is free on Saturday 14 March for £280. It seats 50 and is inside your £300 budget. Northgate Rooms is free too, for £320.\".into()))) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "    crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok(\"Mill Street Hall is free on Saturday 14 March for £280. It seats 50 and is inside your £300 budget. Northgate Rooms is free too, for £320.\".into())));\n    crate::agent_rows::settle_buttons(s);\n    fid",
   "replace": "    crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok(\"Mill Street Hall is free on Saturday 14 March for £280. It seats 50 and is inside your £300 budget. Northgate Rooms is free too, for £320.\".into())));\n    { let _ = (&(s),); };\n    fid",
-  "why": "crates/app/src/scenes.rs:4246 crate::agent_rows::settle_buttons(s) does nothing"
+  "why": "crates/app/src/scenes.rs:4254 crate::agent_rows::settle_buttons(s) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "    crate::agent_pill::scene_met(s);",
   "replace": "    { let _ = (&(s),); };",
-  "why": "crates/app/src/scenes.rs:4259 crate::agent_pill::scene_met(s) does nothing"
+  "why": "crates/app/src/scenes.rs:4267 crate::agent_pill::scene_met(s) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "    crate::agent_pill::scene_card(s);",
   "replace": "    { let _ = (&(s),); };",
-  "why": "crates/app/src/scenes.rs:4260 crate::agent_pill::scene_card(s) does nothing"
+  "why": "crates/app/src/scenes.rs:4268 crate::agent_pill::scene_card(s) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        crate::agent_rows::note(s, fid, id, lointain_core::agent_row::Verb::Read, 0.0);",
   "replace": "        { let _ = (&(s), &(fid), &(id), &(lointain_core::agent_row::Verb::Read), &(0.0),); };",
-  "why": "crates/app/src/scenes.rs:4284 crate::agent_rows::note(s, fid, id, lointain_core::agent_row::Verb::Read, 0.0) does nothing"
+  "why": "crates/app/src/scenes.rs:4292 crate::agent_rows::note(s, fid, id, lointain_core::agent_row::Verb::Read, 0.0) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "    crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok(\"The last train back leaves Bolzano at 22:32 on Sunday. The one before it is at 21:32. From the station, bus 180 reaches the trailhead car park until 23:10.\".into())));",
   "replace": "    { let _ = (&(s), &(fid), &(crate::agent_proc::Msg::Over(Ok(\"The last train back leaves Bolzano at 22:32 on Sunday. The one before it is at 21:32. From the station, bus 180 reaches the trailhead car park until 23:10.\".into()))),); };",
-  "why": "crates/app/src/scenes.rs:4287 crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok(\"The last train back leaves Bolzano at 22:32 on Sunday. The one before it is at 21:32. From the station, bus 180 reaches the trailhead car park until 23:10.\".into()))) does nothing"
+  "why": "crates/app/src/scenes.rs:4295 crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok(\"The last train back leaves Bolzano at 22:32 on Sunday. The one before it is at 21:32. From the station, bus 180 reaches the trailhead car park until 23:10.\".into()))) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "    }\n    crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Locked);\n    fid",
   "replace": "    }\n    { let _ = (&(s), &(fid), &(crate::agent_proc::Msg::Locked),); };\n    fid",
-  "why": "crates/app/src/scenes.rs:4320 crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Locked) does nothing"
+  "why": "crates/app/src/scenes.rs:4328 crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Locked) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "fn demo_task_over(s: &mut State) {\n    crate::agent_rows::settle_buttons(s);\n    s.toast = Default::default();",
   "replace": "fn demo_task_over(s: &mut State) {\n    { let _ = (&(s),); };\n    s.toast = Default::default();",
-  "why": "crates/app/src/scenes.rs:4326 crate::agent_rows::settle_buttons(s) does nothing"
+  "why": "crates/app/src/scenes.rs:4334 crate::agent_rows::settle_buttons(s) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "    crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok(answer.into())));",
   "replace": "    { let _ = (&(s), &(fid), &(crate::agent_proc::Msg::Over(Ok(answer.into()))),); };",
-  "why": "crates/app/src/scenes.rs:4333 crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok(answer.into()))) does nothing"
+  "why": "crates/app/src/scenes.rs:4341 crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Ok(answer.into()))) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "    crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Err((outcome, detail.map(Into::into)))));",
   "replace": "    { let _ = (&(s), &(fid), &(crate::agent_proc::Msg::Over(Err((outcome, detail.map(Into::into))))),); };",
-  "why": "crates/app/src/scenes.rs:4340 crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Err((outcome, detail.map(Into::into))))) does nothing"
+  "why": "crates/app/src/scenes.rs:4348 crate::agent_task::tell(s, fid, crate::agent_proc::Msg::Over(Err((outcome, detail.map(Into::into))))) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "    crate::agent_rows::ask(s, agent, \"Fill in the dates on rifugionuvolau.it?\", Some(\"Yes, fill them in\"), Some(\"Not now\"), 3600, 0.0, reply, Default::default());",
   "replace": "    { let _ = (&(s), &(agent), &(\"Fill in the dates on rifugionuvolau.it?\"), &(Some(\"Yes, fill them in\")), &(Some(\"Not now\")), &(3600), &(0.0), &(reply), &(Default::default()),); };",
-  "why": "crates/app/src/scenes.rs:4347 crate::agent_rows::ask(s, agent, \"Fill in the dates on rifugionuvolau.it?\", Some(\"Yes, fill them in\"), Some(\"Not now\"), 3600, 0.0, reply, Default::default()) does nothing"
+  "why": "crates/app/src/scenes.rs:4355 crate::agent_rows::ask(s, agent, \"Fill in the dates on rifugionuvolau.it?\", Some(\"Yes, fill them in\"), Some(\"Not now\"), 3600, 0.0, reply, Default::default()) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        crate::agent_pill::ended(s, agent);",
   "replace": "        { let _ = (&(s), &(agent),); };",
-  "why": "crates/app/src/scenes.rs:4412 crate::agent_pill::ended(s, agent) does nothing"
+  "why": "crates/app/src/scenes.rs:4420 crate::agent_pill::ended(s, agent) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
   "find": "    s.select(first.unwrap());",
   "replace": "    { let _ = (&(first.unwrap()),); };",
-  "why": "crates/app/src/scenes.rs:4598 s.select(first.unwrap()) does nothing"
+  "why": "crates/app/src/scenes.rs:4606 s.select(first.unwrap()) does nothing"
  },
  {
   "file": "crates/app/src/selection_drag.rs",

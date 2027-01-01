@@ -420,26 +420,19 @@ pub fn is_task(s: &State, fid: FolderId) -> bool {
 /// Lointain's own question on the run over `fid`, about a press it holds; its answer goes to
 /// `reply`. False while the agent has a question of its own open.
 pub fn hold(s: &mut State, fid: FolderId, question: &str, clock: f64, reply: mpsc::Sender<IpcResponse>, gone: Arc<AtomicBool>) -> bool {
-    hold_with(s, fid, question, "Yes, press it", "Not now", None, clock, reply, gone)
+    hold_ours(s, fid, question, None, clock, reply, gone)
 }
 
-/// Lointain's own confirmation question on the run over `fid` with custom button labels and
-/// optional details (used by both the press gate and the cross-origin data-leak gate).
-#[allow(clippy::too_many_arguments)]
-pub fn hold_with(
-    s: &mut State,
-    fid: FolderId,
-    question: &str,
-    yes: &str,
-    no: &str,
-    details: Option<&str>,
-    clock: f64,
-    reply: mpsc::Sender<IpcResponse>,
-    gone: Arc<AtomicBool>,
-) -> bool {
+/// The same about data a run would send to another site: `sent` is exactly what would go.
+pub fn hold_send(s: &mut State, fid: FolderId, question: &str, sent: &str, clock: f64, reply: mpsc::Sender<IpcResponse>, gone: Arc<AtomicBool>) -> bool {
+    hold_ours(s, fid, question, Some(sent), clock, reply, gone)
+}
+
+fn hold_ours(s: &mut State, fid: FolderId, question: &str, sent: Option<&str>, clock: f64, reply: mpsc::Sender<IpcResponse>, gone: Arc<AtomicBool>) -> bool {
     settle(s);
-    let Some(id) = s.agent_rows.desk.hold(fid, question, yes, no, ms(clock)) else { return false };
-    if let Some(d) = details {
+    let yes = if sent.is_some() { "Yes, send it" } else { "Yes, press it" };
+    let Some(id) = s.agent_rows.desk.hold(fid, question, yes, "Not now", sent.is_some(), ms(clock)) else { return false };
+    if let Some(d) = sent {
         s.agent_rows.desk.explain(fid, id, d);
     }
     s.agent_rows.now_ms = s.agent_rows.now_ms.max(ms(clock));
