@@ -317,8 +317,6 @@ pub(crate) fn handle_site_cdp_result(message_id: i32, ok: bool, text: &str) -> b
 // ---------------------------------------------------------------------------------------------
 // Busy pages (asked before a tab goes to sleep)
 
-/// Tabs whose page uses the camera or the microphone now (`on_media_access_change`).
-pub(crate) static MEDIA_ACCESS: LazyLock<Mutex<std::collections::HashSet<TabKey>>> = LazyLock::new(|| Mutex::new(std::collections::HashSet::new()));
 /// Running downloads, by id, and the tab each came from.
 pub(crate) static DOWNLOAD_TABS: LazyLock<Mutex<HashMap<u32, TabKey>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -455,7 +453,7 @@ pub fn ask_busy(key: TabKey, req: u64) {
         emit(Event::Busy { tab: key, req, busy: false });
         return;
     }
-    let in_call = MEDIA_ACCESS.lock().unwrap().contains(&key);
+    let in_call = page::existing(key, |p| p.media_access) == Some(true);
     let downloading = DOWNLOAD_TABS.lock().unwrap().values().any(|t| *t == key);
     if in_call || downloading {
         if debug() {

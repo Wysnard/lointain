@@ -13,39 +13,15 @@
   },
   {
     "file": "crates/engine/src/lib.rs",
-    "find": "fn rekey_run_tab(from: TabKey, to: TabKey) {\n    let was = saves_nothing(from);\n    HELD_RUN_TABS.lock().unwrap().remove(&from);\n    if was && is_held_key(to) {\n        HELD_RUN_TABS.lock().unwrap().insert(to);\n    }\n}",
-    "replace": "fn rekey_run_tab(from: TabKey, _to: TabKey) {\n    HELD_RUN_TABS.lock().unwrap().remove(&from);\n}",
-    "why": "holding an agent run tab drops its HELD_RUN_TABS restriction"
-  },
-  {
-    "file": "crates/engine/src/lib.rs",
-    "find": "    TAB_ZOOM.with(|z| rekey(&mut z.borrow_mut(), from, to));",
-    "replace": "    let _ = &TAB_ZOOM;",
-    "why": "promote_tab forgets to rekey TAB_ZOOM"
-  },
-  {
-    "file": "crates/engine/src/lib.rs",
     "find": "    DOWNLOAD_TABS.lock().unwrap().values_mut().filter(|k| **k == from).for_each(|k| *k = to);",
     "replace": "    let _ = &DOWNLOAD_TABS;",
     "why": "promote_tab forgets to rekey DOWNLOAD_TABS"
   },
   {
     "file": "crates/engine/src/lib.rs",
-    "find": "    HELD_RUN_TABS.lock().unwrap().remove(&key);",
-    "replace": "    let _ = &HELD_RUN_TABS;",
-    "why": "close_tab leaks HELD_RUN_TABS entry"
-  },
-  {
-    "file": "crates/engine/src/lib.rs",
     "find": "    if !has_tab(key) {\n        close_tab(key);\n        emit(Event::Busy { tab: hold, req, busy: false });\n        return;\n    }",
     "replace": "    if !has_tab(key) {\n        close_tab(key);\n        return;\n    }",
     "why": "hold_tab on a missing page never emits Busy(false)"
-  },
-  {
-    "file": "crates/engine/src/lib.rs",
-    "find": "    PENDING.with(|p| p.borrow_mut().retain(|(_, _, j)| *j != Jar::Space(jar)));\n    JAR_WAIT.with(|w| w.borrow_mut().remove(&jar));",
-    "replace": "    PENDING.with(|p| p.borrow_mut().retain(|(_, _, j)| *j != Jar::Space(jar)));",
-    "why": "drop_jar fails to purge JAR_WAIT entries for the dropped jar"
   },
   {
     "file": "crates/engine/src/lib.rs",
@@ -66,9 +42,93 @@
     "why": "held page freeze policy freezes playing held pages too"
   },
   {
-    "file": "crates/engine/src/loading.rs",
-    "find": "pub(crate) fn closed(key: TabKey) {\n    WAITING.with(|w| w.borrow_mut().remove(&key));\n}",
-    "replace": "pub(crate) fn closed(_key: TabKey) {}",
-    "why": "loading::closed leaks WAITING state for closed page"
+    "file": "crates/engine/src/lib.rs",
+    "find": "        if restricted {\n            left.insert(to, false);\n        }\n",
+    "replace": "        let _ = restricted;\n",
+    "why": "a page that saved nothing when closed saves again once held"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "    if is_held_key(key) {\n        LEFT_TABS.lock().unwrap().remove(&key);\n    }\n",
+    "replace": "",
+    "why": "close_tab leaks a held page's restriction"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "    page::rekey(from, to);\n",
+    "replace": "",
+    "why": "promote_tab leaves the page's record under its old key"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "    if let Some((_, shadow, _)) = page::remove(key).and_then(|p| p.shadow)\n",
+    "replace": "    if let Some((_, shadow, _)) = page::existing(key, |p| p.shadow.take()).flatten()\n",
+    "why": "close_tab keeps the page's record"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "    QUEUED.with(|q| q.borrow_mut().iter_mut().filter(|(k, _, _)| *k == from).for_each(|(k, _, _)| *k = to));\n",
+    "replace": "",
+    "why": "a queued page is made under the key it no longer has"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "    QUEUED.with(|q| q.borrow_mut().retain(|(k, _, _)| *k != key));\n",
+    "replace": "",
+    "why": "a closed page is still made"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "    QUEUED.with(|q| q.borrow_mut().retain(|(_, _, j)| *j != Jar::Space(jar)));\n",
+    "replace": "",
+    "why": "drop_jar leaves the dropped jar's pages queued"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "!matches!(*jar, Jar::Space(n @ 1..) if is_waiting(n) || (is_held(n) && !is_hidden_helper(*key)))",
+    "replace": "!matches!(*jar, Jar::Space(n @ 1..) if is_waiting(n) && *key != 0)",
+    "why": "a poll takes the pages a held jar keeps back"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "    if !private || session == PRIVATE_GEN.load(std::sync::atomic::Ordering::Acquire) {\n",
+    "replace": "    if !private || session != 0 {\n",
+    "why": "an ended private session still reports its downloads"
+  },
+  {
+    "file": "crates/engine/src/page.rs",
+    "find": "    if is_silenced_key(key) {\n        return None;\n    }\n",
+    "replace": "",
+    "why": "a closed page gets a record again"
+  },
+  {
+    "file": "crates/engine/src/page.rs",
+    "find": "        page.preview_host = None;\n",
+    "replace": "",
+    "why": "a promoted preview is still taken for its window's preview"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "    LEFT_TABS.lock().unwrap().extend(run.iter().map(|&key| (key, false)));\n",
+    "replace": "",
+    "why": "a page a run lets go of saves again"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "    LEFT_TABS.lock().unwrap().extend(run.iter().map(|&key| (key, false)));\n",
+    "replace": "    for &key in run.iter() {\n        LEFT_TABS.lock().unwrap().entry(key).or_insert(false);\n    }\n",
+    "why": "what was noted of a page while a run had it frees the page it lets go"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "    let waiting = if is_held(jar) { Vec::new() } else { take_queued(jar) };\n",
+    "replace": "    let waiting = take_queued(jar);\n",
+    "why": "a held jar's profile coming up makes the pages that wait for release_jar"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "    } else if is_held_key(from) {\n        left.remove(&to);\n",
+    "replace": "",
+    "why": "a kept page brought back is blocked for the page it replaces"
   }
 ]
