@@ -93,7 +93,7 @@ pub struct Bar {
     pub held: crate::bar_modifiers::Held,
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Nav {
     pub back: bool,
     pub forward: bool,
@@ -102,6 +102,8 @@ pub struct Nav {
 /// Inline sidebar folder create or rename editor state.
 #[derive(Clone, Debug)]
 pub struct FolderEditor {
+    /// Space this editor belongs to, so quiet commits never save into another Space.
+    pub space: SpaceId,
     /// `Some(fid)` when renaming an existing folder; `None` when creating a new folder.
     pub folder: Option<FolderId>,
     /// Target section when creating a new folder.
@@ -146,18 +148,14 @@ pub struct State {
     /// The newest picks in the bar, as the database has them. Changed only in `history_store.rs`.
     pub picks: Vec<lointain_core::picks::Pick>,
     pub history_store: crate::history_store::HistoryStore,
-    pub created: HashSet<TabId>,
-    /// The cookie jar each page was made in (`None`: the private session's), to reopen a page
-    /// whose tab moved to a space with another jar (`jars.rs`).
-    pub page_jars: HashMap<TabId, Option<lointain_core::JarId>>,
+    /// Per-page runtime state (`pages.rs`): live Chromium page presence & cookie jar, nav,
+    /// security, recovery, pending URL, zoom, transient-download flag, and open hint questions.
+    pub pages: crate::pages::Pages,
     /// Closed tabs' pages that hold something, waiting to come back (`held.rs`).
     pub held: crate::held::HeldPages,
-    pub nav: HashMap<TabId, Nav>,
     pub favicons: HashMap<TabId, rune::Pixels>,
     /// Each site's last icon, kept on disk, so restored tabs show it before they load.
     pub host_icons: HashMap<String, rune::Pixels>,
-    /// Native in-pane recovery state for tabs whose main frame failed to load or renderer crashed.
-    pub recovery: HashMap<TabId, crate::recovery::RecoveryState>,
     /// The tab last scrolled into view in the sidebar.
     pub revealed: Option<TabId>,
     /// Toast queue for bottom-center floating action feedback (completed actions auto-dismiss,
@@ -169,19 +167,6 @@ pub struct State {
     /// Last laid-out `[width, height]` of the toast pill from `on_layout` (used to size the live
     /// overlay panel tightly around the pill's real bounds without character-count guessing).
     pub toast_measured_size: Option<[f32; 2]>,
-    /// Where the toast's window was last placed, so an idle frame moves nothing.
-    pub toast_overlay_rect: Option<[f64; 4]>,
-    /// Whether the live toast overlay window has been registered and attached.
-    pub toast_overlay_attached: bool,
-    /// Whether `Host::ExcludeFromParent` has been sent for the toast window.
-    pub toast_excluded: bool,
-    /// Virtual clock deadline (seconds) to keep the live toast overlay panel visible while its
-    /// ~220ms exit opacity fade finishes, before ordering it out.
-    pub toast_exit_until: Option<f64>,
-    /// An address typed into a tab that Chromium has not reported taking yet.
-    pub pending: HashMap<TabId, String>,
-    /// Tabs whose page Chromium says came over a valid secure connection (the lock).
-    pub secure: HashMap<TabId, bool>,
     pub find: crate::find::Find,
     /// The origin each tab's favicon was last fetched for.
     pub favicon_origin: HashMap<TabId, String>,
@@ -236,8 +221,6 @@ pub struct State {
     /// Sidebar tab hover preview state and bounded memory-only thumbnail cache.
     pub hover_preview: crate::hover_preview::HoverPreview,
     pub(crate) page_ground: crate::page_ground::PageGround,
-    /// The windows whose shadow follows what moves in them, and until when (`step_shadows`).
-    pub(crate) shadows: Vec<(crate::Overlay, f64)>,
     /// Subtle page-corner hovered link destination status pill state (`link_status.rs`).
     pub link_status: crate::link_status::LinkStatus,
     /// Element key in the main browser window to restore keyboard focus to on the next frame, and
@@ -256,6 +239,9 @@ pub struct State {
     /// The card that sends a crash report or feedback (`report.rs`).
     pub reports: crate::report::Reports,
     pub confirm: Option<crate::confirm::SpaceConfirm>,
+    /// Origin of the currently executing surface-open call (`ChromiumEvent` inside `on_engine`,
+    /// `WindowUi` everywhere else) so every opener refuses late page races by default.
+    pub(crate) surface_origin: crate::surfaces::OpenOrigin,
     /// A move between Spaces waiting for its pages to say whether they are busy (`jars.rs`).
     pub pending_move: Option<crate::jars::PendingMove>,
     /// Moves made while another waited on its busy question: run in order once it settles.
@@ -265,8 +251,6 @@ pub struct State {
     /// The next move runs without asking (it was answered, or confirmed).
     pub move_approved: bool,
     pub(crate) next_move_req: u64,
-    /// The sign-in hint's open questions (`jars.rs`): each req and the tab it is about.
-    pub hint_questions: HashMap<u64, TabId>,
     /// Pages already hinted about, by tab and host: a hint shows once per page.
     pub(crate) hinted: HashSet<(TabId, String)>,
     /// Laid-out rects of Space dots during an active drag (window points), used for generous
@@ -309,25 +293,9 @@ pub struct State {
     pub engine_live: bool,
     /// Chromium, as commands out and events in: the real one live, a replayed trace in tests.
     pub engine: Box<dyn engine::Engine>,
-    pub bar_window: Option<rune::WindowHandle>,
-    /// Visibility/lifecycle state machine for the shared `bar_window` overlay (`overlay.rs`).
-    pub bar_overlay: crate::overlay::BarOverlayState,
-    /// Rune clock timestamp when each lazily-opened overlay became hidden (`INFINITY` when visible
-    /// or not allocated), so idle overlays release their Metal swapchains after a quiet period.
-    pub overlay_idle_since: [f64; crate::Overlay::ALL.len()],
-    /// Wall-clock start when a lazy overlay was requested, cleared once `window_number()` binds
-    /// so `LOINTAIN_PERF=1` reports lazy overlay first-open latency.
-    pub overlay_open_started: [Option<std::time::Instant>; crate::Overlay::ALL.len()],
-    pub drag_window: Option<rune::WindowHandle>,
-    pub hover_window: Option<rune::WindowHandle>,
-    pub toast_window: Option<rune::WindowHandle>,
-    pub peek_window: Option<rune::WindowHandle>,
-    pub drag_overlay_shown: bool,
-    pub drag_overlay_attached: bool,
-    pub hover_overlay_shown: bool,
-    pub hover_overlay_attached: bool,
-    pub drag_excluded: bool,
-    pub hover_excluded: bool,
+    /// Single source of truth for all 11 native overlay windows' handles, attachment, placement,
+    /// exclusion, idle reclamation, lazy-open latency, shared bar state, and shadow resync.
+    pub overlays: crate::overlay::OverlayRegistry,
     /// The light or dark system appearance last given to the windows (`true` = dark): the
     /// theme's, for the browser window, the bar and the peek, and the chrome's (dark in Private
     /// Night too), for the toast and nav-history windows. So system blur and the traffic lights
@@ -387,10 +355,6 @@ pub struct State {
     /// Cookie jar of the Space where each non-private download originated, so retries stay
     /// inside that Space's jar instead of borrowing another Space's live tab.
     pub download_jars: HashMap<u32, lointain_core::JarId>,
-    /// Tabs opened automatically by a `target="_blank"` link or a download Retry that have not yet
-    /// loaded a real page; if they immediately start a download, they close automatically so no
-    /// empty untitled tab is left behind.
-    pub transient_download_tabs: HashSet<TabId>,
     /// In-place Downloads sidebar view state.
     pub downloads_drawer: crate::downloads_drawer::DownloadsDrawerState,
     /// Extension icons, by extension id.
@@ -458,8 +422,6 @@ pub struct State {
     pub sleep: crate::sleep::Sleep,
     /// Session-only tab audio playback, per-tab mute, and isolated site-mute state (`audio.rs`).
     pub audio: crate::audio::AudioState,
-    /// Actual per-tab page zoom levels reported by Chromium (`zoom.rs`).
-    pub zoom: HashMap<TabId, crate::zoom::ZoomLevel>,
     /// Open compact Zoom popover anchored below the sidebar address field (`zoom.rs`).
     pub zoom_popover: Option<crate::zoom::ZoomPopover>,
     /// Quiet, noninteractive `"Copy link"` shortcut discovery tooltip below the address (`copy_hint.rs`).
@@ -474,15 +436,7 @@ pub struct State {
     pub quick_preview: Option<crate::link_preview::QuickPreview>,
     /// Monotonic sequence for ephemeral preview `TabKey`s (`LINK_PREVIEW_BASE + seq`).
     pub next_preview_key: u64,
-    /// Native overlay window handle for in-app Link Preview.
-    pub preview_window: Option<rune::WindowHandle>,
-    /// Native standalone window handle for external lightweight HTTP(S) preview.
-    pub quick_window: Option<rune::WindowHandle>,
-    pub preview_excluded: bool,
-    pub quick_excluded: bool,
-    pub preview_overlay_rect: Option<[f64; 4]>,
     pub preview_cef_rect: Option<(u32, engine::TabKey, [f64; 4])>,
-    pub quick_window_rect: Option<[f64; 4]>,
     pub quick_cef_rect: Option<(u32, engine::TabKey, [f64; 4])>,
     /// Last `Host::PinnedTabs` list sent to the engine (avoids idle host calls).
     pub pinned_tabs_sent: Vec<engine::TabKey>,
@@ -557,10 +511,8 @@ impl State {
             history_store: crate::history_store::HistoryStore::in_memory(&history),
             history,
             picks: vec![],
-            created: HashSet::new(),
-            page_jars: HashMap::new(),
+            pages: Default::default(),
             held: Default::default(),
-            nav: HashMap::new(),
             favicons: HashMap::new(),
             host_icons: HashMap::new(),
             find: Default::default(),
@@ -618,7 +570,6 @@ impl State {
             switcher: Default::default(),
             hover_preview: Default::default(),
             page_ground: Default::default(),
-            shadows: Vec::new(),
             link_status: Default::default(),
             restore_focus: None,
             drag: None,
@@ -627,26 +578,19 @@ impl State {
             undo: None,
             reports: Default::default(),
             confirm: None,
+            surface_origin: crate::surfaces::OpenOrigin::WindowUi,
             pending_move: None,
             queued_moves: std::collections::VecDeque::new(),
             draining_moves: false,
             move_approved: false,
             next_move_req: 0,
-            hint_questions: HashMap::new(),
             hinted: HashSet::new(),
             space_dot_rects: HashMap::new(),
             pin_slot_rect: None,
-            recovery: HashMap::new(),
             revealed: None,
             toast: lointain_core::toast::ToastQueue::new(),
             toast_last_clock: None,
             toast_measured_size: None,
-            toast_overlay_rect: None,
-            toast_overlay_attached: false,
-            toast_excluded: false,
-            toast_exit_until: None,
-            pending: HashMap::new(),
-            secure: HashMap::new(),
             real_keychain: false,
             first_load: None,
             nothing_loaded: true,
@@ -662,20 +606,7 @@ impl State {
             reload_files: false,
             engine_live: false,
             engine,
-            bar_window: None,
-            bar_overlay: crate::overlay::BarOverlayState::default(),
-            overlay_idle_since: [f64::INFINITY; crate::Overlay::ALL.len()],
-            overlay_open_started: [None; crate::Overlay::ALL.len()],
-            drag_window: None,
-            hover_window: None,
-            toast_window: None,
-            peek_window: None,
-            drag_overlay_shown: false,
-            drag_overlay_attached: false,
-            hover_overlay_shown: false,
-            hover_overlay_attached: false,
-            drag_excluded: false,
-            hover_excluded: false,
+            overlays: Default::default(),
             scheme: None,
             extensions: vec![],
             known_extensions: HashMap::new(),
@@ -701,7 +632,6 @@ impl State {
             download_confirmed: HashMap::new(),
             download_pending: HashMap::new(),
             download_jars: HashMap::new(),
-            transient_download_tabs: HashSet::new(),
             downloads_drawer: Default::default(),
             extension_icons: HashMap::new(),
             known_extension_icons: HashMap::new(),
@@ -734,7 +664,6 @@ impl State {
             full_screen_scene: false,
             sleep: Default::default(),
             audio: Default::default(),
-            zoom: HashMap::new(),
             zoom_popover: None,
             copy_hint: crate::copy_hint::CopyHint::with_learned(copy_hint_learned),
             zoom_host_open: false,
@@ -742,13 +671,7 @@ impl State {
             link_preview: None,
             quick_preview: None,
             next_preview_key: 0,
-            preview_window: None,
-            quick_window: None,
-            preview_excluded: false,
-            quick_excluded: false,
-            preview_overlay_rect: None,
             preview_cef_rect: None,
-            quick_window_rect: None,
             quick_cef_rect: None,
             pinned_tabs_sent: vec![],
         }
@@ -787,12 +710,12 @@ impl State {
     /// True when `id` is showing Lointain's native in-pane recovery view (load failure, offline,
     /// or renderer crash). Its Chromium window stays hidden while recovery is shown.
     pub fn is_recovery_tab(&self, id: TabId) -> bool {
-        !self.is_native_tab(id) && self.recovery.contains_key(&id)
+        !self.is_native_tab(id) && self.pages.is_failed(id)
     }
 
     /// True when `id`'s page failed to load or crashed (has an active recovery state).
     pub fn is_failed(&self, id: TabId) -> bool {
-        self.recovery.contains_key(&id)
+        self.pages.is_failed(id)
     }
 
     /// True when `id` currently owns a live Chromium page (or, when running headlessly with
@@ -802,7 +725,7 @@ impl State {
             return false;
         }
         if self.engine_live {
-            self.created.contains(&id)
+            self.pages.is_live(id)
         } else {
             self.b.tab(id).is_some_and(|t| t.open)
         }
@@ -812,10 +735,10 @@ impl State {
     /// dead page is still there until another takes its place (`Event::Loaded`, or `Event::Url`
     /// with another address), and a download, an empty answer or Stop never brings one.
     pub(crate) fn leave_failed_load(&mut self, id: TabId) {
-        if self.created.contains(&id) && self.recovery.get(&id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {
+        if self.pages.is_live(id) && self.pages.recovery(id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {
             return;
         }
-        self.recovery.remove(&id);
+        self.pages.clear_recovery(id);
     }
 
     /// Retries a failed or crashed tab in place using a real engine reload/navigation.
@@ -824,7 +747,7 @@ impl State {
         if self.is_native_tab(id) || self.b.tab(id).is_none() {
             return;
         }
-        let Some(rec) = self.recovery.get_mut(&id) else {
+        let Some(rec) = self.pages.recovery_mut(id) else {
             return;
         };
         if rec.retrying {
@@ -837,7 +760,7 @@ impl State {
         if let Some(t) = self.b.tab_mut(id) {
             t.loading = true;
         }
-        let had_page = self.created.contains(&id);
+        let had_page = self.pages.is_live(id);
         if !had_page {
             self.ensure_engine_tab(id);
             return;
@@ -845,7 +768,7 @@ impl State {
         let cur_url = self.b.tab(id).map(|t| t.url.clone()).unwrap_or_default();
         if !failed_url.is_empty() && !cur_url.is_empty() && !crate::recovery::urls_match(&cur_url, &failed_url) {
             let engine_url = url::with_pdf_navpanes_hidden(&failed_url);
-            self.pending.insert(id, failed_url);
+            self.pages.set_pending(id, failed_url);
             self.engine.send(Command::Navigate { tab: id.0, url: engine_url });
         } else {
             self.engine.send(Command::Reload(id.0));
@@ -854,7 +777,7 @@ impl State {
 
     /// Toggles the technical details disclosure on a recovery tab without shifting layout.
     pub fn toggle_recovery_details(&mut self, id: TabId) {
-        if let Some(rec) = self.recovery.get_mut(&id) {
+        if let Some(rec) = self.pages.recovery_mut(id) {
             rec.details_open = !rec.details_open;
         }
     }
@@ -924,7 +847,6 @@ impl State {
         self.toast.push(toast);
         self.toast_last_clock = None;
         self.toast_measured_size = None;
-        self.toast_exit_until = None;
     }
 
     pub fn notify(&mut self, text: impl Into<String>) {

@@ -22,12 +22,21 @@ static POKE_STATE: AtomicU8 = AtomicU8::new(0);
 
 thread_local! {
     static KEEP_BAR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static FORCED_OVERLAY: std::cell::Cell<Option<crate::Overlay>> = const { std::cell::Cell::new(None) };
 }
 
 /// True after a `keep-bar` step: the bar then stays open when the app loses focus, so a
 /// test shot still finds it even when someone is using the machine meanwhile.
 pub fn keeps_bar() -> bool {
     KEEP_BAR.with(|k| k.get())
+}
+
+/// True while a background live-check `overlay=peek|hover|status` step asks that overlay's real
+/// `place_*` caller to show through `OverlayRegistry` even though `LOINTAIN_BACKGROUND=1` keeps
+/// `app_active()` false. Always false outside `LOINTAIN_POKE`.
+#[inline]
+pub(crate) fn overlay_forced(o: crate::Overlay) -> bool {
+    FORCED_OVERLAY.with(|f| f.get() == Some(o))
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -524,8 +533,8 @@ fn wait_ready(s: &State, name: &str, arg: &str) -> WaitCheck {
         };
         // A retrying recovery screen stays up until Event::Loaded replaces it; wait while
         // loading or retrying is still in flight, then fail immediately if recovery/failed persists.
-        let loading = s.pending.contains_key(&id) || s.b.tab(id).is_some_and(|t| t.loading);
-        if let Some(rec) = s.recovery.get(&id) {
+        let loading = s.pages.has_pending(id) || s.b.tab(id).is_some_and(|t| t.loading);
+        if let Some(rec) = s.pages.recovery(id) {
             if rec.retrying || loading {
                 return WaitCheck::Pending;
             }
@@ -549,7 +558,7 @@ fn wait_ready(s: &State, name: &str, arg: &str) -> WaitCheck {
         "wait-download-done" => s.downloads.iter().any(|d| {
             matches!(d.state, engine::DownloadState::Done) && (arg.is_empty() || d.name.contains(arg))
         }),
-        "wait-recovery" => s.b.current().active.is_some_and(|t| s.recovery.contains_key(&t)),
+        "wait-recovery" => s.b.current().active.is_some_and(|t| s.pages.is_failed(t)),
         "wait-tabs" => arg.parse::<usize>().is_ok_and(|n| s.b.tabs.len() >= n),
         "wait-space" => s.b.current().name == arg,
         _ => return WaitCheck::Unknown,
@@ -567,9 +576,9 @@ fn describe_wait_state(s: &State) -> String {
             t.url,
             t.title,
             t.loading,
-            s.pending.contains_key(&t.id),
+            s.pages.has_pending(t.id),
             engine::page_rect(t.id.0).is_some(),
-            s.recovery.contains_key(&t.id),
+            s.pages.is_failed(t.id),
         ),
     );
     format!(
@@ -1114,8 +1123,13 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             }
         }
         "drag-status" => {
-            let win = s.drag_window.as_ref().and_then(|w| w.window_number());
-            eprintln!("[poke] drag-overlay shown={} attached={} win={win:?} at={:?}", s.drag_overlay_shown, s.drag_overlay_attached, s.drag.and_then(|d| d.at));
+            let win = s.overlays.window_number(crate::Overlay::Drag);
+            eprintln!(
+                "[poke] drag-overlay shown={} attached={} win={win:?} at={:?}",
+                s.overlays.is_shown(crate::Overlay::Drag),
+                s.overlays.is_attached(crate::Overlay::Drag),
+                s.drag.and_then(|d| d.at)
+            );
         }
         "drag-end" => {
             if s.drag.is_none() {
@@ -1229,8 +1243,8 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             for (role, tid) in [("active", Some(id)), ("split partner", partner)] {
                 let Some(tid) = tid else { continue };
                 let (url, title, loading) = s.b.tab(tid).map_or(("", "", false), |t| (t.url.as_str(), t.title.as_str(), t.loading));
-                let pending = s.pending.contains_key(&tid);
-                if let Some(rec) = s.recovery.get(&tid)
+                let pending = s.pages.has_pending(tid);
+                if let Some(rec) = s.pages.recovery(tid)
                     && !rec.retrying
                     && !loading
                     && !pending
@@ -1263,7 +1277,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             eprintln!("[poke] state space={:?} active={:?} confirm={confirm:?} focused={:?} pending_move={} kept={:?}", s.b.current().name, s.b.current().active.map(|t| t.0), tx.focused(), s.pending_move.is_some(), s.held.tabs().iter().map(|t| t.0).collect::<Vec<_>>());
             for t in s.b.tabs.values() {
                 let sp = s.b.space(t.space).map(|sp| sp.name.clone()).unwrap_or_default();
-                eprintln!("[poke]   tab {} space={sp:?} jar={:?} page_jar={:?} title={:?} url={}", t.id.0, s.b.tab_jar(t.id).map(|j| j.0), s.page_jars.get(&t.id).map(|j| j.map(|j| j.0)), t.title, t.url);
+                eprintln!("[poke]   tab {} space={sp:?} jar={:?} page_jar={:?} title={:?} url={}", t.id.0, s.b.tab_jar(t.id).map(|j| j.0), s.pages.jar(t.id).map(|j| j.map(|j| j.0)), t.title, t.url);
             }
             eprintln!("[poke]   toast={:?}", s.visible_toast().map(|t| (t.message.clone(), t.action.clone())));
         }
@@ -1370,7 +1384,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
                 *outcome = StepOutcome::Err("retry-recovery: no active tab".into());
                 return;
             };
-            if !s.recovery.contains_key(&t) {
+            if !s.pages.is_failed(t) {
                 *outcome = StepOutcome::Err("retry-recovery: active tab has no recovery screen".into());
                 return;
             }
@@ -1395,7 +1409,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             if let Some(t) = s.b.current().active {
                 let slept = crate::sleep::let_page_go(s, t);
                 s.ensure_engine_tab(t);
-                eprintln!("[poke] sleep-wake tab={} slept={} created={}", t.0, slept, s.created.contains(&t));
+                eprintln!("[poke] sleep-wake tab={} slept={} created={}", t.0, slept, s.pages.is_live(t));
                 tx.animated();
             }
         }
@@ -1583,19 +1597,20 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         "windows" => engine::dump_windows(arg),
         // Opens one of the overlays over the page, or closes them all. The peek, a tab's preview and a
         // link's address show only while Lointain is the active app, which a background run never is:
-        // their windows are put where they go, as the app does (a first time makes the window).
+        // `FORCED_OVERLAY` asks their real `place_*` callers to present them through `OverlayRegistry`
+        // (`step_panel` / `step_hud`) on this frame instead of bypassing the lifecycle seam.
         "overlay" => {
             use crate::Overlay as O;
-            let peek = crate::sidebar_peek::card_rect(crate::WINDOW.0, crate::WINDOW.1, s.theme.layout.sidebar_width, false).map(f64::from);
-            let rects = [(O::Peek, "peek", peek), (O::Hover, "hover", crate::whole_window(s)), (O::Status, "status", crate::whole_window(s))];
-            if let Some((o, _, rect)) = rects.into_iter().find(|(_, name, _)| *name == arg) {
-                crate::ensure_overlay(s, o, tx);
-                _ = o.window(s).is_some_and(|w| crate::overlay::place(&w, Some(rect), true));
-                return;
-            }
             match arg {
-                "nav" => crate::nav_history::open(s, crate::nav_history::NavDirection::Back, [60.0, 8.0, 28.0, 28.0], false, true, tx),
+                "peek" => FORCED_OVERLAY.with(|f| f.set(Some(O::Peek))),
+                "hover" => FORCED_OVERLAY.with(|f| f.set(Some(O::Hover))),
+                "status" => FORCED_OVERLAY.with(|f| f.set(Some(O::Status))),
+                "nav" => {
+                    FORCED_OVERLAY.with(|f| f.set(None));
+                    crate::nav_history::open(s, crate::nav_history::NavDirection::Back, [60.0, 8.0, 28.0, 28.0], false, true, tx);
+                }
                 "preview" => {
+                    FORCED_OVERLAY.with(|f| f.set(None));
                     let Some(tab) = s.b.current().active else {
                         *outcome = StepOutcome::Err("overlay preview: no active tab".into());
                         return;
@@ -1603,11 +1618,9 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
                     s.open_link_preview(Some(tab), "http://127.0.0.1:9/", false, tx);
                 }
                 "gone" | "none" | "" => {
+                    FORCED_OVERLAY.with(|f| f.set(None));
                     s.close_nav_history();
                     s.close_link_preview_quiet();
-                    for (o, ..) in rects {
-                        _ = o.window(s).is_some_and(|w| crate::overlay::place(&w, None, false));
-                    }
                 }
                 _ => {
                     *outcome = StepOutcome::Err(format!("overlay {arg:?}: want peek|hover|status|nav|preview|gone"));
@@ -1654,8 +1667,8 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             eprintln!("[poke] find mode={} searched={:?} found={:?}", s.bar.mode == crate::state::BarMode::Find, s.find.searched, s.find.found);
             if let Some(t) = s.b.active_tab() {
                 eprintln!("[poke] active title={:?} url={}", t.title, t.url);
-                eprintln!("[poke] secure={:?} pending={:?} failed={}", s.secure.get(&t.id), s.pending.get(&t.id), s.is_failed(t.id));
-                if let Some(rec) = s.recovery.get(&t.id) {
+                eprintln!("[poke] secure={:?} pending={:?} failed={}", s.pages.secure(t.id), s.pages.pending(t.id), s.is_failed(t.id));
+                if let Some(rec) = s.pages.recovery(t.id) {
                     eprintln!("[poke] recovery kind={:?} heading={:?} retrying={}", rec.kind, rec.heading(), rec.retrying);
                 } else {
                     eprintln!("[poke] recovery none");
@@ -1731,11 +1744,11 @@ mod tests {
         let active = s.b.current().active.expect("active tab");
         let mut rec = crate::recovery::RecoveryState::unavailable("http://127.0.0.1:47184/");
         rec.retrying = true;
-        s.recovery.insert(active, rec);
+        s.pages.set_recovery(active, rec);
         // While a retry is in flight (as after `retry-recovery`), wait-loaded must stay Pending.
         assert_eq!(wait_ready(&s, "wait-loaded", ""), WaitCheck::Pending);
         // Once retry ends with recovery still present and not loading, wait-loaded fails immediately.
-        s.recovery.get_mut(&active).unwrap().retrying = false;
+        s.pages.recovery_mut(active).unwrap().retrying = false;
         s.b.tab_mut(active).unwrap().loading = false;
         let check = wait_ready(&s, "wait-loaded", "");
         assert!(matches!(check, WaitCheck::Failed(ref msg) if msg.contains("Unavailable")), "got {check:?}");

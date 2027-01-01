@@ -46,7 +46,7 @@ fn audio_app() -> (Runtime<State>, Rc<RefCell<Replay>>) {
     s.engine_live = true;
     s.bar_inline = true;
     for &id in &s.b.current().tabs.clone() {
-        s.created.insert(id);
+        s.pages.attach_live(id, s.b.tab_jar(id));
     }
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
     let mut rt = App::new(lointain::spec()).headless_runtime((1280.0, 1024.0), Env::new(true, 1.0));

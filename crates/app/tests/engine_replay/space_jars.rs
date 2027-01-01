@@ -133,12 +133,14 @@ fn a_link_preview_opens_in_its_spaces_jar() {
     let (mut rt, replay) = app_with(steps, World::default(), in_work);
     settle(&mut rt);
     deliver(&mut rt, &replay, Event::LinkPreview { from: 3, url: next, private: false });
+    deliver(&mut rt, &replay, Event::Loading { tab: key, loading: false, back: false, forward: false, secure: true });
     assert_eq!(rt.state.link_preview.as_ref().map(|p| p.jar), Some(1));
     rt.update(|s, tx| {
         s.promote_link_preview(tx);
     });
     assert!(rt.state.b.tab(TabId(4)).is_some(), "promoted into tab 4");
-    assert_eq!(rt.state.page_jars.get(&TabId(4)), Some(&Some(lointain_core::JarId(1))));
+    assert_eq!(rt.state.pages.jar(TabId(4)), Some(Some(lointain_core::JarId(1))));
+    assert_eq!(rt.state.pages.secure(TabId(4)), Some(true), "matching-jar promoted preview must keep its secure lock");
     played_to_the_end(&replay, "preview-jar");
 }
 
@@ -211,7 +213,7 @@ fn a_folder_moved_to_another_space_shows_its_pages_in_that_spaces_jar() {
     click_label(&mut rt, "Space Work");
     settle(&mut rt);
     assert_eq!(rt.state.b.current().active, Some(TabId(4)));
-    assert_eq!(rt.state.page_jars.get(&TabId(4)), Some(&Some(lointain_core::JarId(1))));
+    assert_eq!(rt.state.pages.jar(TabId(4)), Some(Some(lointain_core::JarId(1))));
     played_to_the_end(&replay, "folder-jar");
 }
 
@@ -318,7 +320,7 @@ fn only_a_normal_sign_in_page_asks_about_other_spaces() {
         let t = s.b.new_tab(p, "https://github.com/login").unwrap();
         s.ask_signed_in_elsewhere(t);
     });
-    assert!(rt.state.hint_questions.is_empty(), "private browsing never asks");
+    assert!(rt.state.pages.hint_questions_empty(), "private browsing never asks");
     played_to_the_end(&replay, "no-hint");
 }
 
@@ -479,7 +481,7 @@ fn a_sign_in_page_out_of_view_is_asked_again() {
     let active = rt.state.b.current().active.unwrap().0;
     let other = if active == 3 { 4 } else { 3 };
     rt.update(|s, _| {
-        s.created.insert(TabId(other));
+        s.pages.attach_live(TabId(other), s.b.tab_jar(TabId(other)));
     });
     // The page on screen first: the later question must not replace its own.
     replay.borrow_mut().deliver(Event::Loaded(active));
@@ -519,8 +521,7 @@ fn a_move_made_while_another_waits_runs_after_it() {
     let both_open = |s: &mut State| {
         three_tabs()(s);
         // Tab 4's page is open too (in Personal's jar), so its move asks first as well.
-        s.created.insert(TabId(4));
-        s.page_jars.insert(TabId(4), Some(lointain_core::JarId::ORIGINAL));
+        s.pages.attach_live(TabId(4), Some(lointain_core::JarId::ORIGINAL));
     };
     let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::AskBusy { tab: 5, req }]), World::default(), both_open);
     settle(&mut rt);
@@ -689,4 +690,282 @@ fn a_move_made_while_the_busy_question_is_open_waits_behind_it() {
     // Tab 4 became Personal's page on screen: its own turn asks it first.
     deliver(&mut rt, &_replay, Event::Busy { tab: 4, req: r, busy: false });
     assert_eq!(rt.state.b.tab(TabId(4)).unwrap().space, work, "then the one made meanwhile");
+}
+
+/// Promoting a standalone `QuickPreview` into a Space whose cookie jar differs from the jar it
+/// was opened in (e.g., opened while Personal/jar 0 was active, then user switched to Work/jar 1)
+/// closes the preview page and creates a fresh tab in Work's jar instead of promoting across jars.
+#[test]
+fn quick_preview_promoted_into_space_with_different_jar_closes_preview_and_opens_afresh() {
+    let key = lointain_engine::LINK_PREVIEW_BASE;
+    let ext_url = format!("http://{NEXT}");
+    let steps = vec![
+        Step::Got(Event::Ready),
+        Step::Sent(Command::SetColorScheme(None)),
+        Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
+        // External URL opens while Personal (jar 0) is active.
+        Step::Sent(Command::CreateTab { tab: key, url: ext_url.clone(), jar: 0 }),
+        Step::Sent(Command::FocusPage(key)),
+        Step::Sent(Command::Activate),
+        // User switches main window to Work (jar 1, empty -> FocusUi).
+        Step::Sent(Command::FocusUi),
+        // Promoting into Work (jar 1 != preview jar 0) closes preview and creates fresh in jar 1.
+        Step::Sent(Command::CloseTab(key)),
+        Step::Sent(Command::CreateTab { tab: 4, url: ext_url.clone(), jar: 1 }),
+        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::Activate),
+    ];
+    let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME]));
+    settle(&mut rt);
+
+    deliver(&mut rt, &replay, Event::OpenUrl(ext_url));
+    deliver(&mut rt, &replay, Event::Loading { tab: key, loading: false, back: false, forward: false, secure: true });
+    assert_eq!(rt.state.quick_preview.as_ref().map(|q| q.jar), Some(0));
+
+    let work = rt.state.b.spaces[1].id;
+    rt.update(move |s, _| s.switch_space(work));
+    settle(&mut rt);
+
+    rt.update(|s, tx| {
+        assert_eq!(s.promote_quick_preview(tx), Some(TabId(4)));
+    });
+    settle(&mut rt);
+    assert_eq!(rt.state.b.tab(TabId(4)).map(|t| t.space), Some(work));
+    assert_eq!(rt.state.pages.jar(TabId(4)), Some(Some(lointain_core::JarId(1))));
+    assert_eq!(rt.state.pages.secure(TabId(4)), None, "mismatched-jar fresh page must not inherit preview's secure flag");
+    played_to_the_end(&replay, "quick-preview-jar-mismatch");
+}
+
+/// `rehome_pages()` closes every live page whose tab's Space jar no longer matches `pages.jar`,
+/// immediately recreates ONLY the ones currently in view (active tab + its split partner) in the
+/// new jar, and leaves background moved tabs asleep until selected. `ensure_engine_tab()` also
+/// defensively rehomes a tab whose `pages.jar` disagrees with its Space jar.
+#[test]
+fn rehome_pages_recreates_only_in_view_and_split_pages_while_background_tabs_stay_asleep() {
+    let (mut rt, replay) = app_with(vec![Step::Got(Event::Ready)], World::default(), |_| {});
+    settle(&mut rt);
+    let work = rt.state.b.spaces[1].id;
+    let work_jar = rt.state.b.space_jar(work).unwrap();
+    rt.state.switch_space(work);
+
+    let a = rt.state.open_new_tab("https://a.example/").unwrap();
+    let b = rt.state.open_new_tab("https://b.example/").unwrap();
+    let bg = rt.state.open_new_tab("https://bg.example/").unwrap();
+    let defensive = rt.state.open_new_tab("https://defensive.example/").unwrap();
+    settle(&mut rt);
+    rt.state.b.split(a, b, lointain_core::Side::Right).unwrap();
+    rt.state.b.select_tab(a).unwrap();
+    settle(&mut rt);
+
+    // Simulate all four tabs still holding stale jar-0 pages while living in Work (jar 1).
+    for id in [a, b, bg, defensive] {
+        rt.state.pages.attach_live(id, Some(lointain_core::JarId::ORIGINAL));
+    }
+
+    // 1. Test `ensure_engine_tab` defensive jar-mismatch path on `defensive` first.
+    let from = replay.borrow().sent.len();
+    rt.state.ensure_engine_tab(defensive);
+    let def_sent = replay.borrow().sent[from..].to_vec();
+    assert_eq!(
+        def_sent,
+        vec![
+            Command::CloseTab(defensive.0),
+            Command::CreateTab { tab: defensive.0, url: "https://defensive.example/".into(), jar: work_jar.0 },
+        ],
+        "ensure_engine_tab must close stale-jar page and recreate in tab's jar"
+    );
+    assert_eq!(rt.state.pages.jar(defensive), Some(Some(work_jar)));
+
+    // 2. Test `rehome_pages()` with split pair (a, b) in view and `bg` out of view.
+    let from = replay.borrow().sent.len();
+    let count = rt.state.rehome_pages();
+    let sent = replay.borrow().sent[from..].to_vec();
+    assert_eq!(count, 3, "a, b, and bg all had stale jar 0");
+
+    // All three stale jar-0 pages were closed.
+    for id in [a, b, bg] {
+        assert!(sent.contains(&Command::CloseTab(id.0)), "stale page {id:?} must close: {sent:?}");
+    }
+    // Active tab `a` and split partner `b` were recreated immediately in Work's jar 1.
+    for (id, url) in [(a, "https://a.example/"), (b, "https://b.example/")] {
+        assert!(sent.contains(&Command::CreateTab { tab: id.0, url: url.into(), jar: work_jar.0 }), "in-view {id:?} recreated: {sent:?}");
+        assert!(rt.state.pages.is_live(id));
+        assert_eq!(rt.state.pages.jar(id), Some(Some(work_jar)));
+    }
+    // Background tab `bg` was NOT recreated eagerly — it stays asleep until selected.
+    assert!(!sent.iter().any(|c| matches!(c, Command::CreateTab { tab, .. } if *tab == bg.0)), "background tab stays asleep: {sent:?}");
+    assert!(!rt.state.pages.is_live(bg) && rt.state.pages.jar(bg).is_none());
+}
+
+/// Resetting or deleting one Space's cookie jar closes ONLY that jar's live and held pages before
+/// `Command::DropJar`, leaving another Space's live and held pages completely untouched.
+#[test]
+fn dropping_one_spaces_jar_spares_other_spaces_live_and_held_pages() {
+    use lointain_engine::HELD_BASE;
+    let (mut rt, replay) = app_with(vec![Step::Got(Event::Ready)], World::default(), |_| {});
+    settle(&mut rt);
+
+    // Personal (jar 0): 1 live tab + 1 held page (HELD_BASE + 1).
+    let p_live = rt.state.open_new_tab("https://personal-live.example/").unwrap();
+    let p_held = rt.state.open_new_tab("https://personal-held.example/").unwrap();
+    settle(&mut rt);
+    rt.state.close(p_held);
+    for s in busy_with(1, "typing") {
+        let Step::Got(e) = s else { unreachable!() };
+        deliver(&mut rt, &replay, e);
+    }
+
+    // Work (jar 1): 1 live tab + 1 held page (HELD_BASE + 2).
+    let work = rt.state.b.spaces[1].id;
+    let work_jar = rt.state.b.space_jar(work).unwrap();
+    rt.state.switch_space(work);
+    let w_live = rt.state.open_new_tab("https://work-live.example/").unwrap();
+    let w_held = rt.state.open_new_tab("https://work-held.example/").unwrap();
+    settle(&mut rt);
+    rt.state.close(w_held);
+    for s in busy_with(2, "typing") {
+        let Step::Got(e) = s else { unreachable!() };
+        deliver(&mut rt, &replay, e);
+    }
+    assert_eq!(rt.state.held.tabs(), vec![p_held, w_held]);
+
+    // Reset Work's logins -> closes Work's live & held pages before DropJar(work_jar),
+    // while Personal's live tab & held page stay completely untouched.
+    let from = replay.borrow().sent.len();
+    assert!(rt.state.clear_space_logins(work));
+    settle(&mut rt);
+    let sent = replay.borrow().sent[from..].to_vec();
+
+    let pos = |cmd: &Command| sent.iter().position(|c| c == cmd).unwrap_or_else(|| panic!("{cmd:?} missing in {sent:?}"));
+    let drop_idx = pos(&Command::DropJar(work_jar.0));
+    assert!(pos(&Command::CloseTab(w_live.0)) < drop_idx, "Work live tab closes before DropJar: {sent:?}");
+    assert!(pos(&Command::CloseTab(HELD_BASE + 2)) < drop_idx, "Work held page closes before DropJar: {sent:?}");
+    assert!(!sent.contains(&Command::CloseTab(p_live.0)), "Personal live tab spared: {sent:?}");
+    assert!(!sent.contains(&Command::CloseTab(HELD_BASE + 1)), "Personal held page spared: {sent:?}");
+    assert!(rt.state.pages.is_live(p_live), "Personal live tab stays created");
+    assert_eq!(rt.state.held.tabs(), vec![p_held], "Personal held page stays held");
+}
+
+/// Regression (PR A2 Pass 1): moving the tab currently searched by an open Find pill into a Space
+/// with another cookie jar (which calls `rehome_pages` -> `sleep::let_page_go` -> `put_to_sleep`)
+/// must immediately clear stale `find.found` counts and trigger a fresh `Command::Find` on the
+/// newly active tab — both on a direct move and after a delayed `AskBusy` move answer.
+#[test]
+fn moving_searched_tab_to_another_jar_clears_stale_find_count_and_searches_active_tab() {
+    let (mut rt, replay) = app_with(vec![Step::Got(Event::Ready)], World::default(), |_| {});
+    settle(&mut rt);
+    let personal = rt.state.b.spaces[0].id;
+    let work = rt.state.b.spaces[1].id;
+
+    let stay = rt.state.open_new_tab("https://stay.example/").unwrap();
+    let moved_delayed = rt.state.open_new_tab("https://moved-delayed.example/").unwrap();
+    let moved_direct = rt.state.open_new_tab("https://moved-direct.example/").unwrap();
+    settle(&mut rt);
+
+    // 1. Delayed move: start moving `moved_delayed` to Work (asks AskBusy), open Find and get
+    //    "3 of 5" while waiting, then answer not-busy so the move + `rehome_pages` runs.
+    rt.state.select(moved_delayed);
+    settle(&mut rt);
+    rt.update(|s, _| {
+        s.move_tab_to_space_by_id(moved_delayed, work);
+    });
+    settle(&mut rt);
+    let req = replay
+        .borrow()
+        .sent
+        .iter()
+        .rev()
+        .find_map(|c| match c {
+            Command::AskBusy { tab, req } if *tab == moved_delayed.0 => Some(*req),
+            _ => None,
+        })
+        .expect("AskBusy sent for delayed move");
+
+    rt.update(|s, tx| {
+        lointain::find::open(s, tx);
+        s.bar.query = rune::TextEdit::new("needle");
+    });
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Found { tab: moved_delayed.0, count: 5, active: 3, last: true });
+    assert_eq!(rt.state.find.tab, Some(moved_delayed));
+    assert_eq!(rt.state.find.found, Some(lointain::find::Found { count: 5, active: 3 }));
+
+    let from = replay.borrow().sent.len();
+    deliver(&mut rt, &replay, Event::Busy { tab: moved_delayed.0, req, busy: false });
+    let sent = replay.borrow().sent[from..].to_vec();
+    let now_active = rt.state.b.current().active.expect("neighbor active after move");
+    assert_ne!(now_active, moved_delayed);
+    assert_eq!(rt.state.b.active_space, personal);
+    assert_eq!(rt.state.find.found, None, "stale match count from moved tab must clear immediately");
+    assert_eq!(rt.state.find.tab, Some(now_active), "Find must bind to the newly active tab");
+    assert!(
+        sent.contains(&Command::Find { tab: now_active.0, text: "needle".into(), forward: true, next: false }),
+        "Find must immediately search the newly active tab after rehome_pages: {sent:?}"
+    );
+
+    // 2. Direct move (move_approved = true): Find has "2 of 4" on `moved_direct`, then moves it
+    //    directly into Work; Find clears stale count and searches `stay`.
+    rt.state.select(moved_direct);
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Found { tab: moved_direct.0, count: 4, active: 2, last: true });
+    assert_eq!(rt.state.find.tab, Some(moved_direct));
+    assert_eq!(rt.state.find.found, Some(lointain::find::Found { count: 4, active: 2 }));
+
+    let from = replay.borrow().sent.len();
+    rt.update(|s, _| {
+        s.move_approved = true;
+        s.move_tab_to_space_by_id(moved_direct, work);
+    });
+    settle(&mut rt);
+    let sent = replay.borrow().sent[from..].to_vec();
+    assert_eq!(rt.state.b.current().active, Some(stay));
+    assert_eq!(rt.state.find.found, None, "stale match count from directly moved tab must clear");
+    assert_eq!(rt.state.find.tab, Some(stay));
+    assert!(
+        sent.contains(&Command::Find { tab: stay.0, text: "needle".into(), forward: true, next: false }),
+        "Find must search the remaining active tab after direct cross-jar move: {sent:?}"
+    );
+
+    // 3. In-place jar reset (`clear_space_logins` -> `rehome_pages` recreates the active tab in a
+    //    new jar while Find is open): clears stale `find.found` and immediately searches the
+    //    newly recreated page.
+    rt.state.switch_space(work);
+    let work_tab = rt.state.open_new_tab("https://work-reset.example/").unwrap();
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Found { tab: work_tab.0, count: 6, active: 1, last: true });
+    assert_eq!(rt.state.find.tab, Some(work_tab));
+    assert_eq!(rt.state.find.found, Some(lointain::find::Found { count: 6, active: 1 }));
+
+    let from = replay.borrow().sent.len();
+    assert!(rt.state.clear_space_logins(work));
+    settle(&mut rt);
+    let sent = replay.borrow().sent[from..].to_vec();
+    assert_eq!(rt.state.b.current().active, Some(work_tab));
+    assert_eq!(rt.state.find.found, None, "stale match count must clear when active tab rehomes in place");
+    assert_eq!(rt.state.find.tab, Some(work_tab));
+    assert!(
+        sent.contains(&Command::Find { tab: work_tab.0, text: "needle".into(), forward: true, next: false }),
+        "Find must re-search the newly created page after clear_space_logins rehome: {sent:?}"
+    );
+
+    // 4. Page self-close (`Event::Closed` -> `close_for_good` -> `forget_tab`, bypassing
+    //    `hold_or_close`) while Find is open must clear stale `find.found` and immediately search
+    //    the surviving neighbor tab.
+    let work_stay = rt.state.open_new_tab("https://work-stay.example/").unwrap();
+    rt.state.select(work_tab);
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Found { tab: work_tab.0, count: 9, active: 4, last: true });
+    assert_eq!(rt.state.find.tab, Some(work_tab));
+    assert_eq!(rt.state.find.found, Some(lointain::find::Found { count: 9, active: 4 }));
+
+    let from = replay.borrow().sent.len();
+    deliver(&mut rt, &replay, Event::Closed(work_tab.0));
+    let sent = replay.borrow().sent[from..].to_vec();
+    assert_eq!(rt.state.b.current().active, Some(work_stay));
+    assert_eq!(rt.state.find.found, None, "Event::Closed via forget_tab must clear stale find.found");
+    assert_eq!(rt.state.find.tab, Some(work_stay), "Find must bind to surviving neighbor tab");
+    assert!(
+        sent.contains(&Command::Find { tab: work_stay.0, text: "needle".into(), forward: true, next: false }),
+        "Event::Closed while Find is open must immediately search surviving neighbor tab: {sent:?}"
+    );
 }

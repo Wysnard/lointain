@@ -431,10 +431,10 @@ fn replay_closes_running_pages_on_archive_and_restores_lazily_without_eager_load
     let closed_kept = rt.state.b.add_kept_link(work_id, "https://kept.example/doc", "Kept Doc", None, None).unwrap();
     let hist_tab = rt.state.open_new_tab(lointain_core::url::HISTORY_URL).unwrap();
     rt.state.select(tab_b);
-    assert!(rt.state.created.contains(&tab_a));
-    assert!(rt.state.created.contains(&tab_b));
-    assert!(!rt.state.created.contains(&closed_kept));
-    assert!(!rt.state.created.contains(&hist_tab));
+    assert!(rt.state.pages.is_live(tab_a));
+    assert!(rt.state.pages.is_live(tab_b));
+    assert!(!rt.state.pages.is_live(closed_kept));
+    assert!(!rt.state.pages.is_live(hist_tab));
 
     // Archive Work -> must put away the pages of tab_a and tab_b ONLY (never closed_kept or hist_tab).
     let sent_before_archive = replay.borrow().sent.len();
@@ -443,7 +443,7 @@ fn replay_closes_running_pages_on_archive_and_restores_lazily_without_eager_load
     assert!(archive_cmds.contains(&hold(tab_a.0, 1)), "running tab_a closed: {archive_cmds:?}");
     assert!(archive_cmds.contains(&hold(tab_b.0, 2)), "running tab_b closed: {archive_cmds:?}");
     assert_eq!(archive_cmds.iter().filter(|c| matches!(c, Command::HoldTab { .. } | Command::CloseTab(_))).count(), 2, "the closed kept link and the native tab had no CEF page: {archive_cmds:?}");
-    assert!(!rt.state.created.contains(&tab_a) && !rt.state.created.contains(&tab_b));
+    assert!(!rt.state.pages.is_live(tab_a) && !rt.state.pages.is_live(tab_b));
     // Neither page holds anything: both go.
     for n in 1..=2 {
         replay.borrow_mut().deliver(lointain_engine::Event::Busy { tab: lointain_engine::HELD_BASE + n, req: n, busy: false });

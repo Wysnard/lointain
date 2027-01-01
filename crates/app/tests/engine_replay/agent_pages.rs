@@ -575,3 +575,110 @@ fn weighing_errors_and_parse_failures_fail_closed_never_pressing() {
     let resp = rx.try_recv().unwrap();
     assert!(!resp.ok && resp.error.as_deref().unwrap_or("").contains("ReferenceError"), "{resp:?}");
 }
+
+/// Closing an active agent run tab sends `Command::HoldTab` and removes it from `Host::RunTabs`;
+/// undoing the close promotes the held page back and re-syncs `Host::RunTabs` on the next poll;
+/// when the run ends and the person views the tab, `Host::RunLeft` is emitted strictly BEFORE
+/// removing the tab from `Host::RunTabs` so there is no gap during the active->left handoff.
+/// (Closing and undoing a *finished* run's untouched tab loses `RunLeft`/`RunTabs` permanently;
+/// pinned separately in `known_bug_undo_drops_finished_agent_run_tab_from_run_left_and_run_tabs`.)
+#[test]
+fn closing_and_undoing_an_agent_run_tab_resyncs_run_tabs_and_preserves_run_left_ordering() {
+    use lointain_engine::HELD_BASE;
+    let (mut rt, replay) = app(vec![lointain_engine::seam::Step::Got(Event::Ready)]);
+    settle(&mut rt);
+
+    // Keep one user tab so the agent tab opens in the background.
+    let user_tab = rt.state.open_new_tab("https://mine.example/").unwrap();
+    settle(&mut rt);
+
+    let made = ask(&mut rt, IpcRequest::Folder { cmd: FolderCmd::New { name: "Lookup".into(), agent: Some("claude".into()), space: None, kept: false } });
+    let token = RunToken::from(made.data.unwrap()["token"].as_str().unwrap());
+    let agent_tab = as_run(&mut rt, &token, FolderCmd::Open { url: "https://ferries.example/".into() })["id"].as_u64().unwrap();
+    settle(&mut rt);
+    assert_eq!(told(&replay), [agent_tab], "live agent tab is in Host::RunTabs");
+
+    // 1. Closing the agent tab holds its page (`HoldTab`) and drops it from `Host::RunTabs`
+    //    (engine's `HELD_RUN_TABS` protects it while held).
+    let sent_before = replay.borrow().sent.len();
+    rt.update(|s, _| s.close(TabId(agent_tab)));
+    settle(&mut rt);
+    let sent = replay.borrow().sent[sent_before..].to_vec();
+    assert!(sent.contains(&Command::HoldTab { tab: agent_tab, hold: HELD_BASE + 1, req: 1 }), "closed live run tab is held: {sent:?}");
+    replay.borrow_mut().deliver(Event::BusyReason { tab: HELD_BASE + 1, req: 1, why: "typing".into() });
+    replay.borrow_mut().deliver(Event::Busy { tab: HELD_BASE + 1, req: 1, busy: true });
+    settle(&mut rt);
+    assert_eq!(told(&replay), Vec::<u64>::new(), "held run tab leaves Host::RunTabs");
+
+    // 2. Undo promotes the held page back and `sync_run_tabs` restores `Host::RunTabs` on the
+    //    following `poll`. (Transient engine gap tracked in
+    //    `lointain-engine --lib -- tests::known_bug_promote_tab_drops_run_and_left_restrictions_after_hold`.)
+    let sent_before = replay.borrow().sent.len();
+    rt.update(|s, _| s.undo_move());
+    settle(&mut rt);
+    let sent = replay.borrow().sent[sent_before..].to_vec();
+    assert!(sent.contains(&Command::PromoteTab { from: HELD_BASE + 1, to: agent_tab }), "Undo promotes held run page back: {sent:?}");
+    assert_eq!(told(&replay), [agent_tab], "Undo restores tab into Host::RunTabs while run is active");
+
+    // 3. End the run and select the tab: `Host::RunLeft([agent_tab])` must be emitted strictly
+    //    BEFORE `Host::RunTabs([])` so the page is never unprotected during the handoff.
+    rt.update(|s, _| s.select(user_tab));
+    settle(&mut rt);
+    as_run(&mut rt, &token, FolderCmd::DoneWith { result: "done".into() });
+    settle(&mut rt);
+    let host_before = replay.borrow().host.len();
+    rt.update(|s, _| s.select(TabId(agent_tab)));
+    settle(&mut rt);
+    let host_delta = replay.borrow().host[host_before..].to_vec();
+    let left_idx = host_delta.iter().position(|h| matches!(h, Host::RunLeft(v) if v == &vec![agent_tab])).expect("Host::RunLeft([agent_tab]) sent");
+    let tabs_idx = host_delta.iter().position(|h| matches!(h, Host::RunTabs(v) if v.is_empty())).expect("Host::RunTabs([]) sent");
+    assert!(left_idx < tabs_idx, "RunLeft must precede RunTabs removal so there is zero gap: {host_delta:?}");
+    assert_eq!(left(&replay), [agent_tab]);
+}
+
+/// Known P0 bug (owner: PR A4): when a finished agent run's untouched tab (in `Host::RunLeft`) is
+/// closed and undone, closing drops it from `Host::RunLeft` and Undo never restores it into
+/// `Host::RunLeft` or `Host::RunTabs`, permanently losing its download restriction.
+#[test]
+fn known_bug_undo_drops_finished_agent_run_tab_from_run_left_and_run_tabs() {
+    use lointain_engine::HELD_BASE;
+    let (mut rt, replay) = app(vec![lointain_engine::seam::Step::Got(Event::Ready)]);
+    settle(&mut rt);
+
+    let user_tab = rt.state.open_new_tab("https://mine.example/").unwrap();
+    settle(&mut rt);
+    let made = ask(&mut rt, IpcRequest::Folder { cmd: FolderCmd::New { name: "Lookup".into(), agent: Some("claude".into()), space: None, kept: false } });
+    let token = RunToken::from(made.data.unwrap()["token"].as_str().unwrap());
+    let agent_tab = as_run(&mut rt, &token, FolderCmd::Open { url: "https://ferries.example/".into() })["id"].as_u64().unwrap();
+    settle(&mut rt);
+
+    rt.update(|s, _| s.select(user_tab));
+    settle(&mut rt);
+    as_run(&mut rt, &token, FolderCmd::DoneWith { result: "done".into() });
+    settle(&mut rt);
+    rt.update(|s, _| s.select(TabId(agent_tab)));
+    settle(&mut rt);
+    assert_eq!(left(&replay), [agent_tab], "precondition: untouched finished-run tab is in Host::RunLeft");
+
+    let sent_before = replay.borrow().sent.len();
+    rt.update(|s, _| s.close(TabId(agent_tab)));
+    settle(&mut rt);
+    let sent = replay.borrow().sent[sent_before..].to_vec();
+    assert!(sent.contains(&Command::HoldTab { tab: agent_tab, hold: HELD_BASE + 1, req: 1 }), "closed finished-run tab is held: {sent:?}");
+    replay.borrow_mut().deliver(Event::BusyReason { tab: HELD_BASE + 1, req: 1, why: "typing".into() });
+    replay.borrow_mut().deliver(Event::Busy { tab: HELD_BASE + 1, req: 1, busy: true });
+    settle(&mut rt);
+    assert_eq!(left(&replay), Vec::<u64>::new(), "closing finished-run tab drops it from Host::RunLeft");
+
+    let sent_before = replay.borrow().sent.len();
+    rt.update(|s, _| s.undo_move());
+    settle(&mut rt);
+    let sent = replay.borrow().sent[sent_before..].to_vec();
+    assert!(sent.contains(&Command::PromoteTab { from: HELD_BASE + 1, to: agent_tab }), "Undo promotes finished-run held page: {sent:?}");
+    assert!(
+        left(&replay).is_empty() && told(&replay).is_empty(),
+        "This A4 P0 bug looks fixed! Undo restored finished-run tab into RunLeft={:?} / RunTabs={:?}. Flip this assertion to require protection, rename this test, and update verify/ledger.tsv.",
+        left(&replay),
+        told(&replay),
+    );
+}

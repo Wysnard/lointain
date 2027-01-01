@@ -302,7 +302,7 @@ pub fn poll(s: &mut State) {
     if !s.ext_mirror.look || !s.engine_live {
         return;
     }
-    let open: BTreeSet<u64> = s.page_jars.values().flatten().map(|j| j.0).filter(|j| *j != 0).collect();
+    let open = s.pages.open_non_original_jars();
     // The Space was deleted, or its page went before it was made.
     for gone in s.ext_mirror.held.difference(&open).copied().collect::<Vec<_>>() {
         s.release(gone);
@@ -328,7 +328,7 @@ pub fn wake_in(s: &State) -> Option<Duration> {
     if !s.ext_mirror.look || !s.engine_live {
         return None;
     }
-    let open: BTreeSet<u64> = s.page_jars.values().flatten().map(|j| j.0).filter(|j| *j != 0).collect();
+    let open = s.pages.open_non_original_jars();
     s.ext_mirror
         .failed
         .iter()
@@ -540,9 +540,9 @@ mod tests {
         s.ext_mirror.failed.insert(99, (1, Instant::now() - Duration::from_secs(60)));
         assert_eq!(wake_in(&s), None, "closed Space failed jar must not schedule a wake");
 
-        // Failed jar 1 that IS open in page_jars schedules a bounded retry wake.
+        // Failed jar 1 that IS open in `pages` schedules a bounded retry wake.
         let t = s.b.current().active.unwrap();
-        s.page_jars.insert(t, Some(lointain_core::JarId(1)));
+        s.pages.attach_live(t, Some(lointain_core::JarId(1)));
         s.ext_mirror.failed.insert(1, (1, Instant::now()));
         let w = wake_in(&s).expect("open failed jar must schedule a retry wake");
         assert!(w <= AGAIN[0], "retry wake within backoff window: {w:?}");

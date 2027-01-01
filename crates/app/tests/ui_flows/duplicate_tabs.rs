@@ -162,7 +162,7 @@ fn edit_mode_preserves_in_tab_navigation_without_forced_switches() {
     assert_eq!(rt.state.b.current().active, Some(active_before), "navigated current tab instead of switching");
     assert_eq!(rt.state.b.tabs.len(), count_before, "no new tab created in Edit mode");
     assert_eq!(
-        rt.state.pending.get(&active_before).map(String::as_str),
+        rt.state.pages.pending(active_before),
         Some("https://fieldnotes.co/dolomites"),
         "pending in-tab navigation set to the typed URL"
     );

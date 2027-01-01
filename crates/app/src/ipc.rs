@@ -848,7 +848,7 @@ fn apply_page_effects(
                 let _ = reply.send(resp);
             }
             OpEffect::CompleteGoto { tab } => {
-                if s.recovery.get(&TabId(tab)).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {
+                if s.pages.recovery(TabId(tab)).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {
                     let _ = reply.send(IpcResponse::err(page_op::TAB_CRASHED));
                 } else {
                     let info = tab_info(s, TabId(tab));
@@ -995,7 +995,7 @@ pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
 /// The URL being superseded on `id`: the in-flight `pending` navigation if one has not committed
 /// yet, else the tab's currently committed URL. Matches headless `tab.url` for O -> A -> B navs.
 fn superseded_url(s: &State, id: TabId) -> Option<String> {
-    s.pending.get(&id).cloned().or_else(|| s.b.tab(id).map(|t| t.url.clone()))
+    s.pages.pending(id).map(str::to_string).or_else(|| s.b.tab(id).map(|t| t.url.clone()))
 }
 
 /// Called from `State::on_engine` when `Event::Loading` arrives (after `tab.loading` is updated).
@@ -1695,7 +1695,7 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
                     Ok(closed) => {
                         for &t in &closed {
                             s.toast.clear_source(lointain_core::toast::ToastSource::Tab(t.0));
-                            if s.created.contains(&t) {
+                            if s.pages.is_live(t) {
                                 s.engine.send(Command::CloseTab(t.0));
                             }
                             s.forget_tab(t, false);
@@ -1847,7 +1847,7 @@ fn navigate_out_of_view(s: &mut State, id: TabId, url: &str) {
     s.leave_failed_load(id);
     s.ensure_engine_tab(id);
     s.engine.send(Command::Navigate { tab: id.0, url: url::with_pdf_navpanes_hidden(&clean) });
-    s.pending.insert(id, clean);
+    s.pages.set_pending(id, clean);
     if let Some(t) = s.b.tab_mut(id) {
         t.loading = true;
     }
@@ -2194,7 +2194,7 @@ fn tab_info(s: &State, id: TabId) -> Option<TabInfo> {
         pinned: sp.pinned.contains(&t.id),
         loading: t.loading,
         private: sp.private,
-        crashed: s.recovery.get(&id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed),
+        crashed: s.pages.recovery(id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed),
     })
 }
 
@@ -2216,7 +2216,7 @@ fn target_engine_tab(s: &mut State, tab: Option<u64>, reply: &mpsc::Sender<IpcRe
         let _ = reply.send(IpcResponse::err(msg));
         return None;
     }
-    if s.recovery.get(&id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {
+    if s.pages.recovery(id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {
         let _ = reply.send(IpcResponse::err(page_op::TAB_CRASHED));
         return None;
     }

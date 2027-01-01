@@ -78,7 +78,9 @@ mod tests {
         (s.engine, s.engine_live, s.bar_inline) = (engine, true, false);
         let (a, b) = (s.b.current().tabs[0], s.b.current().tabs[1]);
         s.b.select_tab(a).unwrap();
-        s.created.extend([a, b]);
+        for id in [a, b] {
+            s.pages.attach_live(id, s.b.tab_jar(id));
+        }
         let l = crate::view::look(&s);
         let place = [252.0, 8.0, 1060.0, 844.0];
         assert!(view(&s, &l, place).is_none(), "at rest");

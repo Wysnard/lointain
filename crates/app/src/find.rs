@@ -42,7 +42,9 @@ pub struct Find {
 
 pub fn open(s: &mut State, tx: &mut Tx) {
     let keep = s.find.searched.clone();
-    s.open_bar(BarMode::Find, tx);
+    if !s.try_open_bar(BarMode::Find, tx) {
+        return;
+    }
     // Reopening keeps the last words, selected, like every browser.
     let mut q = rune::TextEdit::new(&keep);
     q.set_selection(0, keep.len());
@@ -80,6 +82,19 @@ pub fn stop_active(s: &mut State) {
         s.engine.send(Command::StopFinding(t.0));
     }
     s.find.found = None;
+}
+
+/// Clears active find tracking when `id`'s page is closed or put to sleep so Find never keeps
+/// stale match counts from the gone page and re-searches the active tab if the pill stays open.
+pub fn on_page_gone(s: &mut State, id: lointain_core::TabId) {
+    if s.find.tab != Some(id) {
+        return;
+    }
+    s.find.tab = None;
+    s.find.found = None;
+    if s.bar.open && s.bar.mode == BarMode::Find {
+        s.find.searched.clear();
+    }
 }
 
 /// Starts a new search when the field changed.
@@ -164,14 +179,12 @@ pub fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                     }
                     "bar.open" => {
                         if !tx.key_repeat() {
-                            stop_active(s);
                             s.open_bar(BarMode::NewTab, tx);
                         }
                         return true;
                     }
                     "bar.edit" => {
                         if !tx.key_repeat() {
-                            stop_active(s);
                             s.open_bar(BarMode::Edit, tx);
                         }
                         return true;

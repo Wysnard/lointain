@@ -133,11 +133,6 @@ pub struct NavHistoryState {
     pub button_rects: [Option<[f32; 4]>; 2],
     /// Last `Host::NavHistoryOpen` sent to the engine (avoids idle host calls).
     pub host_open: bool,
-    /// Live floating overlay window above CEF (`None` in headless mode).
-    pub overlay_window: Option<rune::WindowHandle>,
-    pub overlay_excluded: bool,
-    pub overlay_rect: Option<[f64; 4]>,
-    pub overlay_attached: bool,
     /// Strictly per-tab in-memory favicon cache for private tabs (never shared or persisted).
     pub private_host_icons: HashMap<(TabId, String), Pixels>,
     /// Last observed main window size `(w, h)` in points (for overlay clamping).
@@ -156,10 +151,6 @@ impl Default for NavHistoryState {
             next_req: 0,
             button_rects: [None, None],
             host_open: false,
-            overlay_window: None,
-            overlay_excluded: false,
-            overlay_rect: None,
-            overlay_attached: false,
             private_host_icons: HashMap::new(),
             win_size: Cell::new(crate::WINDOW),
             suppress_until_leave: false,
@@ -328,7 +319,7 @@ fn can_navigate(s: &State, tab: TabId, dir: NavDirection) -> bool {
     if s.is_native_tab(tab) || s.is_recovery_tab(tab) {
         return false;
     }
-    let nav = s.nav.get(&tab).copied().unwrap_or_default();
+    let nav = s.pages.nav(tab).unwrap_or_default();
     match dir {
         NavDirection::Back => nav.back,
         NavDirection::Forward => nav.forward,
@@ -414,18 +405,18 @@ pub fn open(s: &mut State, dir: NavDirection, anchor: [f32; 4], strip: bool, key
         s.close_nav_history();
         return;
     };
-    if s.drag.is_some() || s.divider_held || s.bar.open || !can_navigate(s, tab, dir) {
+    if s.drag.is_some() || s.divider_held || !can_navigate(s, tab, dir) {
         s.close_nav_history();
         return;
     }
-
-    // Dismiss competing transient popovers so overlays never stack.
-    s.dismiss_tab_menu_quiet();
-    s.close_appearance_picker();
-    s.close_site_info();
-    s.close_zoom_popover();
-    s.private_info_open = false;
-    s.hover_preview.dismiss_hard();
+    if !s.prepare_open(crate::surfaces::Surface::NavHistory, tx) {
+        s.close_nav_history();
+        return;
+    }
+    let Some(tab) = s.b.current().active.filter(|&t| can_navigate(s, t, dir)) else {
+        s.close_nav_history();
+        return;
+    };
 
     s.nav_history.pending_open = None;
     s.nav_history.leave_due = None;
@@ -477,7 +468,11 @@ pub fn on_arrow_hover(s: &mut State, dir: NavDirection, inside: bool, enabled: b
 
     // Pointer entered arrow: cancel any pending leave grace immediately.
     s.nav_history.leave_due = None;
-    if !enabled || s.drag.is_some() || s.divider_held || s.bar.open {
+    if !enabled
+        || s.drag.is_some()
+        || s.divider_held
+        || s.would_refuse_open(crate::surfaces::Surface::NavHistory)
+    {
         s.close_nav_history();
         return;
     }

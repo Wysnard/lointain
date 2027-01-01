@@ -1,37 +1,16 @@
 //! One overlay at a time: the command bar, Find, a confirmation, the switcher, the tab menu and the
 //! page menu replace each other and clean up after themselves, whatever order they open in.
+//!
+//! For the full 14-surface interactive taxonomy, 182-transition direct + real-UI collision matrix,
+//! and 91-pair classification, see `tests/ui_flows/surface_matrix.rs`. For pending-vs-visible
+//! phases, full Escape precedence, IME preedit guards, cleanup, focus restoration, navigation
+//! teardown, and supporting surfaces, see `tests/ui_flows/surface_lifecycle.rs`.
 
 use crate::common::*;
 use lointain::state::{BarMode, State};
 use lointain_engine::Event;
 use lointain_engine::seam::{Command, Replay};
 use rune::{Key, KeyEvent, Mods, Tx};
-
-fn page_menu_at(req: u64, tab: u64) -> lointain_engine::PageContextMenu {
-    use lointain_engine::PageContextMenu;
-    PageContextMenu {
-        req,
-        tab,
-        pos: [300.0, 200.0],
-        page_x: 300,
-        page_y: 200,
-        private: false,
-        can_back: false,
-        can_forward: false,
-        is_loading: false,
-        zoom_percent: 100,
-        zoom_can_in: true,
-        zoom_can_out: true,
-        page_url: "https://example.com".into(),
-        link_url: String::new(),
-        source_url: String::new(),
-        selection_text: String::new(),
-        is_editable: false,
-        has_image: false,
-        media_type: 0,
-        native_items: vec![],
-    }
-}
 
 #[test]
 fn modal_collision_matrix_enforces_exclusivity_and_cleanup() {
@@ -164,8 +143,18 @@ fn scenario_10_multi_overlay_teardown_race() {
     rt.frame(1.0 / 60.0);
     assert_state_invariants(&rt.state, "after confirm");
 
-    // Open Link Preview via real Event::LinkPreview and run rapid Cmd+T, Esc, Cmd+W, Shift+Cmd+T cascade
+    // Late Chromium Event::LinkPreview must be refused while confirm modal is open; once confirm
+    // is dismissed, Event::LinkPreview opens cleanly and survives rapid Cmd+T/Esc/Cmd+W/Shift+Cmd+T.
     let active = rt.state.b.current().active.unwrap();
+    rt.state.on_engine(
+        Event::LinkPreview { from: active.0, url: "https://example.com/late-refused".into(), private: false },
+        &mut tx,
+    );
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.confirm.is_some() && rt.state.link_preview.is_none(), "late LinkPreview refused under confirm");
+
+    press(&mut rt, Key::Escape);
+    assert!(rt.state.confirm.is_none());
     rt.state.on_engine(
         Event::LinkPreview { from: active.0, url: "https://example.com/article".into(), private: false },
         &mut tx,
@@ -202,14 +191,19 @@ fn scenario_10_multi_overlay_teardown_race() {
     });
     rt2.state.queued_moves.push_back(lointain::jars::MoveOp::Menu(tab_b, sp2));
 
-    // Trigger real Ctrl+Tab switcher from page focus (calls dismiss_confirm_quiet()):
-    // 1) While switcher is held active, poll_pending_move must NOT interrupt it with a new modal.
-    // 2) Once switcher closes (Escape), poll_pending_move must drain queued_moves so tab_b moves.
+    // 1) A late page Event::SwitcherStep must be refused while MoveBusy confirm is open.
     r2.borrow_mut().deliver(Event::SwitcherStep { reverse: false });
+    rt2.frame(1.0 / 60.0);
+    assert!(rt2.state.confirm.is_some() && !rt2.state.switcher.is_active(), "late SwitcherStep refused under MoveBusy confirm");
+
+    // 2) Dismissing MoveBusy confirm quietly via WindowUi Ctrl+Tab switcher:
+    //    - While switcher is held active, poll_pending_move must NOT interrupt it with a new modal.
+    //    - Once switcher closes (Escape), poll_pending_move must drain queued_moves so tab_b moves.
+    rt2.update(|s, tx| lointain::switcher::step(s, false, tx));
     for _ in 0..15 {
         rt2.frame(0.02);
     }
-    assert!(rt2.state.confirm.is_none(), "Ctrl+Tab switcher dismissed MoveBusy confirm");
+    assert!(rt2.state.confirm.is_none(), "WindowUi Ctrl+Tab switcher dismissed MoveBusy confirm");
     assert!(rt2.state.switcher.is_active(), "queued_moves must not interrupt an active Ctrl+Tab switcher");
     press(&mut rt2, Key::Escape);
     for _ in 0..4 {
@@ -680,7 +674,7 @@ fn extended_overlay_collision_matrix_cleans_up_secondary_popovers_and_editors() 
 
             match sec {
                 "nav_history" => {
-                    rt.state.nav.entry(active_tab).or_default().back = true;
+                    rt.state.pages.set_nav(active_tab, lointain::state::Nav { back: true, forward: false });
                     lointain::nav_history::open(&mut rt.state, lointain::nav_history::NavDirection::Back, [280.0, 40.0, 28.0, 28.0], false, false, &mut tx);
                 }
                 "downloads_drawer" => {

@@ -13,7 +13,7 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "s.pending.get(&id).cloned().or_else(|| s.b.tab(id).map(|t| t.url.clone()))",
+  "find": "s.pages.pending(id).map(str::to_string).or_else(|| s.b.tab(id).map(|t| t.url.clone()))",
   "replace": "s.b.tab(id).map(|t| t.url.clone())",
   "why": "live superseded_url ignores s.pending and lets O->A->B fail B"
  },
@@ -127,8 +127,8 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "if s.recovery.get(&id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {",
-  "replace": "if false && s.recovery.get(&id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {",
+  "find": "if s.pages.recovery(id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {",
+  "replace": "if false && s.pages.recovery(id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {",
   "why": "live target_engine_tab stops refusing page ops on already-crashed tab (F2)"
  },
  {

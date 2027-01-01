@@ -39,7 +39,7 @@ fn open_tab(s: &mut State, sp: SpaceId, url: &str, title: &str) -> TabId {
         t.title = title.into();
         t.loading = false;
     }
-    s.created.insert(id);
+    s.pages.attach_live(id, s.b.tab_jar(id));
     id
 }
 
@@ -54,7 +54,7 @@ fn agent_folder(s: &mut State, name: &str, done: bool) -> (FolderId, Vec<TabId>)
             t.title = format!("{name} {i}");
             t.loading = false;
         }
-        s.created.insert(id);
+        s.pages.attach_live(id, s.b.tab_jar(id));
         ids.push(id);
     }
     if done {
@@ -937,6 +937,15 @@ fn tab_menu_kept_link_and_folder_actions_update_state_and_invariants() {
     click_text(&mut rt, "Move to Space");
     click_text(&mut rt, &dest_name);
     frames(&mut rt);
+    // Moving a folder with live tabs across Space cookie jars asks whether they are busy first.
+    if let Some(pending) = rt.state.pending_move.clone() {
+        rt.update(|s, tx| {
+            for tab in pending.waiting {
+                s.on_engine(lointain_engine::Event::Busy { tab: tab.0, req: pending.req, busy: false }, tx);
+            }
+        });
+        frames(&mut rt);
+    }
     assert_eq!(rt.state.b.folder_space(trip), Some(work));
     assert!(rt.state.b.check().is_empty());
 

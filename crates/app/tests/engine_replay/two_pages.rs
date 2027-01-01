@@ -664,7 +664,7 @@ fn split_view_cross_feature_find_nav_history_sleeping_move_and_native_tab() {
     );
 
     // 2. NavHistory popover on a split pane closes cleanly when switching to the partner pane.
-    rt.state.nav.entry(TabId(4)).or_default().back = true;
+    rt.state.pages.set_nav(TabId(4), lointain::state::Nav { back: true, forward: false });
     rt.update(|s, tx| {
         lointain::nav_history::open(s, lointain::nav_history::NavDirection::Back, [280.0, 40.0, 28.0, 28.0], false, false, tx);
     });
@@ -683,10 +683,10 @@ fn split_view_cross_feature_find_nav_history_sleeping_move_and_native_tab() {
     rt.update(|s, tx| {
         let _ = lointain::sleep::poll(s, 105.0, tx);
     });
-    assert!(!rt.state.created.contains(&TabId(3)) && !rt.state.created.contains(&TabId(4)));
+    assert!(!rt.state.pages.is_live(TabId(3)) && !rt.state.pages.is_live(TabId(4)));
     rt.state.switch_space(sp0);
     settle(&mut rt);
-    assert!(rt.state.created.contains(&TabId(3)) && rt.state.created.contains(&TabId(4)), "returning to a sleeping split wakes both panes");
+    assert!(rt.state.pages.is_live(TabId(3)) && rt.state.pages.is_live(TabId(4)), "returning to a sleeping split wakes both panes");
 
     // 4. Opening a native Settings tab alongside a split keeps invariants valid; switching back restores split.
     rt.state.open_settings();

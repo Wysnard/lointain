@@ -1600,7 +1600,7 @@ fn drift_19_load_failed_crashed_and_closed_events_idle_and_mid_goto() {
     settle(&mut rt);
     let live_fail = live_fail_rx.try_recv().expect("live Goto fails fast on LoadFailed -> LoadFailedDetail");
     assert_eq!(live_fail.error.as_deref(), Some("page load failed: ERR_NAME_NOT_RESOLVED"));
-    assert!(rt.state.recovery.contains_key(&TabId(live_tab)) && !rt.state.b.tab(TabId(live_tab)).unwrap().loading);
+    assert!(rt.state.pages.is_failed(TabId(live_tab)) && !rt.state.b.tab(TabId(live_tab)).unwrap().loading);
 
     let mut head_fail_turn = 0usize;
     let r_hf = h_replay.clone();
@@ -1631,7 +1631,7 @@ fn drift_19_load_failed_crashed_and_closed_events_idle_and_mid_goto() {
     settle(&mut rt);
     let live_crash = live_crash_rx.try_recv().expect("live Goto fails fast on Crashed");
     assert_eq!(live_crash.error.as_deref(), Some(lointain_core::page_op::TAB_CRASHED));
-    assert!(rt.state.recovery.contains_key(&TabId(live_tab)) && !rt.state.b.tab(TabId(live_tab)).unwrap().loading);
+    assert!(rt.state.pages.is_failed(TabId(live_tab)) && !rt.state.b.tab(TabId(live_tab)).unwrap().loading);
 
     let mut head_crash_sent = false;
     let r_hc = h_replay.clone();
