@@ -1,20 +1,20 @@
 # made by 100x verify mutate
-# command: sh verify/cargo-test.sh -q -p lointain --test perf_gate
+# command: sh verify/cargo-test.sh -q -p lointain --test perf_gate && sh verify/cargo-test.sh -q -p lointain --lib answers_still_out
 # defect: crates/app/src/state/events.rs:154 edit: the same loading state again redraws
 # exit: 101
-# digest: 90d8096ee59b1c75
+# digest: df8ef32718842ef2
 FAIL  ui-idle-no-work. a planted defect made the check fail at crates/app/src/state/events.rs:154: edit: the same loading state again redraws (exit 101)
-running 15 tests
-........ 8/15
+running 18 tests
+...... 6/18
 a_page_repeating_its_news_costs_no_redraw --- FAILED
-..rune: `on_key` on "" committed the view on 6 of 11 frames of a scroll: say `Tx::live_only` when the handler changes nothing the view reads. (debug builds only; RUNE_PERF_WARN=0 silences)
+......rune: `on_key` on "" committed the view on 6 of 11 frames of a scroll: say `Tx::live_only` when the handler changes nothing the view reads. (debug builds only; RUNE_PERF_WARN=0 silences)
 rune: `on_layout_tx` on "inline-root/main-layer/sidebar-slot/sidebar/space-pane-area/space-of-2/space-pane/space-title/space-name" (set at crates/app/src/view/sidebar.rs:806:10) committed the view on 6 of 12 frames of a scroll: when the handler only moves live values or bookkeeping, say `Tx::live_only` (`on_layout` and `on_drawn_layout` take one in their `_tx` forms). (debug builds only; RUNE_PERF_WARN=0 silences)
-....
+.....
 failures:
 
 ---- a_page_repeating_its_news_costs_no_redraw stdout ----
 
-thread 'a_page_repeating_its_news_costs_no_redraw' (56656819) panicked at crates/app/tests/perf_gate.rs:219:5:
+thread 'a_page_repeating_its_news_costs_no_redraw' (58334400) panicked at crates/app/tests/perf_gate.rs:267:5:
 assertion `left == right` failed: the same title and loading state, again, redrew the browser UI
   left: 50
  right: 0
@@ -24,6 +24,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     a_page_repeating_its_news_costs_no_redraw
 
-test result: FAILED. 14 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.45s
+test result: FAILED. 17 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
 
 error: test failed, to rerun pass `-p lointain --test perf_gate`
