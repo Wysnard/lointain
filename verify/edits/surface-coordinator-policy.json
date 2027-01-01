@@ -106,5 +106,17 @@
     "find": "        if next.leaves_agent_pill_keys() {\n            crate::agent_pill::leave_keys(self);\n        }",
     "replace": "        if next.leaves_agent_pill_keys() {\n            crate::agent_pill::give_back(self, tx);\n        }",
     "why": "steals focus back to the page via agent_pill::give_back instead of leave_keys when Bar/Find opens"
+  },
+  {
+    "file": "crates/app/src/state/tabs.rs",
+    "find": "        // Commit/dismiss transient surfaces BEFORE switching active_space to the restored Space so\n        // typed folder drafts save into their original Space and never taint expected_space / Undo.\n        self.dismiss_for_boundary(crate::surfaces::Boundary::SpaceSwitch);\n        self.tab_selection.reset_all();\n        let Ok(new_space_id) = self.b.restore_archived_space_at(id, None, true) else {\n            return;\n        };",
+    "replace": "        let Ok(new_space_id) = self.b.restore_archived_space_at(id, None, true) else {\n            return;\n        };",
+    "why": "drops pre-restore Boundary::SpaceSwitch dismissal in restore_archived_space so typed folder drafts are not saved before restoring"
+  },
+  {
+    "file": "crates/app/src/state/folders.rs",
+    "find": "        let sp = ed.space;",
+    "replace": "        let sp = self.b.active_space;",
+    "why": "ignores FolderEditor::space and writes the folder into whichever Space is active instead of the editor's owning Space"
   }
 ]

@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain --lib surfaces:: && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- surface_matrix:: surface_lifecycle:: overlays::modal_collision
 mutate surface-coordinator-policy
-files crates/app/src/surfaces.rs
-planted 18 edits from the list you wrote.
-killed    18. The check failed on a planted defect.
+files crates/app/src/surfaces.rs, crates/app/src/state/tabs.rs, crates/app/src/state/folders.rs
+planted 20 edits from the list you wrote.
+killed    20. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     18 of 18 caught of the defects that ran, 100%.
+score     20 of 20 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -28,6 +28,8 @@ every defect
   killed    crates/app/src/surfaces.rs:376  edit: silently discards typed FolderEditor/Renaming names on TabSwitch and SpaceSwitch. exit 101
   killed    crates/app/src/surfaces.rs:415  edit: hides peeking sidebar on SpaceSwitch/OpenPrivate instead of preserving peek. exit 101
   killed    crates/app/src/surfaces.rs:486  edit: treats pending_move (Confirm::Pending) as active Confirm, falsely triggering refusal. exit 101
-  killed    crates/app/src/surfaces.rs:699  edit: drops StopFinding Chromium cleanup when quietly dismissing Find. exit 101
-  killed    crates/app/src/surfaces.rs:708  edit: drops PageMenuCancel callback cleanup when quietly dismissing PageMenu. exit 101
+  killed    crates/app/src/surfaces.rs:704  edit: drops StopFinding Chromium cleanup when quietly dismissing Find. exit 101
+  killed    crates/app/src/surfaces.rs:713  edit: drops PageMenuCancel callback cleanup when quietly dismissing PageMenu. exit 101
   killed    crates/app/src/surfaces.rs:606  edit: steals focus back to the page via agent_pill::give_back instead of leave_keys when Bar/Find opens. exit 101
+  killed    crates/app/src/state/tabs.rs:99  edit: drops pre-restore Boundary::SpaceSwitch dismissal in restore_archived_space so typed folder drafts are not saved before restoring. exit 101
+  killed    crates/app/src/state/folders.rs:222  edit: ignores FolderEditor::space and writes the folder into whichever Space is active instead of the editor's owning Space. exit 101

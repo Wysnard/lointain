@@ -105,12 +105,16 @@ impl State {
             return;
         }
         if let Some(cur) = &self.folder_editor {
-            if cur.folder == folder && cur.section == section && cur.initial_tabs == initial_tabs {
+            if cur.space == self.b.active_space
+                && cur.folder == folder
+                && cur.section == section
+                && cur.initial_tabs == initial_tabs
+            {
                 tx.focus_when_shown("folder-editor-input", false);
                 tx.animated();
                 return;
             }
-            self.commit_folder_editor_quiet(false, false);
+            self.commit_folder_editor_quiet(false, false, false);
         }
         if !self.sidebar && !self.peek.is_visible() {
             self.sidebar = true;
@@ -124,6 +128,7 @@ impl State {
         input.set_selection(0, initial_text.len());
         input.focused = true;
         self.folder_editor = Some(FolderEditor {
+            space: self.b.active_space,
             folder,
             section,
             initial_tabs,
@@ -145,7 +150,7 @@ impl State {
             tx.focus("folder-editor-input", false);
             return false;
         }
-        match self.apply_folder_editor(&ed, true) {
+        match self.apply_folder_editor(&ed, true, false) {
             Ok(Some(fid)) => {
                 self.folder_editor = None;
                 tx.scroll_into_view(format!("folder-{}", fid.0));
@@ -184,13 +189,15 @@ impl State {
     /// - Otherwise (`SpaceSwitch` or competing sidebar editor/popover), closes the editor and posts
     ///   `"Name not changed — “{name}” already exists"` (rename) or `"Folder not saved — “{name}”
     ///   already exists"` (new folder).
-    pub(crate) fn commit_folder_editor_quiet(&mut self, keep_selection: bool, keep_on_duplicate: bool) {
+    /// - When `space_changed_note` is true (crossing `Boundary::SpaceSwitch`), says
+    ///   `"Folder saved in <Space>"` so the notice names which Space received the folder.
+    pub(crate) fn commit_folder_editor_quiet(&mut self, keep_selection: bool, keep_on_duplicate: bool, space_changed_note: bool) {
         let Some(mut ed) = self.folder_editor.take() else { return };
         let name = ed.input.text.trim();
         if name.is_empty() {
             return;
         }
-        if let Err(lointain_core::Refused::DuplicateFolderName) = self.apply_folder_editor(&ed, !keep_selection) {
+        if let Err(lointain_core::Refused::DuplicateFolderName) = self.apply_folder_editor(&ed, !keep_selection, space_changed_note) {
             if keep_on_duplicate {
                 ed.error = Some("Choose a different folder name.".into());
                 self.folder_editor = Some(ed);
@@ -203,18 +210,27 @@ impl State {
     }
 
     /// Shared core for [`Self::commit_folder_editor`] and [`Self::commit_folder_editor_quiet`].
+    /// Always saves into `ed.space` (never a newly switched Space).
     /// Returns `Ok(Some(fid))` when created/renamed, `Ok(None)` when renaming to the same name.
-    fn apply_folder_editor(&mut self, ed: &FolderEditor, clear_selection: bool) -> Result<Option<FolderId>, lointain_core::Refused> {
+    fn apply_folder_editor(
+        &mut self,
+        ed: &FolderEditor,
+        clear_selection: bool,
+        space_changed_note: bool,
+    ) -> Result<Option<FolderId>, lointain_core::Refused> {
         let name = ed.input.text.trim();
-        let sp = self.b.active_space;
+        let sp = ed.space;
+        let Some(cur) = self.b.space(sp) else {
+            return Err(lointain_core::Refused::NoSuchSpace);
+        };
         if let Some(fid) = ed.folder
-            && self.b.space(sp).and_then(|s| s.folder(fid)).is_some_and(|f| f.name == name)
+            && cur.folder(fid).is_some_and(|f| f.name == name)
         {
             return Ok(None);
         }
-        let is_private = self.b.current().private;
+        let is_private = cur.private;
+        let space_name = cur.name.clone();
         let origins: Vec<crate::drag::MovedTabOrigin> = if ed.folder.is_none() && !ed.initial_tabs.is_empty() {
-            let cur = self.b.current();
             ed.initial_tabs
                 .iter()
                 .filter_map(|&tid| {
@@ -228,9 +244,7 @@ impl State {
         };
         let initial_set: HashSet<TabId> = ed.initial_tabs.iter().copied().collect();
         let splits: Vec<lointain_core::Split> = if ed.folder.is_none() && !ed.initial_tabs.is_empty() {
-            self.b
-                .current()
-                .splits
+            cur.splits
                 .iter()
                 .copied()
                 .filter(|s| initial_set.contains(&s.a) || initial_set.contains(&s.b))
@@ -238,7 +252,8 @@ impl State {
         } else {
             Vec::new()
         };
-        let snap = self.snapshot_undo("Folder saved", None);
+        let note = if space_changed_note { format!("Folder saved in {space_name}") } else { "Folder saved".to_string() };
+        let snap = self.snapshot_undo(&note, None);
         let fid = match ed.folder {
             Some(fid) => self.b.rename_folder(sp, fid, name).map(|_| fid)?,
             None => {
@@ -263,13 +278,13 @@ impl State {
                     origins,
                     splits,
                 },
-                note: "Folder saved".into(),
+                note: note.clone(),
                 landed: None,
             });
         } else {
             self.undo = Some(snap);
         }
-        self.notify_undo("Folder saved");
+        self.notify_undo(note);
         self.dirty = true;
         Ok(Some(fid))
     }

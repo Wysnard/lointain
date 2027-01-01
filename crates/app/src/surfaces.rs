@@ -590,7 +590,7 @@ impl State {
         );
         for s in Surface::ALL {
             if (commit_inline & s.bit()) != 0 {
-                self.commit_or_cancel_inline_quiet(s, keep_selection, keep_on_duplicate);
+                self.commit_or_cancel_inline_quiet(s, keep_selection, keep_on_duplicate, false);
             }
         }
 
@@ -662,7 +662,12 @@ impl State {
             }
             match reaction {
                 Reaction::CommitOrCancelInline => {
-                    self.commit_or_cancel_inline_quiet(s, false, boundary == Boundary::TabSwitch);
+                    self.commit_or_cancel_inline_quiet(
+                        s,
+                        false,
+                        boundary == Boundary::TabSwitch,
+                        boundary == Boundary::SpaceSwitch,
+                    );
                 }
                 Reaction::DismissQuiet => self.dismiss_surface_quiet(s, None),
                 Reaction::Refuse | Reaction::Coexist => {}
@@ -734,10 +739,16 @@ impl State {
         }
     }
 
-    fn commit_or_cancel_inline_quiet(&mut self, surface: Surface, keep_selection: bool, keep_on_duplicate: bool) {
+    fn commit_or_cancel_inline_quiet(
+        &mut self,
+        surface: Surface,
+        keep_selection: bool,
+        keep_on_duplicate: bool,
+        space_changed_note: bool,
+    ) {
         match surface {
             Surface::Renaming => self.commit_space_rename_quiet(),
-            Surface::FolderEditor => self.commit_folder_editor_quiet(keep_selection, keep_on_duplicate),
+            Surface::FolderEditor => self.commit_folder_editor_quiet(keep_selection, keep_on_duplicate, space_changed_note),
             _ => {}
         }
     }

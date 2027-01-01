@@ -12,10 +12,22 @@ impl State {
         if self.b.in_private() {
             return;
         }
+        if !self.b.space(id).is_some_and(|s| !s.private) {
+            return;
+        }
+        if !self.b.can_archive_normal() {
+            self.notify("The last Space stays: make another one first");
+            return;
+        }
+        let was_active_space = self.b.active_space == id;
+        if was_active_space {
+            // Commit/dismiss transient surfaces BEFORE archiving so any open inline editor
+            // commits against the Space being archived and never leaks into the next Space.
+            self.dismiss_for_boundary(crate::surfaces::Boundary::SpaceSwitch);
+        }
         let Some(name) = self.b.space(id).filter(|s| !s.private).map(|s| s.name.clone()) else {
             return;
         };
-        let was_active_space = self.b.active_space == id;
         let now = session::unix_now_secs();
         let pages: Vec<lointain_core::Tab> = self.b.space(id).into_iter().flat_map(|s| s.ordered()).filter_map(|t| self.b.tab(t).cloned()).collect();
         let Ok((archive_id, _, restore_index)) = self.b.archive_space(id, now) else {
@@ -38,10 +50,10 @@ impl State {
             self.renaming = None;
         }
         if was_active_space {
-            self.dismiss_for_boundary(crate::surfaces::Boundary::SpaceSwitch);
             self.focused_tab = None;
             self.focused_folder = None;
             self.hovered_folder = None;
+            self.tab_selection.reset_all();
             self.interrupt_drag(crate::drag::DragInterrupt::Cancel);
             if let Some(t) = self.b.current().active {
                 if self.is_settings_tab(t) {
@@ -84,6 +96,10 @@ impl State {
         };
         let name = self.b.archived[archive_index].name.clone();
         let archived_at = self.b.archived[archive_index].archived_at;
+        // Commit/dismiss transient surfaces BEFORE switching active_space to the restored Space so
+        // typed folder drafts save into their original Space and never taint expected_space / Undo.
+        self.dismiss_for_boundary(crate::surfaces::Boundary::SpaceSwitch);
+        self.tab_selection.reset_all();
         let Ok(new_space_id) = self.b.restore_archived_space_at(id, None, true) else {
             return;
         };
@@ -97,7 +113,6 @@ impl State {
             .filter_map(|tid| self.b.tab(tid).cloned())
             .collect();
 
-        self.dismiss_for_boundary(crate::surfaces::Boundary::SpaceSwitch);
         self.focused_tab = None;
         self.focused_folder = None;
         self.hovered_folder = None;

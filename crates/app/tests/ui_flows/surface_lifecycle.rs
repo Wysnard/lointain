@@ -265,6 +265,7 @@ fn escape_precedence_chain_unwinds_every_on_key_layer_in_exact_order() {
     rt.state.renaming = Some((active_space, rune::TextEdit::new("Personal")));
     rt.state.creating_space = Some(rune::TextEdit::new("Draft"));
     rt.state.folder_editor = Some(lointain::state::FolderEditor {
+        space: active_space,
         folder: None,
         section: Section::Regular,
         initial_tabs: vec![],
@@ -1600,6 +1601,7 @@ fn space_tab_switch_and_private_boundary_teardown() {
         rt.state.seed_zoom(125, true, true, true);
         rt.state.renaming = Some((sp, rune::TextEdit::new("Personal")));
         rt.state.folder_editor = Some(lointain::state::FolderEditor {
+            space: sp,
             folder: None,
             section: Section::Regular,
             initial_tabs: vec![],
@@ -1629,6 +1631,7 @@ fn space_tab_switch_and_private_boundary_teardown() {
         let sp2 = rt.state.b.spaces[1].id;
         rt.state.peek.show_sticky();
         rt.state.folder_editor = Some(lointain::state::FolderEditor {
+            space: sp1,
             folder: None,
             section: Section::Regular,
             initial_tabs: vec![],
@@ -1708,6 +1711,7 @@ fn supporting_surfaces_coexistence_and_teardown() {
         rt.state.tab_selection.tabs.insert(tab);
         rt.state.tab_selection.space = Some(sp);
         rt.state.folder_editor = Some(lointain::state::FolderEditor {
+            space: sp,
             folder: None,
             section: Section::Regular,
             initial_tabs: vec![],
@@ -2087,6 +2091,11 @@ fn link_preview_survives_zoom_and_back_hover_and_space_switch_commits_folder_dra
             rt.state.b.space(sp1).unwrap().folders.iter().any(|f| f.name == "Trip"),
             "switching Space must commit valid typed folder into original Space"
         );
+        let note = rt.state.toast.active().map(|t| t.message.as_str()).unwrap_or("");
+        assert!(
+            note.contains("Folder saved in"),
+            "SpaceSwitch folder commit toast must name which Space received the folder, got: {note:?}"
+        );
 
         // Entering Private with a typed folder cancels quietly (never creates folder across private boundary).
         rt.state.switch_space(sp1);
@@ -2098,5 +2107,115 @@ fn link_preview_survives_zoom_and_back_hover_and_space_switch_commits_folder_dra
             !rt.state.b.space(sp1).unwrap().folders.iter().any(|f| f.name == "PrivateCancel"),
             "OpenPrivate must cancel folder editor quietly"
         );
+    }
+}
+
+#[test]
+fn archive_and_restore_space_commit_folder_in_original_space_and_keep_undo() {
+    // 1. Bringing an archived Space back from the shelf while typing a folder name (both plain
+    //    and with selected tabs) saves the folder into the ORIGINAL Space (never the restored
+    //    Space) and leaves the restored Space's Undo intact and working.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let sp_personal = rt.state.b.spaces[0].id;
+        let sp_kyoto = rt.state.b.new_space("Kyoto");
+        rt.state.switch_space(sp_personal);
+        rt.state.archive_space(sp_kyoto);
+        let archive_id = rt.state.b.archived.iter().find(|a| a.name == "Kyoto").expect("Kyoto archived").id;
+
+        // 1a. Plain typed folder name in Personal, then restore Kyoto.
+        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Trip");
+        rt.state.restore_archived_space(archive_id);
+
+        let restored_id = rt.state.b.active_space;
+        assert_eq!(rt.state.b.space(restored_id).unwrap().name, "Kyoto");
+        assert!(rt.state.folder_editor.is_none());
+        assert!(
+            rt.state.b.space(sp_personal).unwrap().folders.iter().any(|f| f.name == "Trip"),
+            "typed folder must be saved in Personal, not Kyoto"
+        );
+        assert!(
+            !rt.state.b.space(restored_id).unwrap().folders.iter().any(|f| f.name == "Trip"),
+            "restored Space Kyoto must NOT receive Personal's typed folder"
+        );
+        assert!(
+            rt.state.toast.active().is_some_and(|t| t.message == "Kyoto restored"),
+            "Kyoto restored notice must show"
+        );
+        assert!(rt.state.can_undo_move(), "Kyoto restored notice must keep its Undo button");
+        rt.state.undo_move();
+        assert!(rt.state.b.archived.iter().any(|a| a.name == "Kyoto"), "Undo on Kyoto restored must re-archive Kyoto cleanly");
+
+        // 1b. Selected tabs + typed folder in Personal, then restore Kyoto.
+        let archive_id2 = rt.state.b.archived.iter().find(|a| a.name == "Kyoto").expect("Kyoto re-archived").id;
+        rt.state.switch_space(sp_personal);
+        let sel_tabs: Vec<_> = rt.state.b.current().tabs.iter().copied().take(2).collect();
+        assert_eq!(sel_tabs.len(), 2);
+        for &t in &sel_tabs {
+            rt.state.tab_selection.tabs.insert(t);
+        }
+        rt.state.tab_selection.space = Some(sp_personal);
+        rt.update(|s, tx| s.start_folder_from_selection(tx));
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("SelectedTrip");
+        rt.state.restore_archived_space(archive_id2);
+
+        let restored_id2 = rt.state.b.active_space;
+        let saved = rt.state.b.space(sp_personal).unwrap().folders.iter().find(|f| f.name == "SelectedTrip").expect("SelectedTrip saved in Personal");
+        assert_eq!(saved.tabs.len(), 2, "selected tabs must move into Personal's saved folder");
+        assert!(!rt.state.b.space(restored_id2).unwrap().folders.iter().any(|f| f.name == "SelectedTrip"));
+        assert!(rt.state.can_undo_move(), "Undo on second Kyoto restore must also be available");
+        rt.state.undo_move();
+        assert!(rt.state.b.archived.iter().any(|a| a.name == "Kyoto"));
+    }
+
+    // 2. Letting go of Personal while a duplicate folder draft ("Trip") is still open behind the
+    //    Confirm dialog must NEVER create "Trip" in the next Space (Work), and Archive Undo works.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let sp_personal = rt.state.b.spaces[0].id;
+        let sp_work = rt.state.b.spaces[1].id;
+        rt.state.b.create_folder(sp_personal, "Trip", Section::Regular, &[]).expect("create Trip");
+
+        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Trip");
+        // Opening the Archive Space confirm keeps the duplicate draft open (same-Space WindowModal).
+        rt.update(|s, tx| {
+            assert!(s.open_archive_space_popup(sp_personal, None, tx));
+        });
+        assert!(rt.state.confirm.is_some());
+        assert!(rt.state.folder_editor.is_some(), "duplicate draft stayed open behind Confirm");
+
+        // Confirming "Let go" archives Personal and switches to Work.
+        rt.state.archive_space(sp_personal);
+        assert_eq!(rt.state.b.active_space, sp_work);
+        assert!(rt.state.folder_editor.is_none());
+        assert!(
+            !rt.state.b.space(sp_work).unwrap().folders.iter().any(|f| f.name == "Trip"),
+            "Work must NEVER receive Personal's duplicate folder draft on archive_space"
+        );
+        assert!(
+            rt.state.toast.active().is_some_and(|t| t.message.starts_with("Let go of")),
+            "Let go notice must show"
+        );
+        assert!(rt.state.can_undo_move(), "Let go notice must keep its Undo button");
+        rt.state.undo_move();
+        assert!(rt.state.b.spaces.iter().any(|s| s.name == "Personal"), "Undo on Let go of Personal must restore Personal cleanly");
+    }
+
+    // 3. Defense-in-depth: FolderEditor stores its owning Space (`ed.space`), so even if active_space
+    //    already changed before commit, `apply_folder_editor` still writes to `ed.space`, never active_space.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let sp1 = rt.state.b.spaces[0].id;
+        let sp2 = rt.state.b.spaces[1].id;
+        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("PinnedToOwner");
+        assert_eq!(rt.state.folder_editor.as_ref().unwrap().space, sp1);
+        // Simulate raw model active_space change without boundary call, then trigger commit via Bar open.
+        rt.state.b.active_space = sp2;
+        rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+        assert!(rt.state.b.space(sp1).unwrap().folders.iter().any(|f| f.name == "PinnedToOwner"));
+        assert!(!rt.state.b.space(sp2).unwrap().folders.iter().any(|f| f.name == "PinnedToOwner"));
     }
 }

@@ -8724,3 +8724,25 @@ ts	id	event	commit	hash	note	result
 2027-01-01T08:49:39Z	folder-app-flows	sync	e838bd55	b45c65143cb2f6ce	Round 2 fixes: LinkPreview zoom Coexist & Back hover Refuse, SpaceSwitch folder commit, duplicate draft preservation (18/18 mutations killed)	holds
 2027-01-01T08:49:39Z	seam-sweep	sync	e838bd55	29d83666bc4e550b	Round 2 fixes: LinkPreview zoom Coexist & Back hover Refuse, SpaceSwitch folder commit, duplicate draft preservation (18/18 mutations killed)	holds
 2027-01-01T08:49:39Z	surface-coordinator-policy	run	e838bd55	43cb7d51c7d8e1a5	exit 0, 1.1 s	holds
+2027-01-01T09:04:08Z	surface-coordinator-policy	mutate	d83c1a30	e5ad22ec86373366	killed 20, survived 0, invalid 0. 20 planted. Report in verify/mutation/surface-coordinator-policy.txt	killed 20 of 20
+2027-01-01T09:04:15Z	surface-coordinator-policy	run	d83c1a30	e5ad22ec86373366	exit 0, 47.4 s	holds
+2027-01-01T09:05:03Z	surface-coordinator-policy	sync	d83c1a30	e5ad22ec86373366	Round 3 fixes: pre-switch SpaceSwitch dismissal in archive/restore_archived_space, FolderEditor::space ownership, 20/20 mutations killed	holds
+2027-01-01T09:05:03Z	surface-coordination-matrix	run	d83c1a30	280e1ff44dacff65	exit 0, 0.9 s	holds
+2027-01-01T09:05:04Z	surface-coordination-matrix	sync	d83c1a30	280e1ff44dacff65	Round 3 fixes: pre-switch SpaceSwitch dismissal in archive/restore_archived_space, FolderEditor::space ownership, 20/20 mutations killed	holds
+2027-01-01T09:05:04Z	seam-open-page	run	d83c1a30	7507e49f88a49f65	exit 0, 3.9 s	holds
+2027-01-01T09:05:08Z	seam-open-page	sync	d83c1a30	7507e49f88a49f65	Round 3 fixes: pre-switch SpaceSwitch dismissal in archive/restore_archived_space, FolderEditor::space ownership, 20/20 mutations killed	holds
+2027-01-01T09:05:08Z	seam-flows	run	d83c1a30	1634ed2e4a4d33c3	exit 0, 0.3 s	holds
+2027-01-01T09:05:08Z	seam-flows	sync	d83c1a30	1634ed2e4a4d33c3	Round 3 fixes: pre-switch SpaceSwitch dismissal in archive/restore_archived_space, FolderEditor::space ownership, 20/20 mutations killed	holds
+2027-01-01T09:05:08Z	seam-events	run	d83c1a30	3969812347a09f08	exit 0, 0.3 s	holds
+2027-01-01T09:05:09Z	seam-events	sync	d83c1a30	3969812347a09f08	Round 3 fixes: pre-switch SpaceSwitch dismissal in archive/restore_archived_space, FolderEditor::space ownership, 20/20 mutations killed	holds
+2027-01-01T09:05:09Z	private-no-leak	run	d83c1a30	7423f1da91a5b438	exit 0, 13.1 s	holds
+2027-01-01T09:05:22Z	private-no-leak	sync	d83c1a30	7423f1da91a5b438	Round 3 fixes: pre-switch SpaceSwitch dismissal in archive/restore_archived_space, FolderEditor::space ownership, 20/20 mutations killed	holds
+2027-01-01T09:05:22Z	private-flow	run	d83c1a30	4256463f67acdf68	exit 0, 0.4 s	holds
+2027-01-01T09:05:22Z	private-flow	sync	d83c1a30	4256463f67acdf68	Round 3 fixes: pre-switch SpaceSwitch dismissal in archive/restore_archived_space, FolderEditor::space ownership, 20/20 mutations killed	holds
+2027-01-01T09:05:22Z	folder-app-flows	run	d83c1a30	ee6a0a5c96d152ab	exit 0, 1 s	holds
+2027-01-01T09:05:23Z	folder-app-flows	sync	d83c1a30	ee6a0a5c96d152ab	Round 3 fixes: pre-switch SpaceSwitch dismissal in archive/restore_archived_space, FolderEditor::space ownership, 20/20 mutations killed	holds
+2027-01-01T09:05:23Z	dark-screens	run	d83c1a30	e79a3b804554b908	exit 0, 4.9 s	holds
+2027-01-01T09:05:29Z	dark-screens	sync	d83c1a30	e79a3b804554b908	Round 3 fixes: pre-switch SpaceSwitch dismissal in archive/restore_archived_space, FolderEditor::space ownership, 20/20 mutations killed	holds
+2027-01-01T09:05:29Z	seam-sweep	run	d83c1a30	51e35bb0588bbadd	exit 0, 15.5 s	holds
+2027-01-01T09:05:44Z	seam-sweep	sync	d83c1a30	51e35bb0588bbadd	Round 3 fixes: pre-switch SpaceSwitch dismissal in archive/restore_archived_space, FolderEditor::space ownership, 20/20 mutations killed	holds
+2027-01-01T09:05:44Z	surface-coordinator-policy	run	d83c1a30	e5ad22ec86373366	exit 0, 2 s	holds

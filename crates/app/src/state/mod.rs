@@ -102,6 +102,8 @@ pub struct Nav {
 /// Inline sidebar folder create or rename editor state.
 #[derive(Clone, Debug)]
 pub struct FolderEditor {
+    /// Space this editor belongs to, so quiet commits never save into another Space.
+    pub space: SpaceId,
     /// `Some(fid)` when renaming an existing folder; `None` when creating a new folder.
     pub folder: Option<FolderId>,
     /// Target section when creating a new folder.
