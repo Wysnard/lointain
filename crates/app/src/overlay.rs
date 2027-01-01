@@ -169,6 +169,21 @@ impl PanelPresentation {
     }
 }
 
+/// Whether a click-through overlay should be seen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hud {
+    Away,
+    /// Not seen yet, and its window is made: what it shows must not wait for one.
+    Ready,
+    Shown,
+}
+
+impl Hud {
+    pub const fn when(shown: bool) -> Self {
+        if shown { Hud::Shown } else { Hud::Away }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PanelStep {
     /// Its place changed: what is laid out from the window's corner is drawn again.
@@ -421,11 +436,12 @@ impl<H: OverlayHandle> OverlayRegistry<H> {
     }
 
     /// A click-through overlay (`Drag`, `Hover`, `Status`) over the whole window, or away.
-    pub fn step_hud(&mut self, o: Overlay, visible: bool, placer: &mut impl OverlayPlacer<H>) {
+    pub fn step_hud(&mut self, o: Overlay, hud: Hud, placer: &mut impl OverlayPlacer<H>) {
         debug_assert!(matches!(o, Overlay::Drag | Overlay::Hover | Overlay::Status), "{o:?}");
-        if visible {
+        if hud != Hud::Away {
             self.ensure_window(o, placer);
         }
+        let visible = hud == Hud::Shown;
         let slot = self.slot_mut(o);
         let was_shown = std::mem::replace(&mut slot.shown, visible);
         let Some(w) = &slot.window else { return };
@@ -711,6 +727,8 @@ mod tests {
         asked_bounds: Cell<usize>,
         calls: Rc<RefCell<Vec<Call>>>,
         windows: HashMap<Overlay, Window>,
+        /// How many windows said how long they took to come.
+        timed: usize,
     }
 
     /// The number `o`'s window gets.
@@ -772,6 +790,7 @@ mod tests {
                     asked_bounds: Cell::new(0),
                     calls: Rc::default(),
                     windows: HashMap::new(),
+                    timed: 0,
                 },
             }
         }
@@ -801,7 +820,7 @@ mod tests {
         }
 
         fn hud(&mut self, o: Overlay, visible: bool) -> Vec<Call> {
-            self.reg.step_hud(o, visible, &mut self.app);
+            self.reg.step_hud(o, Hud::when(visible), &mut self.app);
             self.calls()
         }
 
@@ -828,7 +847,7 @@ mod tests {
             let calls = self.app.calls.clone();
             self.reg.attach_windows(
                 |o| made_by_main.take_if(|w| w.o == o),
-                |_| {},
+                |_| self.app.timed += 1,
                 |call| calls.borrow_mut().push(Told(call)),
             );
             self.calls()
@@ -921,6 +940,9 @@ mod tests {
         let tried = run.bar(true, false);
         assert!(!tried.contains(&keys()) && !tried.iter().any(|c| matches!(c, Wake(_))), "{tried:?}");
         assert_eq!(run.bar(false, false), bar_gone());
+        // Nor the next time it opens.
+        run.bar(true, false);
+        assert_eq!(run.bar(false, false), bar_gone());
     }
 
     /// A page switch in the background, or a display change, must not take another app's keys. Under
@@ -1011,10 +1033,10 @@ mod tests {
         frame(&mut run, &panels, &huds, true);
         run.reg.mark_all_child_unattached();
         let calls = frame(&mut run, &panels, &huds, true);
-        let every_child: Vec<Overlay> = std::iter::once(Overlay::Drag).chain(Overlay::PLACE_ORDER).collect();
-        assert_eq!(raised(&calls), every_child);
-        assert_eq!(every_child.len(), Overlay::ALL.iter().filter(|o| o.is_child()).count());
-        assert_eq!(every_child.last(), Some(&Overlay::Bar));
+        // From behind to in front: every child of the browser window.
+        use Overlay as O;
+        let order = [O::Drag, O::Preview, O::Peek, O::NavHistory, O::Hover, O::Status, O::Agent, O::Report, O::Toast, O::Bar];
+        assert_eq!(raised(&calls), order);
         assert!(!calls.contains(&keys()));
         assert_eq!(frame(&mut run, &panels, &huds, true), [], "a frame that changes nothing makes no call");
     }
@@ -1048,6 +1070,7 @@ mod tests {
         }
         assert_eq!(run.attach(None), [out(Overlay::Toast), dress(Overlay::Toast), out(Overlay::Quick)], "Quick is no child; the bar waits to be placed");
         assert_eq!(run.attach(None), []);
+        assert_eq!(run.app.timed, 3, "each window made on first use, once");
         assert_eq!(run.bar(true, false)[0], out(Overlay::Bar));
 
         // Closed and made again, it is a new window.
@@ -1069,9 +1092,9 @@ mod tests {
         let o = Overlay::Drag;
         let mut run = Run::slow();
         assert_eq!(run.hud(o, false), []);
-        assert!(run.reg.ensure_window(o, &mut run.app));
-        assert_eq!(run.calls(), [Open(o), Wake(WINDOW_OPEN_WAKE)]);
-        assert_eq!(run.hud(o, false), [], "made, and not shown");
+        run.reg.step_hud(o, Hud::Ready, &mut run.app);
+        assert_eq!(run.calls(), [Open(o), Wake(WINDOW_OPEN_WAKE)], "made, and not shown");
+        assert_eq!(run.hud(o, false), []);
         assert_eq!(run.app.asked_bounds.get(), 0);
 
         assert_eq!(run.hud(o, true), [up(o, WHOLE), Wake(WINDOW_READY_RETRY)]);

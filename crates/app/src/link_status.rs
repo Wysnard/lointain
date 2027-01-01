@@ -280,7 +280,8 @@ pub fn place_overlay(s: &mut State, tx: &mut rune::Tx) {
         s.engine.host(Host::StatusDodgeZone(want_zone));
     }
 
-    crate::place_hud_overlay(s, crate::Overlay::Status, overlay_visible(s, active_pane.is_some()), tx);
+    let shown = crate::overlay::Hud::when(overlay_visible(s, active_pane.is_some()));
+    crate::place_hud_overlay(s, crate::Overlay::Status, shown, tx);
 }
 
 #[derive(Clone, Copy)]
