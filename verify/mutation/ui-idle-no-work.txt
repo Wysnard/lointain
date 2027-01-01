@@ -1,11 +1,11 @@
-$ sh verify/cargo-test.sh -q -p lointain --test perf_gate
+$ sh verify/cargo-test.sh -q -p lointain --test perf_gate && sh verify/cargo-test.sh -q -p lointain --lib answers_still_out
 mutate ui-idle-no-work
-files crates/app/src/state/events.rs, crates/app/src/lib.rs, crates/app/src/agent_task.rs
-planted 4 edits from the list you wrote.
-killed    4. The check failed on a planted defect.
+files crates/app/src/state/events.rs, crates/app/src/lib.rs, crates/app/src/agent_task.rs, crates/app/src/history/mod.rs, crates/app/src/ipc.rs, crates/app/src/agent_pill.rs, crates/app/src/welcome/mod.rs
+planted 9 edits from the list you wrote.
+killed    9. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     4 of 4 caught of the defects that ran, 100%.
+score     9 of 9 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -14,6 +14,11 @@ The automatic edits read JavaScript and TypeScript. --edits takes a list of edit
 
 every defect
   killed    crates/app/src/state/events.rs:154  edit: the same loading state again redraws. exit 101
-  killed    crates/app/src/lib.rs:1300  edit: the page window is placed again every frame. exit 101
-  killed    crates/app/src/lib.rs:825  edit: every frame asks for a redraw. exit 101
-  killed    crates/app/src/agent_task.rs:709  edit: a task's poll adds a wake on every frame. exit 101
+  killed    crates/app/src/lib.rs:1301  edit: the page window is placed again every frame. exit 101
+  killed    crates/app/src/lib.rs:826  edit: every frame asks for a redraw. exit 101
+  killed    crates/app/src/agent_task.rs:706  edit: a task's poll adds a wake on every frame. exit 101
+  killed    crates/app/src/history/mod.rs:623  edit: the browser waits on the UI thread for the history file. exit 101
+  killed    crates/app/src/lib.rs:802  edit: a saved setting's note adds a wake on every frame. exit 101
+  killed    crates/app/src/ipc.rs:1351  edit: a waiting command adds a wake on every frame. exit 101
+  killed    crates/app/src/agent_pill.rs:736  edit: a press held on the card adds a wake on every frame. exit 101
+  killed    crates/app/src/welcome/mod.rs:789  edit: the welcome's answers add a wake on every frame. exit 101
