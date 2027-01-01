@@ -474,6 +474,28 @@ pub(crate) fn place_panel_overlay(
     s.overlays.step_panel(o, pres, clock, &mut placer)
 }
 
+/// Places every child overlay in exact ascending [`Overlay::STACK_ORDER`] so a page switch or
+/// display resync re-attaches all visible overlays in one pass with zero duplicate raises.
+fn place_child_overlays(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
+    let mut changed = false;
+    for o in Overlay::STACK_ORDER {
+        match o {
+            Overlay::Preview => place_link_preview(s, clock, tx),
+            Overlay::Peek => sidebar_peek::place_overlay(s, clock, tx),
+            Overlay::NavHistory => place_nav_history_overlay(s, clock, tx),
+            Overlay::Agent => changed |= place_agent(s, tx),
+            Overlay::Report => changed |= place_report(s, clock, tx),
+            Overlay::Toast => place_toast(s, clock, tx),
+            Overlay::Hover => place_hover_overlay(s, tx),
+            Overlay::Status => link_status::place_overlay(s, tx),
+            Overlay::Drag => place_hud_overlay(s, Overlay::Drag, drag_presentation(s), tx),
+            Overlay::Bar => sync_bar_overlay(s, false, tx),
+            Overlay::Quick => unreachable!("standalone Quick is placed outside STACK_ORDER"),
+        }
+    }
+    changed
+}
+
 fn apply_overlay_scheme(o: Overlay, w: &rune::WindowHandle, dark: bool, chrome_dark: bool) {
     let of = |d: bool| if d { rune::ColorScheme::Dark } else { rune::ColorScheme::Light };
     match o {
@@ -759,17 +781,8 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     place_page(s);
     // Standalone external window (outside the main browser window's child stack).
     place_quick_preview(s, tx);
-    // Child overlays in ascending StackTier order: Surface -> Popover -> Card -> Transient -> Modal.
-    place_link_preview(s, clock, tx);
-    sidebar_peek::place_overlay(s, clock, tx);
-    place_nav_history_overlay(s, clock, tx);
-    changed |= place_agent(s, tx);
-    changed |= place_report(s, clock, tx);
-    place_toast(s, clock, tx);
-    place_hover_overlay(s, tx);
-    link_status::place_overlay(s, tx);
-    place_hud_overlay(s, Overlay::Drag, drag_presentation(s), tx);
-    sync_bar_overlay(s, false, tx);
+    // Child overlays placed in exact ascending Overlay::STACK_ORDER.
+    changed |= place_child_overlays(s, clock, tx);
     step_shadows(s, clock, tx);
     reclaim_idle_overlays(s, clock, tx);
     // The file or a command changed it after the windows were told: told now, the glass turns in the

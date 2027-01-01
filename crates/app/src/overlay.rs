@@ -46,8 +46,8 @@ pub const NAV_HISTORY_KEY: &str = "nav-history";
 pub const AGENT_KEY: &str = "agent-pill";
 pub const REPORT_KEY: &str = "report-card";
 
-/// One overlay window `main` or `ensure_overlay` makes beside the browser window, all sharing the
-/// browser's state.
+/// One overlay window `main` or `OverlayRegistry::ensure_window` makes beside the browser window,
+/// all sharing the browser's state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Overlay {
     Bar,
@@ -244,6 +244,26 @@ impl Overlay {
     #[inline]
     pub const fn kind(self) -> OverlayKind {
         self.policy().kind
+    }
+
+    /// Position in [`Overlay::STACK_ORDER`] (`0` closest to Chromium pages, `9` for `Bar`), or
+    /// `None` for standalone [`Overlay::Quick`]. Defines a strict total z-order across all child
+    /// overlays so within-tier order never depends on arrival history.
+    #[inline]
+    pub const fn stack_rank(self) -> Option<usize> {
+        match self {
+            Overlay::Preview => Some(0),
+            Overlay::Peek => Some(1),
+            Overlay::NavHistory => Some(2),
+            Overlay::Agent => Some(3),
+            Overlay::Report => Some(4),
+            Overlay::Toast => Some(5),
+            Overlay::Hover => Some(6),
+            Overlay::Status => Some(7),
+            Overlay::Drag => Some(8),
+            Overlay::Bar => Some(9),
+            Overlay::Quick => None,
+        }
     }
 
     /// Stacking tier in the main window's child stack, or `None` for standalone [`Overlay::Quick`].
@@ -496,7 +516,7 @@ pub struct PanelStep {
     /// Whether the panel's recorded `rect` changed from its previous value (triggers a redraw for
     /// panels whose layout depends on window origin, such as `Agent` and `Report`).
     pub rect_changed: bool,
-    /// Whether this step requested raising the panel above sibling page windows (`need_attach`).
+    /// Whether this step raised the panel above sibling page windows (`need_attach && attached`).
     pub raised: bool,
     /// Whether the panel is now attached above pages (`effective_rect.is_some() && place succeeded`).
     pub attached: bool,
@@ -813,6 +833,7 @@ impl<H> OverlayRegistry<H> {
     }
 
     /// True while [`Overlay::Bar`] is up, but `whole` differs from the rect it was last placed over.
+    #[cfg(test)]
     #[inline]
     pub fn bar_outgrown(&self, whole: [f64; 4]) -> bool {
         self.bar.outgrown(whole)
@@ -857,7 +878,7 @@ impl<H> OverlayRegistry<H> {
         }
     }
 
-    /// Clears `o`'s idle timestamp (called when `o` becomes active or is requested by `ensure_overlay`).
+    /// Clears `o`'s idle timestamp (called when `o` becomes active or is requested by `ensure_window`).
     #[inline]
     pub fn clear_idle(&mut self, o: Overlay) {
         self.slot_mut(o).clear_idle();
@@ -867,7 +888,7 @@ impl<H> OverlayRegistry<H> {
     /// (independent of its logical feature state).
     pub fn is_overlay_shown_or_placed(&self, o: Overlay) -> bool {
         match o.kind() {
-            OverlayKind::SharedBar => self.bar.up || self.bar.coming,
+            OverlayKind::SharedBar => self.bar.up || self.bar.coming || self.slot(o).pending_show,
             OverlayKind::FullWindowHud => self.slot(o).shown,
             OverlayKind::ChildPanel => self.slot(o).rect.is_some() || self.slot(o).pending_show,
             OverlayKind::Standalone => self.slot(o).rect.is_some() || self.slot(o).pending_show,
@@ -876,22 +897,20 @@ impl<H> OverlayRegistry<H> {
 
     // ---- Centralized stacking, raising, and focus/host policies --------------------------------
 
-    /// Re-raises every currently attached higher-tier child overlay (including [`Overlay::Bar`]
-    /// when up and attached) in ascending [`Overlay::STACK_ORDER`] so raising a lower-tier overlay
-    /// never covers a higher tier. Full-window overlays (`FullWindowHud` and `Bar`) refresh to the
-    /// current `placer.window_bounds()` so a simultaneous resize + raise never flashes stale bounds.
-    /// No-op for standalone [`Overlay::Quick`] or top-tier `Bar`.
+    /// Re-raises every currently attached child overlay ordered strictly above `raised` in
+    /// [`Overlay::STACK_ORDER`] (both higher tiers and higher-ranked siblings within a tier,
+    /// including [`Overlay::Bar`] when up and attached) so raising a lower overlay never inverts
+    /// the total z-order. Full-window overlays (`FullWindowHud` and `Bar`) refresh to the current
+    /// `placer.window_bounds()` so a simultaneous resize + raise never flashes stale bounds.
+    /// If re-placing a child panel fails, clears `attached` and emits its detached host binding
+    /// (e.g. `PeekWindow(None)` / `NavHistoryWindow(None)`). No-op for standalone `Quick` or `Bar`.
     fn restack_above(&mut self, raised: Overlay, placer: &mut impl OverlayPlacer<H>)
     where
         H: OverlayHandle,
     {
-        let Some(base_tier) = raised.stack_tier() else { return };
+        let Some(base_rank) = raised.stack_rank() else { return };
         let mut cached_bounds: Option<[f64; 4]> = None;
-        for o in Overlay::STACK_ORDER {
-            let Some(tier) = o.stack_tier() else { continue };
-            if tier <= base_tier {
-                continue;
-            }
+        for &o in &Overlay::STACK_ORDER[base_rank + 1..] {
             match o.kind() {
                 OverlayKind::FullWindowHud => {
                     if self.slot(o).attached
@@ -912,6 +931,7 @@ impl<H> OverlayRegistry<H> {
                         && !placer.place(o, w, Some(rect), true)
                     {
                         self.slot_mut(o).attached = false;
+                        self.emit_panel_host_binding(o, false, None, placer);
                     }
                 }
                 OverlayKind::SharedBar => {
@@ -1011,7 +1031,7 @@ impl<H> OverlayRegistry<H> {
         H: OverlayHandle,
     {
         if !want {
-            if !self.bar.up && !self.bar.coming {
+            if !self.bar.up && !self.bar.coming && !self.slot(Overlay::Bar).pending_show {
                 return BarStep::default();
             }
             let number = self.window_number(Overlay::Bar);
@@ -1021,6 +1041,7 @@ impl<H> OverlayRegistry<H> {
             self.bar.up = false;
             self.bar.coming = false;
             self.slot_mut(Overlay::Bar).attached = false;
+            self.slot_mut(Overlay::Bar).pending_show = false;
             self.slot_mut(Overlay::Bar).ready_retries = 0;
             if let Some(n) = number {
                 placer.host(OverlayHostEffect::BarOverlay(n, false));
@@ -1044,6 +1065,7 @@ impl<H> OverlayRegistry<H> {
                     placer.place(Overlay::Bar, w, Some(target), true);
                 }
                 self.bar.coming = true;
+                self.slot_mut(Overlay::Bar).pending_show = true;
                 placed_step = true;
             }
             self.schedule_ready_retry(Overlay::Bar, placer);
@@ -1063,7 +1085,7 @@ impl<H> OverlayRegistry<H> {
 
         let target = placer.window_bounds();
         let need_raise = !self.bar.up || refocus || !self.slot(Overlay::Bar).attached;
-        let outgrown = self.bar.over != Some(target);
+        let outgrown = self.bar.outgrown(target);
         if !need_raise && !outgrown {
             return BarStep {
                 placed_step: false,
@@ -1082,12 +1104,18 @@ impl<H> OverlayRegistry<H> {
                 self.bar.up = true;
                 self.bar.over = Some(target);
                 self.slot_mut(Overlay::Bar).attached = true;
+                self.slot_mut(Overlay::Bar).pending_show = false;
                 placer.host(OverlayHostEffect::BarOverlay(n, true));
             } else {
+                // Keep `pending_show` armed so closing a bar whose first numbered place failed
+                // still orders out the window and emits `BarOverlay(n, false)`.
                 self.slot_mut(Overlay::Bar).attached = false;
+                self.slot_mut(Overlay::Bar).pending_show = true;
             }
         } else if placed {
             self.bar.over = Some(target);
+        } else {
+            self.slot_mut(Overlay::Bar).attached = false;
         }
         BarStep {
             placed_step: true,
@@ -1515,7 +1543,7 @@ impl<H> OverlayRegistry<H> {
         PanelStep {
             placed_step: true,
             rect_changed: self.slot(o).rect != prev_rect,
-            raised: need_attach,
+            raised: need_attach && final_attached,
             attached: final_attached,
             window_number,
             waiting_for_window,
@@ -1607,16 +1635,6 @@ impl<H> OverlayRegistry<H> {
         }
         self.shadows.retain(|w| w.0 != o);
         handle
-    }
-
-    /// Marks a single child overlay unattached so its next placement pass re-raises it above
-    /// newly-ordered sibling page or panel windows, while preserving `shown` (for HUDs), `rect`
-    /// (for child panels and HUDs), and `bar_is_up` / `bar_outgrown` (for [`Overlay::Bar`]).
-    /// No-op for standalone [`Overlay::Quick`].
-    pub fn mark_child_unattached(&mut self, o: Overlay) {
-        if o.is_child() {
-            self.slot_mut(o).attached = false;
-        }
     }
 
     /// Marks every child overlay unattached (including [`Overlay::Bar`] so it re-raises once at the
@@ -1898,17 +1916,19 @@ mod tests {
             );
         }
 
-        // STACK_ORDER must contain every child overlay exactly once, in non-decreasing StackTier order,
-        // and never include standalone Quick.
+        // STACK_ORDER must contain every child overlay exactly once, in non-decreasing StackTier
+        // order, matching stack_rank() position for position, and never include standalone Quick.
         let mut seen = std::collections::HashSet::new();
         let mut prev_tier = StackTier::Surface;
-        for o in Overlay::STACK_ORDER {
+        for (pos, &o) in Overlay::STACK_ORDER.iter().enumerate() {
             assert!(o.is_child(), "{o:?} in STACK_ORDER must be a child overlay");
+            assert_eq!(o.stack_rank(), Some(pos), "{o:?} stack_rank must equal its STACK_ORDER index");
             assert!(seen.insert(o), "{o:?} must appear once in STACK_ORDER");
             let tier = o.stack_tier().expect("child overlay has stack tier");
             assert!(tier >= prev_tier, "STACK_ORDER must be non-decreasing ({o:?} at {tier:?} < {prev_tier:?})");
             prev_tier = tier;
         }
+        assert_eq!(Overlay::Quick.stack_rank(), None, "Quick has no rank in STACK_ORDER");
         assert!(!seen.contains(&Overlay::Quick), "Quick must never appear in STACK_ORDER");
         assert_eq!(seen.len(), Overlay::ALL.iter().filter(|o| o.is_child()).count());
     }
@@ -2136,19 +2156,6 @@ mod tests {
         assert!(!reg.is_attached(Overlay::Bar), "Bar clears attached so sync_bar re-raises once on top");
         // Standalone Quick is completely untouched by child unattachment.
         assert_eq!(reg.rect(Overlay::Quick), Some(r), "Quick standalone rect stays intact");
-
-        // Single-overlay mark_child_unattached touches only the named child overlay, never Quick.
-        reg.set_panel(Overlay::Toast, Some(r), true);
-        reg.set_panel(Overlay::Peek, Some(r), true);
-        let _ = reg.sync_bar(true, false, &mut placer);
-        assert!(reg.is_attached(Overlay::Bar));
-        reg.mark_child_unattached(Overlay::Quick);
-        reg.mark_child_unattached(Overlay::Toast);
-        assert!(!reg.is_attached(Overlay::Toast));
-        assert!(reg.is_attached(Overlay::Peek), "other child overlays stay attached");
-        assert!(reg.is_attached(Overlay::Bar), "Bar stays attached when only Toast unattaches");
-        reg.mark_child_unattached(Overlay::Bar);
-        assert!(!reg.is_attached(Overlay::Bar));
     }
 
     #[test]
@@ -2488,7 +2495,7 @@ mod tests {
             |o| preallocated[o.index()].take(),
             |o, d| latencies.push((o, d)),
         );
-        // All 4 lazy windows record open latency once; lazy Bar waits for step_bar for exclusion;
+        // All 4 lazy windows record open latency once; lazy Bar waits for sync_bar for exclusion;
         // Hover/Toast get ExcludeFromParent + DressOverlay; standalone Quick gets ExcludeFromParent only.
         let latency_overlays: Vec<Overlay> = latencies.iter().map(|(o, _)| *o).collect();
         assert_eq!(latency_overlays, vec![Overlay::Bar, Overlay::Hover, Overlay::Toast, Overlay::Quick]);
@@ -2656,7 +2663,7 @@ mod tests {
             PanelStep {
                 placed_step: true,
                 rect_changed: false,
-                raised: true,
+                raised: false,
                 attached: false,
                 window_number: None,
                 waiting_for_window: true,
@@ -3148,8 +3155,8 @@ mod tests {
         assert_eq!(placer.places, vec![(Overlay::Agent, Some(moved_agent), false)]);
         assert!(placer.host_effects.is_empty());
 
-        // 5. Raising Toast (Transient) while Bar (Modal) is open MUST re-raise Bar on top
-        //    (fixes the pre-existing C2 gap where Toast did not re-raise Bar).
+        // 5. Raising Toast (Transient, rank 5) while Hover (rank 6) and Bar (rank 9) are open
+        //    MUST re-raise BOTH Hover (within-tier total order) AND Bar on top!
         let _ = reg.step_panel(Overlay::Toast, PanelPresentation::plain(None), 2.3, &mut placer);
         placer.clear_log();
         let toast_raise = reg.step_panel(Overlay::Toast, PanelPresentation::plain(Some(toast_r)), 2.4, &mut placer);
@@ -3158,10 +3165,47 @@ mod tests {
             placer.places,
             vec![
                 (Overlay::Toast, Some(toast_r), true),
+                (Overlay::Hover, Some(whole), true),
                 (Overlay::Bar, Some(whole), true),
             ]
         );
         assert_eq!(placer.host_effects, vec![OverlayHostEffect::BarOverlay(n_bar, true)]);
+
+        // 5b. Within-tier total order: Toast arriving mid-drag keeps Drag (rank 8) above Toast (rank 5),
+        //     and Agent (rank 3) arriving while Report (rank 4) is up keeps Report above Agent!
+        let report_r = [900.0, 620.0, 380.0, 200.0];
+        let _ = reg.step_hud(Overlay::Drag, HudPresentation::visible(true), &mut placer);
+        let _ = reg.step_panel(Overlay::Report, PanelPresentation::plain(Some(report_r)), 2.42, &mut placer);
+        let _ = reg.step_panel(Overlay::Toast, PanelPresentation::plain(None), 2.43, &mut placer);
+        placer.clear_log();
+        let _ = reg.step_panel(Overlay::Toast, PanelPresentation::plain(Some(toast_r)), 2.44, &mut placer);
+        assert_eq!(
+            placer.places,
+            vec![
+                (Overlay::Toast, Some(toast_r), true),
+                (Overlay::Hover, Some(whole), true),
+                (Overlay::Drag, Some(whole), true),
+                (Overlay::Bar, Some(whole), true),
+            ],
+            "Toast arriving mid-drag must keep higher-ranked Hover, Drag, and Bar above Toast"
+        );
+        let _ = reg.step_panel(Overlay::Agent, PanelPresentation::plain(None), 2.45, &mut placer);
+        placer.clear_log();
+        let _ = reg.step_panel(Overlay::Agent, PanelPresentation::plain(Some(moved_agent)), 2.46, &mut placer);
+        assert_eq!(
+            placer.places,
+            vec![
+                (Overlay::Agent, Some(moved_agent), true),
+                (Overlay::Report, Some(report_r), true),
+                (Overlay::Toast, Some(toast_r), true),
+                (Overlay::Hover, Some(whole), true),
+                (Overlay::Drag, Some(whole), true),
+                (Overlay::Bar, Some(whole), true),
+            ],
+            "Agent arriving while Report is open must keep Report and all higher overlays above Agent"
+        );
+        let _ = reg.step_panel(Overlay::Report, PanelPresentation::plain(None), 2.47, &mut placer);
+        let _ = reg.step_hud(Overlay::Drag, HudPresentation::visible(false), &mut placer);
 
         // 6. Raising a HUD (Status, Transient) while Bar (Modal) is open also keeps Bar on top,
         //    and picks up fresh window bounds on simultaneous resize + raise without a second place!
@@ -3187,17 +3231,21 @@ mod tests {
         let _ = reg.sync_bar(true, false, &mut placer);
         let _ = reg.step_hud(Overlay::Status, HudPresentation::visible(true), &mut placer);
 
-        // 7. Page switch / display resync (`mark_all_child_unattached`) followed by ascending-tier
-        //    frame placement raises EVERY visible overlay ONCE with ZERO duplicate Bar or child raises!
+        // 7. Page switch / display resync (`mark_all_child_unattached`) followed by iterating
+        //    Overlay::STACK_ORDER directly raises EVERY visible overlay ONCE with ZERO duplicates!
         reg.mark_all_child_unattached();
         placer.clear_log();
-        let _ = reg.step_panel(Overlay::Peek, PanelPresentation::plain(Some(peek_r)), 3.0, &mut placer);
-        let _ = reg.step_panel(Overlay::NavHistory, PanelPresentation::plain(Some(nav_r)), 3.0, &mut placer);
-        let _ = reg.step_panel(Overlay::Agent, PanelPresentation::plain(Some(moved_agent)), 3.0, &mut placer);
-        let _ = reg.step_panel(Overlay::Toast, PanelPresentation::plain(Some(toast_r)), 3.0, &mut placer);
-        let _ = reg.step_hud(Overlay::Hover, HudPresentation::visible(true), &mut placer);
-        let _ = reg.step_hud(Overlay::Status, HudPresentation::visible(true), &mut placer);
-        let _ = reg.sync_bar(true, false, &mut placer);
+        for o in Overlay::STACK_ORDER {
+            match o {
+                Overlay::Peek => { let _ = reg.step_panel(o, PanelPresentation::plain(Some(peek_r)), 3.0, &mut placer); }
+                Overlay::NavHistory => { let _ = reg.step_panel(o, PanelPresentation::plain(Some(nav_r)), 3.0, &mut placer); }
+                Overlay::Agent => { let _ = reg.step_panel(o, PanelPresentation::plain(Some(moved_agent)), 3.0, &mut placer); }
+                Overlay::Toast => { let _ = reg.step_panel(o, PanelPresentation::plain(Some(toast_r)), 3.0, &mut placer); }
+                Overlay::Hover | Overlay::Status => { let _ = reg.step_hud(o, HudPresentation::visible(true), &mut placer); }
+                Overlay::Bar => { let _ = reg.sync_bar(true, false, &mut placer); }
+                _ => {}
+            }
+        }
         assert_eq!(
             placer.places,
             vec![
@@ -3209,7 +3257,7 @@ mod tests {
                 (Overlay::Status, Some(whole), true),
                 (Overlay::Bar, Some(whole), true),
             ],
-            "ascending-tier page-switch re-attachment must raise each visible overlay exactly once"
+            "STACK_ORDER page-switch re-attachment must raise each visible overlay exactly once"
         );
         let bar_overlay_calls = placer
             .host_effects
@@ -3217,6 +3265,58 @@ mod tests {
             .filter(|fx| matches!(fx, OverlayHostEffect::BarOverlay(_, true)))
             .count();
         assert_eq!(bar_overlay_calls, 1, "BarOverlay(n, true) must fire exactly once on page switch");
+    }
+
+    #[test]
+    fn placer_failed_restack_detaches_host_binding_and_failed_bar_place_still_hides_on_close() {
+        // 1. If restack_above fails to re-place NavHistory or Peek, it clears attached AND emits
+        //    NavHistoryWindow(None) / PeekWindow(None) so the engine stops routing pointers there.
+        let mut reg = OverlayRegistry::<MockHandle>::new();
+        let mut placer = MockPlacer::new(true, Some(1));
+        let preview_r = [252.0, 10.0, 1058.0, 840.0];
+        let peek_r = [6.0, 38.0, 252.0, 815.0];
+        let nav_r = [160.0, 38.0, 275.0, 220.0];
+
+        let _ = reg.step_panel(Overlay::Peek, PanelPresentation::plain(Some(peek_r)), 1.0, &mut placer);
+        let _ = reg.step_panel(Overlay::NavHistory, PanelPresentation::plain(Some(nav_r)), 1.0, &mut placer);
+        assert!(reg.is_attached(Overlay::Peek) && reg.is_attached(Overlay::NavHistory));
+
+        placer.handle(Overlay::Peek).set_force_place_fail(true);
+        placer.handle(Overlay::NavHistory).set_force_place_fail(true);
+        placer.clear_log();
+        let _ = reg.step_panel(Overlay::Preview, PanelPresentation::plain(Some(preview_r)), 2.0, &mut placer);
+        assert!(!reg.is_attached(Overlay::Peek), "failed restack clears Peek attached");
+        assert!(!reg.is_attached(Overlay::NavHistory), "failed restack clears NavHistory attached");
+        assert_eq!(
+            placer.host_effects,
+            vec![
+                OverlayHostEffect::PeekWindow(None),
+                OverlayHostEffect::NavHistoryWindow(None),
+            ],
+            "failed restack must emit detached host bindings for Peek and NavHistory"
+        );
+
+        // 2. If the first numbered Bar placement fails after materializing, closing Bar MUST still
+        //    order the window hidden and emit BarOverlay(n, false), without spinning 8ms wakes.
+        let mut reg_bar = OverlayRegistry::<MockHandle>::new();
+        let mut bar_placer = MockPlacer::new(true, None);
+        let s_open = reg_bar.sync_bar(true, false, &mut bar_placer);
+        assert!(s_open.waiting_for_window && !s_open.up);
+        let n_bar = bar_placer.bind_window_number(Overlay::Bar);
+        bar_placer.handle(Overlay::Bar).set_force_place_fail(true);
+        bar_placer.clear_log();
+
+        let s_fail = reg_bar.sync_bar(true, false, &mut bar_placer);
+        assert!(s_fail.placed_step && !s_fail.up && !s_fail.raised && !s_fail.waiting_for_window);
+        assert!(bar_placer.wakes_after.is_empty(), "numbered Bar place failure must not spin 8ms wakes");
+        assert!(reg_bar.is_overlay_shown_or_placed(Overlay::Bar), "pending_show stays armed until closed");
+
+        bar_placer.clear_log();
+        let s_close = reg_bar.sync_bar(false, false, &mut bar_placer);
+        assert!(s_close.placed_step && !s_close.up);
+        assert_eq!(bar_placer.places, vec![(Overlay::Bar, None, false)], "closing after failed first Bar place must hide window");
+        assert_eq!(bar_placer.host_effects, vec![OverlayHostEffect::BarOverlay(n_bar, false)]);
+        assert!(!reg_bar.is_overlay_shown_or_placed(Overlay::Bar));
     }
 
     #[test]

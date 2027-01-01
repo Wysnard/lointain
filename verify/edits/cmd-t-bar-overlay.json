@@ -1,9 +1,9 @@
 [
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "        fx.place = (st.up || st.coming).then_some(false);",
-    "replace": "        fx.place = st.up.then_some(false);",
-    "why": "Skip ordering out a bar closed while still coming (before its window number arrives)"
+    "find": "            if !self.bar.up && !self.bar.coming && !self.slot(Overlay::Bar).pending_show {",
+    "replace": "            if !self.bar.up {",
+    "why": "Skip ordering out a bar closed while still coming or pending_show (before its window number arrives or after failed place)"
   },
   {
     "file": "crates/app/src/bar.rs",
