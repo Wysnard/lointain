@@ -133,11 +133,6 @@ pub struct NavHistoryState {
     pub button_rects: [Option<[f32; 4]>; 2],
     /// Last `Host::NavHistoryOpen` sent to the engine (avoids idle host calls).
     pub host_open: bool,
-    /// Live floating overlay window above CEF (`None` in headless mode).
-    pub overlay_window: Option<rune::WindowHandle>,
-    pub overlay_excluded: bool,
-    pub overlay_rect: Option<[f64; 4]>,
-    pub overlay_attached: bool,
     /// Strictly per-tab in-memory favicon cache for private tabs (never shared or persisted).
     pub private_host_icons: HashMap<(TabId, String), Pixels>,
     /// Last observed main window size `(w, h)` in points (for overlay clamping).
@@ -156,10 +151,6 @@ impl Default for NavHistoryState {
             next_req: 0,
             button_rects: [None, None],
             host_open: false,
-            overlay_window: None,
-            overlay_excluded: false,
-            overlay_rect: None,
-            overlay_attached: false,
             private_host_icons: HashMap::new(),
             win_size: Cell::new(crate::WINDOW),
             suppress_until_leave: false,

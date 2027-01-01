@@ -1114,8 +1114,13 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             }
         }
         "drag-status" => {
-            let win = s.drag_window.as_ref().and_then(|w| w.window_number());
-            eprintln!("[poke] drag-overlay shown={} attached={} win={win:?} at={:?}", s.drag_overlay_shown, s.drag_overlay_attached, s.drag.and_then(|d| d.at));
+            let win = s.overlays.window_number(crate::Overlay::Drag);
+            eprintln!(
+                "[poke] drag-overlay shown={} attached={} win={win:?} at={:?}",
+                s.overlays.is_shown(crate::Overlay::Drag),
+                s.overlays.is_attached(crate::Overlay::Drag),
+                s.drag.and_then(|d| d.at)
+            );
         }
         "drag-end" => {
             if s.drag.is_none() {

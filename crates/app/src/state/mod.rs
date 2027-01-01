@@ -169,12 +169,6 @@ pub struct State {
     /// Last laid-out `[width, height]` of the toast pill from `on_layout` (used to size the live
     /// overlay panel tightly around the pill's real bounds without character-count guessing).
     pub toast_measured_size: Option<[f32; 2]>,
-    /// Where the toast's window was last placed, so an idle frame moves nothing.
-    pub toast_overlay_rect: Option<[f64; 4]>,
-    /// Whether the live toast overlay window has been registered and attached.
-    pub toast_overlay_attached: bool,
-    /// Whether `Host::ExcludeFromParent` has been sent for the toast window.
-    pub toast_excluded: bool,
     /// Virtual clock deadline (seconds) to keep the live toast overlay panel visible while its
     /// ~220ms exit opacity fade finishes, before ordering it out.
     pub toast_exit_until: Option<f64>,
@@ -236,8 +230,6 @@ pub struct State {
     /// Sidebar tab hover preview state and bounded memory-only thumbnail cache.
     pub hover_preview: crate::hover_preview::HoverPreview,
     pub(crate) page_ground: crate::page_ground::PageGround,
-    /// The windows whose shadow follows what moves in them, and until when (`step_shadows`).
-    pub(crate) shadows: Vec<(crate::Overlay, f64)>,
     /// Subtle page-corner hovered link destination status pill state (`link_status.rs`).
     pub link_status: crate::link_status::LinkStatus,
     /// Element key in the main browser window to restore keyboard focus to on the next frame, and
@@ -309,25 +301,9 @@ pub struct State {
     pub engine_live: bool,
     /// Chromium, as commands out and events in: the real one live, a replayed trace in tests.
     pub engine: Box<dyn engine::Engine>,
-    pub bar_window: Option<rune::WindowHandle>,
-    /// Visibility/lifecycle state machine for the shared `bar_window` overlay (`overlay.rs`).
-    pub bar_overlay: crate::overlay::BarOverlayState,
-    /// Rune clock timestamp when each lazily-opened overlay became hidden (`INFINITY` when visible
-    /// or not allocated), so idle overlays release their Metal swapchains after a quiet period.
-    pub overlay_idle_since: [f64; crate::Overlay::ALL.len()],
-    /// Wall-clock start when a lazy overlay was requested, cleared once `window_number()` binds
-    /// so `LOINTAIN_PERF=1` reports lazy overlay first-open latency.
-    pub overlay_open_started: [Option<std::time::Instant>; crate::Overlay::ALL.len()],
-    pub drag_window: Option<rune::WindowHandle>,
-    pub hover_window: Option<rune::WindowHandle>,
-    pub toast_window: Option<rune::WindowHandle>,
-    pub peek_window: Option<rune::WindowHandle>,
-    pub drag_overlay_shown: bool,
-    pub drag_overlay_attached: bool,
-    pub hover_overlay_shown: bool,
-    pub hover_overlay_attached: bool,
-    pub drag_excluded: bool,
-    pub hover_excluded: bool,
+    /// Single source of truth for all 11 native overlay windows' handles, attachment, placement,
+    /// exclusion, idle reclamation, lazy-open latency, shared bar state, and shadow resync.
+    pub overlays: crate::overlay::OverlayRegistry,
     /// The light or dark system appearance last given to the windows (`true` = dark): the
     /// theme's, for the browser window, the bar and the peek, and the chrome's (dark in Private
     /// Night too), for the toast and nav-history windows. So system blur and the traffic lights
@@ -474,15 +450,7 @@ pub struct State {
     pub quick_preview: Option<crate::link_preview::QuickPreview>,
     /// Monotonic sequence for ephemeral preview `TabKey`s (`LINK_PREVIEW_BASE + seq`).
     pub next_preview_key: u64,
-    /// Native overlay window handle for in-app Link Preview.
-    pub preview_window: Option<rune::WindowHandle>,
-    /// Native standalone window handle for external lightweight HTTP(S) preview.
-    pub quick_window: Option<rune::WindowHandle>,
-    pub preview_excluded: bool,
-    pub quick_excluded: bool,
-    pub preview_overlay_rect: Option<[f64; 4]>,
     pub preview_cef_rect: Option<(u32, engine::TabKey, [f64; 4])>,
-    pub quick_window_rect: Option<[f64; 4]>,
     pub quick_cef_rect: Option<(u32, engine::TabKey, [f64; 4])>,
     /// Last `Host::PinnedTabs` list sent to the engine (avoids idle host calls).
     pub pinned_tabs_sent: Vec<engine::TabKey>,
@@ -618,7 +586,6 @@ impl State {
             switcher: Default::default(),
             hover_preview: Default::default(),
             page_ground: Default::default(),
-            shadows: Vec::new(),
             link_status: Default::default(),
             restore_focus: None,
             drag: None,
@@ -641,9 +608,6 @@ impl State {
             toast: lointain_core::toast::ToastQueue::new(),
             toast_last_clock: None,
             toast_measured_size: None,
-            toast_overlay_rect: None,
-            toast_overlay_attached: false,
-            toast_excluded: false,
             toast_exit_until: None,
             pending: HashMap::new(),
             secure: HashMap::new(),
@@ -662,20 +626,7 @@ impl State {
             reload_files: false,
             engine_live: false,
             engine,
-            bar_window: None,
-            bar_overlay: crate::overlay::BarOverlayState::default(),
-            overlay_idle_since: [f64::INFINITY; crate::Overlay::ALL.len()],
-            overlay_open_started: [None; crate::Overlay::ALL.len()],
-            drag_window: None,
-            hover_window: None,
-            toast_window: None,
-            peek_window: None,
-            drag_overlay_shown: false,
-            drag_overlay_attached: false,
-            hover_overlay_shown: false,
-            hover_overlay_attached: false,
-            drag_excluded: false,
-            hover_excluded: false,
+            overlays: Default::default(),
             scheme: None,
             extensions: vec![],
             known_extensions: HashMap::new(),
@@ -742,13 +693,7 @@ impl State {
             link_preview: None,
             quick_preview: None,
             next_preview_key: 0,
-            preview_window: None,
-            quick_window: None,
-            preview_excluded: false,
-            quick_excluded: false,
-            preview_overlay_rect: None,
             preview_cef_rect: None,
-            quick_window_rect: None,
             quick_cef_rect: None,
             pinned_tabs_sent: vec![],
         }
