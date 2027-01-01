@@ -171,9 +171,6 @@ pub struct State {
     /// Last laid-out `[width, height]` of the toast pill from `on_layout` (used to size the live
     /// overlay panel tightly around the pill's real bounds without character-count guessing).
     pub toast_measured_size: Option<[f32; 2]>,
-    /// Virtual clock deadline (seconds) to keep the live toast overlay panel visible while its
-    /// ~220ms exit opacity fade finishes, before ordering it out.
-    pub toast_exit_until: Option<f64>,
     /// An address typed into a tab that Chromium has not reported taking yet.
     pub pending: HashMap<TabId, String>,
     /// Tabs whose page Chromium says came over a valid secure connection (the lock).
@@ -614,7 +611,6 @@ impl State {
             toast: lointain_core::toast::ToastQueue::new(),
             toast_last_clock: None,
             toast_measured_size: None,
-            toast_exit_until: None,
             pending: HashMap::new(),
             secure: HashMap::new(),
             real_keychain: false,
@@ -875,7 +871,6 @@ impl State {
         self.toast.push(toast);
         self.toast_last_clock = None;
         self.toast_measured_size = None;
-        self.toast_exit_until = None;
     }
 
     pub fn notify(&mut self, text: impl Into<String>) {

@@ -1,25 +1,27 @@
 # made by 100x verify mutate
-# command: cargo test -q -p lointain --lib overlay::bar_overlay_tests && cargo test -q -p lointain --test ui_flows -- command_bar::bar_window_on_key command_bar::rapid_cmd_t command_bar::unicode_and_multibyte command_bar::stale_bar_scopes find:: overlays::modal_collision random_sequences::randomized_rapid
-# defect: crates/app/src/overlay.rs:18 edit: Disable deferred w.hide() grace so rapid Cmd+T spam races Panel::hide against reopen
+# command: sh verify/cargo-test.sh -q -p lointain --lib -- overlay::tests::the_bar overlay::tests::an_open_bar overlay::tests::a_bar_closed && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- command_bar::bar_window_on_key command_bar::rapid_cmd_t command_bar::unicode_and_multibyte command_bar::stale_bar_scopes find:: overlays::modal_collision random_sequences::randomized_rapid
+# defect: crates/app/src/overlay.rs:1104 edit: Skip ordering out a bar closed while still coming (before its window number arrives)
 # exit: 101
-# digest: 2891f51c89736068
-FAIL  cmd-t-bar-overlay-and-battle-invariants. a planted defect made the check fail at crates/app/src/overlay.rs:18: edit: Disable deferred w.hide() grace so rapid Cmd+T spam races Panel::hide against reopen (exit 101)
+# digest: 760a799cdcb43a25
+FAIL  cmd-t-bar-overlay-and-battle-invariants. a planted defect made the check fail at crates/app/src/overlay.rs:1104: edit: Skip ordering out a bar closed while still coming (before its window number arrives) (exit 101)
 running 3 tests
 .. 2/3
-overlay::bar_overlay_tests::rapid_cmd_t_spam_never_fires_async_rune_hide_between_toggles --- FAILED
+overlay::tests::a_bar_closed_and_opened_while_its_window_is_made_still_comes_up --- FAILED
 
 failures:
 
----- overlay::bar_overlay_tests::rapid_cmd_t_spam_never_fires_async_rune_hide_between_toggles stdout ----
+---- overlay::tests::a_bar_closed_and_opened_while_its_window_is_made_still_comes_up stdout ----
 
-thread 'overlay::bar_overlay_tests::rapid_cmd_t_spam_never_fires_async_rune_hide_between_toggles' (5821034) panicked at crates/app/src/overlay.rs:319:13:
-hidden before the grace is over
+thread 'overlay::tests::a_bar_closed_and_opened_while_its_window_is_made_still_comes_up' (44266491) panicked at crates/app/src/overlay.rs:1222:9:
+assertion `left == right` failed: closed, it must not come up later
+  left: None
+ right: Some(false)
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
-    overlay::bar_overlay_tests::rapid_cmd_t_spam_never_fires_async_rune_hide_between_toggles
+    overlay::tests::a_bar_closed_and_opened_while_its_window_is_made_still_comes_up
 
-test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 230 filtered out; finished in 0.00s
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 346 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain --lib`
