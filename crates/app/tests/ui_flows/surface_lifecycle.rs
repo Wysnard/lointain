@@ -2280,3 +2280,74 @@ fn archive_and_restore_space_commit_folder_in_original_space_and_keep_undo() {
         assert!(!rt.state.b.space(sp2).unwrap().folders.iter().any(|f| f.name == "PinnedToOwner"));
     }
 }
+
+/// What a lesser interaction leaves up would sit over whatever came next.
+#[test]
+fn navigating_opening_settings_pressing_the_page_and_hiding_the_sidebar_leave_nothing_behind() {
+    // The Back history list belongs to the page that is left.
+    {
+        let mut rt = focus_runtime();
+        rt.update(|s, tx| nav_history::open(s, NavDirection::Back, [162.0, 5.0, 28.0, 28.0], false, false, tx));
+        assert!(rt.state.nav_history.open.is_some(), "precondition: the list is up");
+        rt.update(|s, _| s.navigate_active("https://example.org/elsewhere"));
+        assert!(rt.state.nav_history.open.is_none() && rt.state.nav_history.pending_open.is_none(), "history list after navigating");
+    }
+    // Settings has no page to find in, and no Space being coloured.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        rt.update(|s, tx| lointain::find::open(s, tx));
+        rt.state.appearance.open = true;
+        rt.update(|s, tx| s.run(lointain_core::commands::Action::Settings, tx));
+        assert!(!rt.state.bar.open, "Find over Settings");
+        assert!(!rt.state.appearance.open, "colour picker over Settings");
+    }
+    // A press in the page closes what hangs over it.
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let tab = rt.state.b.current().active.unwrap();
+        rt.update(|s, tx| s.open_zoom_popover(tab, false, tx));
+        rt.state.appearance.open = true;
+        replay.borrow_mut().world.key_page = Some(tab.0);
+        replay.borrow_mut().deliver(Event::PageFocused(tab.0));
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.zoom_popover.is_none(), "zoom popover after a press in the page");
+        assert!(!rt.state.appearance.open, "colour picker after a press in the page");
+    }
+    // A folder let go while its menu is up (an agent's run, say) takes the menu with it.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let sp = rt.state.b.active_space;
+        let fid = rt.state.b.create_folder(sp, "Going", Section::Regular, &[]).expect("folder");
+        rt.update(|s, tx| s.open_folder_menu(fid, rune::PointerEvent::default(), String::new(), tx));
+        assert!(rt.state.tab_menu.is_some(), "precondition: the menu is up");
+        rt.update(|s, _| s.let_go_folder(fid));
+        assert!(rt.state.tab_menu.is_none(), "menu of a folder that is gone");
+    }
+    // A Space rename cannot go on in a sidebar that is gone.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let sp = rt.state.b.active_space;
+        rt.update(|s, tx| s.start_space_rename(sp, tx));
+        rt.update(|s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx));
+        assert!(!rt.state.sidebar && rt.state.renaming.is_none(), "rename in a hidden sidebar");
+    }
+    // A page menu whose kept tab was closed under it gives the keys to the page on screen.
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let sp = rt.state.b.active_space;
+        let active = rt.state.b.current().active.unwrap();
+        let kept = rt.state.b.new_tab(sp, "https://kept.example/").unwrap();
+        rt.state.b.keep_tab(kept).unwrap();
+        rt.state.b.select_tab(active).unwrap();
+        rt.state.bar_inline = false;
+        rt.update(|s, tx| assert!(s.open_page_menu(page_menu_at(7, kept.0), tx)));
+        rt.state.b.close_page(kept).unwrap();
+        let before = replay.borrow().sent.len();
+        rt.update(|s, tx| s.close_page_menu(tx));
+        let r = replay.borrow();
+        let focused: Vec<_> = r.sent[before..].iter().filter(|c| matches!(c, Command::FocusPage(_))).collect();
+        assert_eq!(focused, [&Command::FocusPage(active.0)], "keys after a page menu over a closed tab");
+    }
+}
