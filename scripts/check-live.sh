@@ -42,7 +42,8 @@
 #      stack and no address; after a force quit and after a quit it offers nothing
 #  20. one SIGTERM, SIGINT or SIGHUP ends the whole app, Chromium's processes too, through Lointain's own quit
 #  21. what floats over the page (a notice, a tab's preview, a link's address, the Back list, the
-#      sidebar's peek, Link Preview) comes up over it, takes the mouse or lets it through, and goes
+#      sidebar's peek, Link Preview) comes up over it, takes the mouse or lets it through, and goes,
+#      and with several up they stand in the right order, read from WindowServer
 #  22. an extension's popup with no page on screen: over Settings it opens as a popup and is told its
 #      tab is a blank one, never a page loaded out of sight; over a Space with no tab, whose
 #      profile was not open yet, it runs in that Space's jar

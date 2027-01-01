@@ -193,14 +193,14 @@
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "if !o.stays_over(raised) || !self.slot(o).attached {",
-    "replace": "if true || !o.stays_over(raised) {",
+    "find": "            if !o.stays_over(raised) {\n                continue;\n",
+    "replace": "            if true || !o.stays_over(raised) {\n                continue;\n",
     "why": "Raise nothing back after a raise"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "if !o.stays_over(raised) || !self.slot(o).attached {",
-    "replace": "if o == raised || !self.slot(o).attached {",
+    "find": "            if !o.stays_over(raised) {\n                continue;\n",
+    "replace": "            if o == raised {\n                continue;\n",
     "why": "Raise every other child window after a raise, not only what stays over it"
   },
   {
@@ -217,8 +217,8 @@
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "            } else if o.is_bar() {\n                self.bar.over = Some(rect);\n",
-    "replace": "            } else if o.is_bar() {\n                self.bar.over = Some(rect);\n                if let Some(n) = self.window_number(o) {\n                    placer.host(OverlayHostEffect::BarOverlay(n, true));\n                }\n",
+    "find": "                if placer.place(o, w, Some(whole), true) {\n                    self.bar.over = Some(whole);\n                } else {\n                    self.slot_mut(o).attached = false;\n                }\n",
+    "replace": "                if placer.place(o, w, Some(whole), true) {\n                    self.bar.over = Some(whole);\n                    if let Some(n) = self.window_number(o) {\n                        placer.host(OverlayHostEffect::BarOverlay(n, true));\n                    }\n                } else {\n                    self.slot_mut(o).attached = false;\n                }\n",
     "why": "Ask for the bar's keys again when it only goes back on top"
   },
   {
@@ -361,14 +361,14 @@
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "            if !placer.place(o, w, Some(rect), true) {\n                self.slot_mut(o).attached = false;\n",
-    "replace": "            if !placer.place(o, w, Some(rect), true) {\n",
-    "why": "Keep a window marked attached when raising it again failed"
+    "find": "                if placer.place(o, w, Some(whole), true) {\n                    self.bar.over = Some(whole);\n                } else {\n                    self.slot_mut(o).attached = false;\n                }\n",
+    "replace": "                if placer.place(o, w, Some(whole), true) {\n                    self.bar.over = Some(whole);\n                } else {\n                }\n",
+    "why": "Keep the bar marked attached when raising it again failed"
   },
   {
     "file": "crates/app/src/overlay.rs",
-    "find": "            } else if o.is_bar() {\n                self.bar.over = Some(rect);\n",
-    "replace": "            } else if o.is_bar() {\n",
+    "find": "                if placer.place(o, w, Some(whole), true) {\n                    self.bar.over = Some(whole);\n                } else {\n                    self.slot_mut(o).attached = false;\n                }\n",
+    "replace": "                if placer.place(o, w, Some(whole), true) {\n                } else {\n                    self.slot_mut(o).attached = false;\n                }\n",
     "why": "Forget the bar's new size when a raise also resizes it"
   },
   {
@@ -376,5 +376,11 @@
     "find": "        Overlay::Status,\n        Overlay::Agent,\n        Overlay::Report,\n        Overlay::Toast,\n        Overlay::Bar,\n",
     "replace": "        Overlay::Status,\n        Overlay::Toast,\n        Overlay::Agent,\n        Overlay::Report,\n        Overlay::Bar,\n",
     "why": "Place the agent's card after the toast, so a card shown on the same frame covers it"
+  },
+  {
+    "file": "crates/app/src/overlay.rs",
+    "find": "            if !o.is_bar() {\n                self.slot_mut(o).attached = false;\n",
+    "replace": "            if !o.is_bar() {\n",
+    "why": "Leave the toast and the hover card marked as raised when the peek covers them"
   }
 ]

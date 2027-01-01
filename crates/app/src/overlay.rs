@@ -97,9 +97,9 @@ pub enum Stacking {
 /// Native window keyboard-focus and activation ownership policy for an [`Overlay`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FocusPolicy {
-    /// Shared modal host (`Bar`): claims keyboard focus via `Host::Overlay(n, true)` whenever
-    /// shown or raised, releases via `Host::Overlay(n, false)` when hidden, and blocks lower
-    /// overlays from taking focus while active.
+    /// Shared modal host (`Bar`): asks for the keys via `Host::Overlay(n, true)` when it opens or is
+    /// told to refocus (never on a raise alone), releases via `Host::Overlay(n, false)` when hidden,
+    /// and blocks other overlays from taking focus while active.
     Modal,
     /// Passive click-through HUD (`Drag`, `Hover`, `Status`): `ignoresMouseEvents`, never
     /// intercepts pointer events and never takes keyboard focus.
@@ -421,7 +421,8 @@ pub struct BarStep {
     pub placed_step: bool,
     /// Whether [`Overlay::Bar`] is currently up over the browser window.
     pub up: bool,
-    /// Whether this step raised [`Overlay::Bar`] on top of sibling windows and claimed focus.
+    /// Whether this step raised [`Overlay::Bar`] on top of sibling windows. Only opening it or a
+    /// refocus also asks for the keys.
     pub raised: bool,
     /// True while [`Overlay::Bar`] is waiting for macOS to assign its native `window_number()`.
     pub waiting_for_window: bool,
@@ -889,33 +890,31 @@ impl<H> OverlayRegistry<H> {
 
     // ---- Centralized stacking, raising, and focus/host policies --------------------------------
 
-    /// Raises again every attached overlay that stays over `raised` ([`Overlay::stays_over`]), in
-    /// [`Overlay::PLACE_ORDER`]: the hover card and the toast over the sidebar's peek, and the bar
-    /// over everything. Full-window overlays take the current `placer.window_bounds()`, so a
-    /// resize and a raise on one frame never show the old size. The bar only moves up the order:
-    /// its keys are not asked for again.
+    /// Puts back every overlay that stays over `raised` ([`Overlay::stays_over`]). The bar is raised
+    /// at once, over the whole of `placer.window_bounds()`, so a resize and a raise on one frame
+    /// never show the old size, and without asking for its keys again. The hover card and the toast
+    /// are only marked: `poll` places them after the peek, and their own step raises them there,
+    /// over what was shown in between.
     fn restack_over(&mut self, raised: Overlay, placer: &mut impl OverlayPlacer<H>)
     where
         H: OverlayHandle,
     {
         for o in Overlay::PLACE_ORDER {
-            if !o.stays_over(raised) || !self.slot(o).attached {
+            if !o.stays_over(raised) {
                 continue;
             }
-            let rect = match o.kind() {
-                OverlayKind::ChildPanel => self.slot(o).rect,
-                OverlayKind::FullWindowHud => Some(placer.window_bounds()),
-                OverlayKind::SharedBar => self.bar.up.then(|| placer.window_bounds()),
-                OverlayKind::Standalone => None,
-            };
-            let Some(rect) = rect else { continue };
-            let Some(w) = self.slot(o).window.as_ref() else { continue };
-            if !placer.place(o, w, Some(rect), true) {
+            if !o.is_bar() {
                 self.slot_mut(o).attached = false;
-            } else if o.is_bar() {
-                self.bar.over = Some(rect);
-            } else {
-                self.slot_mut(o).rect = Some(rect);
+            } else if self.bar.up
+                && self.slot(o).attached
+                && let Some(w) = self.slot(o).window.as_ref()
+            {
+                let whole = placer.window_bounds();
+                if placer.place(o, w, Some(whole), true) {
+                    self.bar.over = Some(whole);
+                } else {
+                    self.slot_mut(o).attached = false;
+                }
             }
         }
     }
@@ -3146,31 +3145,41 @@ mod tests {
             assert_eq!(placer.places, vec![(o, Some(whole), true), (Overlay::Bar, Some(whole), true)], "{o:?}");
         }
 
-        // 3. The peek rises: the hover card, the toast and the bar are raised again over it.
+        // 3. The peek rises. The bar is raised over it at once; the hover card and the toast are
+        //    raised by their own step, later in the same poll, each followed by the bar.
         placer.clear_log();
         let peek = reg.step_panel(Overlay::Peek, shown(peek_r), 2.0, &mut placer);
         assert!(peek.raised && peek.attached);
+        assert_eq!(placer.places, vec![(Overlay::Peek, Some(peek_r), true), (Overlay::Bar, Some(whole), true)]);
+        assert_eq!(placer.host_effects, vec![OverlayHostEffect::PeekWindow(peek.window_number)]);
+        placer.clear_log();
+        assert!(reg.step_hud(Overlay::Hover, HudPresentation::visible(true), &mut placer).placed_step);
+        assert!(reg.step_panel(Overlay::Toast, shown(toast_r), 2.0, &mut placer).raised);
         assert_eq!(
             placer.places,
             vec![
-                (Overlay::Peek, Some(peek_r), true),
                 (Overlay::Hover, Some(whole), true),
+                (Overlay::Bar, Some(whole), true),
                 (Overlay::Toast, Some(toast_r), true),
                 (Overlay::Bar, Some(whole), true),
             ]
         );
-        assert_eq!(placer.host_effects, vec![OverlayHostEffect::PeekWindow(peek.window_number)]);
 
         // 4. The same when the peek only moves.
         let moved_peek = [6.0, 38.0, 252.0, 700.0];
         placer.clear_log();
         let moved = reg.step_panel(Overlay::Peek, shown(moved_peek), 2.05, &mut placer);
         assert!(moved.placed_step && !moved.raised && moved.attached);
+        assert!(!reg.is_attached(Overlay::Hover) && !reg.is_attached(Overlay::Toast));
+        let _ = reg.step_hud(Overlay::Hover, HudPresentation::visible(true), &mut placer);
+        let _ = reg.step_panel(Overlay::Toast, shown(toast_r), 2.05, &mut placer);
         assert_eq!(
             placer.places,
             vec![
                 (Overlay::Peek, Some(moved_peek), false),
+                (Overlay::Bar, Some(whole), true),
                 (Overlay::Hover, Some(whole), true),
+                (Overlay::Bar, Some(whole), true),
                 (Overlay::Toast, Some(toast_r), true),
                 (Overlay::Bar, Some(whole), true),
             ]
@@ -3269,32 +3278,50 @@ mod tests {
         assert!(!reg.bar_refocus_on_resync());
     }
 
+    /// The peek rises on the frame that also opens the Back list and the agent's card, with a notice
+    /// and a hover card already up. macOS puts the window raised last in front, so the front-to-back
+    /// order is the raises read backwards: the base branch had the toast in front of all of them, and
+    /// the hover card in front of the Back list and behind the card.
+    #[test]
+    fn placer_one_frame_of_peek_and_panels_ends_in_the_base_branch_order() {
+        let mut reg = OverlayRegistry::<MockHandle>::new();
+        let mut placer = MockPlacer::new(true, Some(1));
+        let r = [100.0, 120.0, 320.0, 140.0];
+        let _ = reg.step_hud(Overlay::Hover, HudPresentation::visible(true), &mut placer);
+        let _ = reg.step_panel(Overlay::Toast, PanelPresentation::plain(Some(r)), 1.0, &mut placer);
+        placer.clear_log();
+        let new = [Overlay::Peek, Overlay::NavHistory, Overlay::Agent];
+        for o in Overlay::PLACE_ORDER {
+            match o {
+                Overlay::Hover => drop(reg.step_hud(o, HudPresentation::visible(true), &mut placer)),
+                Overlay::Status => drop(reg.step_hud(o, HudPresentation::visible(false), &mut placer)),
+                Overlay::Bar => drop(reg.sync_bar(false, false, &mut placer)),
+                _ => {
+                    let want = (new.contains(&o) || o == Overlay::Toast).then_some(r);
+                    let _ = reg.step_panel(o, PanelPresentation::plain(want), 2.0, &mut placer);
+                }
+            }
+        }
+        let raised: Vec<Overlay> = placer.places.iter().filter(|p| p.2).map(|p| p.0).collect();
+        assert_eq!(raised, [Overlay::Peek, Overlay::NavHistory, Overlay::Hover, Overlay::Agent, Overlay::Toast]);
+    }
+
     // ---- Tests: failure recovery, focus policy, and standalone Quick isolation -----------------
 
     #[test]
-    fn placer_failed_restack_is_retried_and_failed_bar_place_still_hides_on_close() {
-        // 1. What cannot be raised again over the peek is marked unattached, and its own next step
-        //    places it. The bar does so without asking for the keys.
+    fn placer_failed_bar_raise_is_retried_and_failed_bar_place_still_hides_on_close() {
+        // 1. A bar that cannot be raised again is marked unattached, and its own next step places
+        //    it, without asking for the keys.
         let mut reg = OverlayRegistry::<MockHandle>::new();
         let mut placer = MockPlacer::new(true, Some(1));
-        let toast_r = [500.0, 790.0, 260.0, 40.0];
         let peek_r = [6.0, 38.0, 252.0, 815.0];
 
-        let _ = reg.step_panel(Overlay::Toast, PanelPresentation::plain(Some(toast_r)), 1.0, &mut placer);
-        let _ = reg.step_hud(Overlay::Hover, HudPresentation::visible(true), &mut placer);
         let _ = reg.sync_bar(true, false, &mut placer);
-        let raised_again = [Overlay::Hover, Overlay::Toast, Overlay::Bar];
-        for o in raised_again {
-            placer.handle(o).set_force_place_fail(true);
-        }
+        placer.handle(Overlay::Bar).set_force_place_fail(true);
         let _ = reg.step_panel(Overlay::Peek, PanelPresentation::plain(Some(peek_r)), 2.0, &mut placer);
-        for o in raised_again {
-            assert!(!reg.is_attached(o), "{o:?}: a failed raise clears attached");
-            placer.handle(o).set_force_place_fail(false);
-        }
+        assert!(!reg.is_attached(Overlay::Bar), "a failed raise clears attached");
+        placer.handle(Overlay::Bar).set_force_place_fail(false);
         placer.clear_log();
-        assert!(reg.step_panel(Overlay::Toast, PanelPresentation::plain(Some(toast_r)), 2.1, &mut placer).raised);
-        assert!(reg.step_hud(Overlay::Hover, HudPresentation::visible(true), &mut placer).attached);
         assert!(reg.sync_bar(true, false, &mut placer).raised);
         assert!(placer.host_effects.is_empty());
 
