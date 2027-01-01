@@ -9284,3 +9284,74 @@ ts	id	event	commit	hash	note	result
 2027-01-01T11:29:14Z	seam-sweep	mutate	63bcd298	e11e4442bfcd9dab	killed 30, survived 9, invalid 0. 39 planted. Report in verify/mutation/seam-sweep.txt	killed 30 of 39
 2027-01-01T11:31:43Z	seam-events-sweep	mutate	63bcd298	80030274fedb12cb	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/seam-events-sweep.txt	killed 4 of 4
 2027-01-01T11:41:28Z	seam-sweep	mutate	63bcd298	e11e4442bfcd9dab	killed 7, survived 2, invalid 0. 9 planted. Report in verify/mutation/seam-sweep.txt	killed 7 of 9
+2027-01-01T12:01:02Z	seam-open-page	run	1699665e	4728c926dafd4edd	exit 0, 32.7 s	holds
+2027-01-01T12:01:35Z	seam-find	run	1699665e	e9eb8cbeea50ffba	exit 0, 0.7 s	holds
+2027-01-01T12:01:36Z	seam-flows	run	1699665e	496d2d6af423cc92	exit 0, 0.6 s	holds
+2027-01-01T12:01:37Z	seam-app-side	run	1699665e	ad10b6748c53c552	exit 0, 0.7 s	holds
+2027-01-01T12:01:38Z	seam-host	run	1699665e	95bee62ef1910e41	exit 0, 0.4 s	holds
+2027-01-01T12:01:38Z	seam-events	run	1699665e	6d9afeeb22429d1d	exit 0, 0.4 s	holds
+2027-01-01T12:01:39Z	seam-sweep	run	1699665e	8a96b00a019f350c	exit 0, 27.9 s	holds
+2027-01-01T12:02:07Z	seam-events-sweep	run	1699665e	9fda9a0eaad97aa4	exit 0, 17.9 s	holds
+2027-01-01T12:02:25Z	ui-idle-no-work	run	1699665e	e8dc5e334631ae7a	exit 0, 4.6 s	holds
+2027-01-01T12:02:29Z	split-layout	run	1699665e	c447b292e8db7321	exit 0, 17.3 s	holds
+2027-01-01T12:02:47Z	split-flows	run	1699665e	e169070795e173bf	exit 0, 1 s	holds
+2027-01-01T12:02:48Z	drag-flows	run	1699665e	a52e46e77a4ac8b4	exit 0, 1.4 s	holds
+2027-01-01T12:02:49Z	private-no-leak	run	1699665e	8af7d6f013a2e90f	exit 0, 21.7 s	holds
+2027-01-01T12:03:11Z	private-flow	run	1699665e	6e788937b0c11d4f	exit 0, 0.7 s	holds
+2027-01-01T12:03:12Z	bar-scope	run	1699665e	bbdacc36aafa76c6	exit 0, 26.9 s	holds
+2027-01-01T12:03:39Z	tab-row-memo	run	1699665e	3556a6f25b74f100	exit 0, 0.4 s	holds
+2027-01-01T12:03:39Z	jar-move-hint	run	1699665e	cc25d696fe280330	exit 0, 5.3 s	holds
+2027-01-01T12:03:45Z	folder-app-flows	run	1699665e	7dbafd578ce1432a	exit 0, 1.6 s	holds
+2027-01-01T12:03:46Z	agent-run-tokens	run	1699665e	a42675c468d50d0e	exit 0, 7.1 s	holds
+2027-01-01T12:03:54Z	cmd-t-bar-overlay-and-battle-invariants	run	1699665e	90f18333942a96e6	exit 0, 1.2 s	holds
+2027-01-01T12:03:55Z	browser-break-scenarios	run	1699665e	6860598a91b01fb4	exit 0, 0.9 s	holds
+2027-01-01T12:03:56Z	task-run-tabs	run	1699665e	08b3e58da853f7f0	exit 0, 0.4 s	holds
+2027-01-01T12:03:56Z	agent-words-kept	run	1699665e	91ccc2aebae385f2	exit 0, 7.2 s	holds
+2027-01-01T12:04:04Z	agent-card-stays	run	1699665e	ba90492a962eef4f	exit 0, 11.5 s	holds
+2027-01-01T12:04:15Z	space-dots-under-pointer	run	1699665e	3610a35f9116bf09	exit 0, 1.9 s	holds
+2027-01-01T12:04:17Z	list-wiring	run	1699665e	773cd58c3bb704aa	exit 0, 1.4 s	holds
+2027-01-01T12:04:19Z	history-rows	run	1699665e	817bb14a82fadd73	exit 0, 0.3 s	holds
+2027-01-01T12:04:19Z	dark-follows-the-mac	run	1699665e	1d3448052e6aac2b	exit 0, 0.3 s	holds
+2027-01-01T12:04:19Z	page-lifecycle-app	run	1699665e	74601ebf9ee7bde7	exit 0, 0.7 s	holds
+2027-01-01T12:04:20Z	page-automation-live-headless	run	1699665e	8078cfb270c0fcd3	exit 0, 5 s	holds
+2027-01-01T12:04:25Z	overlay-registry	run	1699665e	2228e31d71b4d182	exit 0, 0.5 s	holds
+2027-01-01T12:04:26Z	surface-coordination-matrix	run	1699665e	c9c0f51d0dc13284	exit 0, 2.4 s	holds
+2027-01-01T12:04:28Z	surface-coordinator-policy	run	1699665e	d28efe60768c58d9	exit 0, 2.6 s	holds
+2027-01-01T12:04:31Z	surface-escape-focus	run	1699665e	dddc1b1aaa4e37eb	exit 0, 2.8 s	holds
+2027-01-01T12:06:41Z	seam-open-page	sync	1699665e	4728c926dafd4edd	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:41Z	seam-find	sync	1699665e	e9eb8cbeea50ffba	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:41Z	seam-flows	sync	1699665e	496d2d6af423cc92	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:41Z	seam-app-side	sync	1699665e	ad10b6748c53c552	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:41Z	seam-host	sync	1699665e	95bee62ef1910e41	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:41Z	seam-events	sync	1699665e	6d9afeeb22429d1d	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:41Z	seam-sweep	sync	1699665e	8a96b00a019f350c	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:42Z	seam-events-sweep	sync	1699665e	9fda9a0eaad97aa4	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:42Z	ui-idle-no-work	sync	1699665e	e8dc5e334631ae7a	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:42Z	split-layout	sync	1699665e	c447b292e8db7321	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:42Z	split-flows	sync	1699665e	e169070795e173bf	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:42Z	drag-flows	sync	1699665e	a52e46e77a4ac8b4	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:42Z	private-no-leak	sync	1699665e	8af7d6f013a2e90f	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:42Z	private-flow	sync	1699665e	6e788937b0c11d4f	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:42Z	bar-scope	sync	1699665e	bbdacc36aafa76c6	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:42Z	tab-row-memo	sync	1699665e	3556a6f25b74f100	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:42Z	jar-move-hint	sync	1699665e	cc25d696fe280330	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:43Z	folder-app-flows	sync	1699665e	7dbafd578ce1432a	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:43Z	agent-run-tokens	sync	1699665e	a42675c468d50d0e	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:43Z	cmd-t-bar-overlay-and-battle-invariants	sync	1699665e	90f18333942a96e6	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:43Z	browser-break-scenarios	sync	1699665e	6860598a91b01fb4	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:43Z	task-run-tabs	sync	1699665e	08b3e58da853f7f0	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:43Z	agent-words-kept	sync	1699665e	91ccc2aebae385f2	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:43Z	agent-card-stays	sync	1699665e	ba90492a962eef4f	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:43Z	space-dots-under-pointer	sync	1699665e	3610a35f9116bf09	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:43Z	list-wiring	sync	1699665e	773cd58c3bb704aa	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:43Z	history-rows	sync	1699665e	817bb14a82fadd73	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:43Z	dark-follows-the-mac	sync	1699665e	1d3448052e6aac2b	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:44Z	page-lifecycle-app	sync	1699665e	74601ebf9ee7bde7	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:44Z	page-automation-live-headless	sync	1699665e	8078cfb270c0fcd3	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:44Z	overlay-registry	sync	1699665e	2228e31d71b4d182	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:44Z	surface-coordination-matrix	sync	1699665e	c9c0f51d0dc13284	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:44Z	surface-coordinator-policy	sync	1699665e	d28efe60768c58d9	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:06:44Z	surface-escape-focus	sync	1699665e	dddc1b1aaa4e37eb	PR B3 on main 9d37a5c2: read the diff of the covered files (Escape order, focus restore and teardown in surfaces.rs; per-tab maps now State::pages); check rerun green	holds
+2027-01-01T12:16:36Z	surface-escape-focus	mutate	1699665e	dddc1b1aaa4e37eb	killed 26, survived 0, invalid 0. 26 planted. Report in verify/mutation/surface-escape-focus.txt	killed 26 of 26
+2027-01-01T12:25:40Z	seam-sweep	mutate	1699665e	8a96b00a019f350c	killed 20, survived 2, invalid 0. 22 planted. Report in verify/mutation/seam-sweep.txt	killed 20 of 22
+2027-01-01T12:28:03Z	seam-events-sweep	mutate	1699665e	9fda9a0eaad97aa4	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/seam-events-sweep.txt	killed 4 of 4

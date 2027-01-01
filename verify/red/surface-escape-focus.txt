@@ -1,9 +1,9 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --lib surfaces:: && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- surface_lifecycle:: surface_matrix::
-# defect: crates/app/src/surfaces.rs:486 edit: reorders SidebarKeys after SiteInfo in EscapeLayer::ORDER
+# defect: crates/app/src/surfaces.rs:499 edit: reorders SidebarKeys after SiteInfo in EscapeLayer::ORDER
 # exit: 101
-# digest: f5804daaf993835b
-FAIL  surface-escape-focus. a planted defect made the check fail at crates/app/src/surfaces.rs:486: edit: reorders SidebarKeys after SiteInfo in EscapeLayer::ORDER (exit 101)
+# digest: 908707f955e159a4
+FAIL  surface-escape-focus. a planted defect made the check fail at crates/app/src/surfaces.rs:499: edit: reorders SidebarKeys after SiteInfo in EscapeLayer::ORDER (exit 101)
 running 11 tests
 ....... 7/11
 surfaces::tests::escape_order_is_complete_unique_and_decide_escape_enforces_precedence_and_ime_guards --- FAILED
@@ -12,7 +12,7 @@ failures:
 
 ---- surfaces::tests::escape_order_is_complete_unique_and_decide_escape_enforces_precedence_and_ime_guards stdout ----
 
-thread 'surfaces::tests::escape_order_is_complete_unique_and_decide_escape_enforces_precedence_and_ime_guards' (47219393) panicked at crates/app/src/surfaces.rs:2132:13:
+thread 'surfaces::tests::escape_order_is_complete_unique_and_decide_escape_enforces_precedence_and_ime_guards' (48743640) panicked at crates/app/src/surfaces.rs:2152:13:
 assertion `left == right` failed: SiteInfo discriminant must match ESCAPE_ORDER index
   left: 12
  right: 11
@@ -22,6 +22,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     surfaces::tests::escape_order_is_complete_unique_and_decide_escape_enforces_precedence_and_ime_guards
 
-test result: FAILED. 10 passed; 1 failed; 0 ignored; 0 measured; 323 filtered out; finished in 0.01s
+test result: FAILED. 10 passed; 1 failed; 0 ignored; 0 measured; 354 filtered out; finished in 0.01s
 
 error: test failed, to rerun pass `-p lointain --lib`
