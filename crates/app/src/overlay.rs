@@ -1,17 +1,24 @@
-//! Native overlay window registry, lifecycle state, and placement helpers.
+//! Native overlay window registry, lifecycle state, stacking/focus policies, and placement helpers.
 //!
 //! Lointain renders floating UI above live Chromium page windows using 11 shared Rune windows
 //! ([`Overlay`]): one full-window modal host (`Bar`), three full-window click-through HUDs
 //! (`Drag`, `Hover`, `Status`), six positioned floating panels (`Toast`, `Peek`, `Preview`,
 //! `NavHistory`, `Agent`, `Report`), and one standalone window (`Quick`).
 //!
+//! Every overlay's presentation category ([`OverlayKind`]), z-order tier ([`StackTier`]),
+//! keyboard-focus rule ([`FocusPolicy`]), and engine host window registration ([`HostBinding`])
+//! is declared once in [`Overlay::policy`]. Adding an ordinary overlay primarily requires adding
+//! its descriptor entry, window spec/frame, and local geometry/view.
+//!
 //! [`OverlayRegistry`] is the single source of truth for every overlay's native window handle,
 //! exclusion flag, attachment status, last shown/rect state, exit-fade deadline, idle-reclamation
 //! timer, lazy-open latency timer, shared bar visibility state, and dynamic shadow resync queue.
-//! Recurring lifecycle transitions (lazy creation, full-window HUD placement, positioned child
-//! panel placement with exit-fade keep-alive, and idle reclamation) execute uniformly through
-//! [`OverlayPlacer`] so every path can be tested headlessly; startup/attachment effects return from
-//! [`OverlayRegistry::attach_windows`] and no-`Tx` quiet panel dismissal uses [`OverlayRegistry::hide_panel`].
+//! All lifecycle transitions (`step_hud`, `step_panel`, `sync_bar`, `step_standalone`,
+//! `reclaim_idle`), automatic higher-tier restacking on raise (`restack_above`), and focus/host
+//! policy emission ([`OverlayHostEffect`]) execute uniformly through [`OverlayPlacer`] so every
+//! path can be tested headlessly; startup/attachment effects return from
+//! [`OverlayRegistry::attach_windows`] and no-`Tx` quiet dismissal uses
+//! [`OverlayRegistry::hide_panel`] / [`OverlayRegistry::hide_standalone`].
 
 use std::time::{Duration, Instant};
 
@@ -60,15 +67,84 @@ pub enum Overlay {
 /// click-through full-window HUDs, positioned child panels, and standalone windows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OverlayKind {
-    /// Shared full-window modal host (`Overlay::Bar`) managed by [`OverlayRegistry::step_bar`].
+    /// Shared full-window modal host (`Overlay::Bar`) managed by [`OverlayRegistry::sync_bar`].
     SharedBar,
-    /// Full-window click-through HUD (`Drag`, `Hover`, `Status`) tracked by `shown` + `attached`.
+    /// Full-window click-through HUD (`Drag`, `Hover`, `Status`) tracked by `shown` + `rect` + `attached`.
     FullWindowHud,
     /// Positioned child panel (`Toast`, `Peek`, `Preview`, `NavHistory`, `Agent`, `Report`)
     /// tracked by `rect` + `attached`.
     ChildPanel,
     /// Standalone top-level window (`Quick`), not attached as a child of the browser window.
     Standalone,
+}
+
+/// Explicit z-order stacking tier for child overlays attached to the main browser window,
+/// ordered from lowest (closest to Chromium page windows) to highest (always on top).
+///
+/// Whenever a lower-tier child overlay raises, [`OverlayRegistry`] automatically re-raises every
+/// attached higher-tier overlay in ascending [`Overlay::STACK_ORDER`] so higher tiers (such as
+/// `Bar` over `Toast`/`Agent`/`Report`, or `Toast`/`Hover`/`NavHistory` over `Peek`) stay on top.
+/// Standalone windows (`Overlay::Quick`) sit outside this child stack (`stack_tier() == None`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum StackTier {
+    /// Floating page-level surfaces directly above Chromium pages (`Preview`, `Peek`).
+    Surface = 0,
+    /// Anchored popovers floating above `Peek` and page edges (`NavHistory`).
+    Popover = 1,
+    /// Persistent interactive cards over the page (`Agent`, `Report`).
+    Card = 2,
+    /// Transient notices and passive click-through HUDs (`Toast`, `Hover`, `Status`, `Drag`).
+    Transient = 3,
+    /// Shared full-window modal host (`Bar`: command bar, menus, confirms, switcher). Always on top.
+    Modal = 4,
+}
+
+/// Native window keyboard-focus and activation ownership policy for an [`Overlay`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FocusPolicy {
+    /// Shared modal host (`Bar`): claims keyboard focus via `Host::Overlay(n, true)` whenever
+    /// shown or raised, releases via `Host::Overlay(n, false)` when hidden, and blocks lower
+    /// overlays from taking focus while active.
+    Modal,
+    /// Passive click-through HUD (`Drag`, `Hover`, `Status`): `ignoresMouseEvents`, never
+    /// intercepts pointer events and never takes keyboard focus.
+    ClickThrough,
+    /// Non-activating floating panel (`Toast`, `Peek`, `Preview`, `NavHistory`): never proactively
+    /// steals keyboard focus on show.
+    NonActivating,
+    /// Opt-in focus panel (`Agent`, `Report`): non-activating on show; may claim keyboard focus
+    /// via `Host::AgentKeys(n)` only on explicit user action and only when `Bar` is not active.
+    OptIn,
+    /// Independent top-level window (`Quick`): activated and positioned via `Host::QuickWindow`,
+    /// completely isolated from the main browser window's child stack and modal `Bar`.
+    Standalone,
+}
+
+/// Engine-side native window registration emitted automatically on placement transitions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostBinding {
+    /// No per-placement host window registration beyond one-time `ExcludeFromParent`/`DressOverlay`.
+    None,
+    /// Shared modal bar window registration (`Host::Overlay(n, visible)`).
+    BarOverlay,
+    /// Sidebar peek pointer-routing registration (`Host::PeekWindow(Option<u32>)`).
+    PeekWindow,
+    /// Back/Forward history and split controls pointer-routing registration (`Host::NavHistoryWindow(Option<u32>)`).
+    NavHistoryWindow,
+    /// Standalone external window frame registration (`Host::QuickWindow(n, Option<[f64; 4]>)`).
+    QuickWindow,
+}
+
+/// Single declarative presentation descriptor for an [`Overlay`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OverlayPolicy {
+    pub kind: OverlayKind,
+    /// Z-order tier in the browser window's child stack (`None` for standalone `Quick`).
+    pub tier: Option<StackTier>,
+    /// Native window focus/key-ownership policy.
+    pub focus: FocusPolicy,
+    /// Engine host window registration binding.
+    pub host_binding: HostBinding,
 }
 
 impl Overlay {
@@ -87,33 +163,118 @@ impl Overlay {
         Overlay::Report,
     ];
 
+    /// Every child overlay attached to the main browser window, in ascending [`StackTier`] order
+    /// (`Surface` -> `Popover` -> `Card` -> `Transient` -> `Modal`). Excludes standalone `Quick`.
+    pub const STACK_ORDER: [Overlay; 10] = [
+        Overlay::Preview,
+        Overlay::Peek,
+        Overlay::NavHistory,
+        Overlay::Agent,
+        Overlay::Report,
+        Overlay::Toast,
+        Overlay::Hover,
+        Overlay::Status,
+        Overlay::Drag,
+        Overlay::Bar,
+    ];
+
     /// Dense index into [`OverlayRegistry`]'s slot array (`Overlay::ALL[o.index()] == o`).
     #[inline]
     pub const fn index(self) -> usize {
         self as usize
     }
 
+    /// Authoritative declarative presentation, stacking, focus, and host-registration policy for
+    /// this overlay.
+    #[inline]
+    pub const fn policy(self) -> OverlayPolicy {
+        match self {
+            Overlay::Bar => OverlayPolicy {
+                kind: OverlayKind::SharedBar,
+                tier: Some(StackTier::Modal),
+                focus: FocusPolicy::Modal,
+                host_binding: HostBinding::BarOverlay,
+            },
+            Overlay::Drag | Overlay::Hover | Overlay::Status => OverlayPolicy {
+                kind: OverlayKind::FullWindowHud,
+                tier: Some(StackTier::Transient),
+                focus: FocusPolicy::ClickThrough,
+                host_binding: HostBinding::None,
+            },
+            Overlay::Toast => OverlayPolicy {
+                kind: OverlayKind::ChildPanel,
+                tier: Some(StackTier::Transient),
+                focus: FocusPolicy::NonActivating,
+                host_binding: HostBinding::None,
+            },
+            Overlay::Peek => OverlayPolicy {
+                kind: OverlayKind::ChildPanel,
+                tier: Some(StackTier::Surface),
+                focus: FocusPolicy::NonActivating,
+                host_binding: HostBinding::PeekWindow,
+            },
+            Overlay::Preview => OverlayPolicy {
+                kind: OverlayKind::ChildPanel,
+                tier: Some(StackTier::Surface),
+                focus: FocusPolicy::NonActivating,
+                host_binding: HostBinding::None,
+            },
+            Overlay::Quick => OverlayPolicy {
+                kind: OverlayKind::Standalone,
+                tier: None,
+                focus: FocusPolicy::Standalone,
+                host_binding: HostBinding::QuickWindow,
+            },
+            Overlay::NavHistory => OverlayPolicy {
+                kind: OverlayKind::ChildPanel,
+                tier: Some(StackTier::Popover),
+                focus: FocusPolicy::NonActivating,
+                host_binding: HostBinding::NavHistoryWindow,
+            },
+            Overlay::Agent | Overlay::Report => OverlayPolicy {
+                kind: OverlayKind::ChildPanel,
+                tier: Some(StackTier::Card),
+                focus: FocusPolicy::OptIn,
+                host_binding: HostBinding::None,
+            },
+        }
+    }
+
     /// Presentation category of this overlay (shared bar, full-window HUD, child panel, or standalone).
     #[inline]
     pub const fn kind(self) -> OverlayKind {
-        match self {
-            Overlay::Bar => OverlayKind::SharedBar,
-            Overlay::Drag | Overlay::Hover | Overlay::Status => OverlayKind::FullWindowHud,
-            Overlay::Toast
-            | Overlay::Peek
-            | Overlay::Preview
-            | Overlay::NavHistory
-            | Overlay::Agent
-            | Overlay::Report => OverlayKind::ChildPanel,
-            Overlay::Quick => OverlayKind::Standalone,
-        }
+        self.policy().kind
+    }
+
+    /// Stacking tier in the main window's child stack, or `None` for standalone [`Overlay::Quick`].
+    #[inline]
+    pub const fn stack_tier(self) -> Option<StackTier> {
+        self.policy().tier
+    }
+
+    /// Keyboard-focus and activation ownership policy for this overlay.
+    #[inline]
+    pub const fn focus_policy(self) -> FocusPolicy {
+        self.policy().focus
+    }
+
+    /// Engine host window registration binding for this overlay.
+    #[inline]
+    pub const fn host_binding(self) -> HostBinding {
+        self.policy().host_binding
     }
 
     /// Whether `overlay::place` puts it over the pages, as a child of the browser window. The
     /// external links' window (`Quick`) stands by itself.
     #[inline]
     pub const fn is_child(self) -> bool {
-        !matches!(self.kind(), OverlayKind::Standalone)
+        self.stack_tier().is_some()
+    }
+
+    /// Whether this overlay is a passive click-through HUD (`Drag`, `Hover`, `Status`).
+    #[inline]
+    pub const fn is_click_through(self) -> bool {
+        matches!(self.focus_policy(), FocusPolicy::ClickThrough)
     }
 
     /// Whether this overlay is the shared full-window modal host (`Bar`).
@@ -149,7 +310,7 @@ impl Overlay {
 // ---- Native handle and headless placement seam -------------------------------------------------
 
 /// Native handle abstraction for [`OverlayRegistry`], defaulting to [`rune::WindowHandle`] in
-/// production so creation, placement, visibility, and reclamation transitions can be tested
+/// production so creation, placement, stacking, focus, and reclamation transitions can be tested
 /// headlessly without AppKit windows.
 pub trait OverlayHandle {
     /// Native OS window number once the underlying window exists.
@@ -157,6 +318,10 @@ pub trait OverlayHandle {
     /// Places the overlay window at `rect` (or hides it when `None`), optionally raising it above
     /// sibling page windows. Returns `false` while its native window is still being made.
     fn place(&self, rect: Option<[f64; 4]>, raise: bool) -> bool;
+    /// Shows or hides a standalone top-level window (`Overlay::Quick`).
+    fn show_standalone(&self, visible: bool) {
+        let _ = visible;
+    }
     /// Closes the underlying native window and releases its swapchain.
     fn close(&self);
 }
@@ -173,22 +338,60 @@ impl OverlayHandle for rune::WindowHandle {
     }
 
     #[inline]
+    fn show_standalone(&self, visible: bool) {
+        if visible {
+            rune::WindowHandle::show(self);
+        } else {
+            rune::WindowHandle::hide(self);
+        }
+    }
+
+    #[inline]
     fn close(&self) {
         rune::WindowHandle::close(self);
     }
 }
 
-/// Headless-testable runtime seam for opening, placing, closing, and scheduling wakes for native
-/// overlay windows.
+/// Centralized host-side window registration and keyboard-focus effects emitted by
+/// [`OverlayRegistry`] according to each overlay's [`OverlayPolicy`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum OverlayHostEffect {
+    /// Exclude native overlay window `n` from being adopted as a Chromium page parent.
+    ExcludeFromParent(u32),
+    /// Dress non-bar child overlay window `n` (out of Window menu, non-activating panel rules).
+    DressOverlay(u32),
+    /// Shared command-bar modal window `n` shown with keyboard focus (`true`) or hidden (`false`).
+    BarOverlay(u32, bool),
+    /// Opt-in keyboard focus granted to `Agent` or `Report` window `n` (only when `Bar` is inactive).
+    AgentKeys(u32),
+    /// Live sidebar peek overlay window registration for pointer routing.
+    PeekWindow(Option<u32>),
+    /// Live Back/Forward history or split-controls overlay window registration for pointer routing.
+    NavHistoryWindow(Option<u32>),
+    /// Standalone external quick-preview window show/move (`Some(rect)`) or hide (`None`).
+    QuickWindow(u32, Option<[f64; 4]>),
+}
+
+/// Headless-testable runtime seam for opening, placing, closing, querying bounds, emitting host
+/// focus/registration effects, and scheduling wakes for native overlay windows.
 pub trait OverlayPlacer<H: OverlayHandle> {
     /// Whether live native overlay windows may be lazily opened in this session.
     fn can_open(&self) -> bool;
+    /// Current browser window bounds `[0.0, 0.0, w, h]` in logical points, queried lazily only
+    /// when a full-window overlay (`Bar`, `Drag`, `Hover`, `Status`) is visible or materializing.
+    fn window_bounds(&self) -> [f64; 4];
     /// Lazily opens a native window for `o`, returning its handle.
     fn open_window(&mut self, o: Overlay) -> Option<H>;
     /// Places `handle` at `rect` (or hides it when `None`), optionally raising it above sibling pages.
     fn place(&mut self, _o: Overlay, handle: &H, rect: Option<[f64; 4]>, raise: bool) -> bool {
         handle.place(rect, raise)
     }
+    /// Shows or hides a standalone top-level window (`Overlay::Quick`).
+    fn show_standalone(&mut self, _o: Overlay, handle: &H, visible: bool) {
+        handle.show_standalone(visible);
+    }
+    /// Emits a centralized host registration or focus effect.
+    fn host(&mut self, _effect: OverlayHostEffect) {}
     /// Closes a reclaimed or replaced window handle.
     fn close(&mut self, _o: Overlay, handle: H) {
         handle.close();
@@ -197,6 +400,30 @@ pub trait OverlayPlacer<H: OverlayHandle> {
     fn wake_after(&mut self, delay: Duration);
     /// Schedules an absolute Rune-clock wakeup (used for idle-reclamation deadlines).
     fn wake_at(&mut self, clock: f64);
+}
+
+/// Outcome of one unified [`OverlayRegistry::sync_bar`] transition for [`Overlay::Bar`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BarStep {
+    /// Whether live placement ran on this frame (open, hide, refocus, re-raise, or window resize).
+    pub placed_step: bool,
+    /// Whether [`Overlay::Bar`] is currently up over the browser window.
+    pub up: bool,
+    /// Whether this step raised [`Overlay::Bar`] on top of sibling windows and claimed focus.
+    pub raised: bool,
+    /// True while [`Overlay::Bar`] is waiting for macOS to assign its native `window_number()`.
+    pub waiting_for_window: bool,
+}
+
+/// Outcome of one unified [`OverlayRegistry::step_standalone`] transition for [`Overlay::Quick`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StandaloneStep {
+    /// Whether the standalone window was shown, moved, or hidden on this frame.
+    pub placed_step: bool,
+    /// Native OS window number of the standalone window if currently bound.
+    pub window_number: Option<u32>,
+    /// True while the standalone window is waiting for its native `window_number()` to bind.
+    pub waiting_for_window: bool,
 }
 
 /// Intended presentation for a full-window click-through HUD (`Drag`, `Hover`, `Status`).
@@ -510,6 +737,9 @@ impl<H> OverlayRegistry<H> {
         let slot = self.slot_mut(o);
         slot.shown = shown;
         slot.attached = shown && attached;
+        if !shown {
+            slot.rect = None;
+        }
     }
 
     /// Updates placed rect and attachment for a positioned child panel (`Toast`, `Peek`, `Preview`,
@@ -576,18 +806,6 @@ impl<H> OverlayRegistry<H> {
         slot.rect.take()
     }
 
-    /// Advances the shared [`Overlay::Bar`] visibility state machine using the bar slot's current
-    /// handle, native window number, and single `excluded` flag.
-    pub fn step_bar(&mut self, want: bool, refocus: bool) -> BarOverlayEffects
-    where
-        H: OverlayHandle,
-    {
-        let slot = &mut self.slots[Overlay::Bar.index()];
-        let has_window = slot.has_window();
-        let number = slot.window_number();
-        step_bar_overlay(&mut self.bar, &mut slot.excluded, want, has_window, number, refocus)
-    }
-
     /// True while [`Overlay::Bar`] is up over the pages.
     #[inline]
     pub fn bar_is_up(&self) -> bool {
@@ -598,12 +816,6 @@ impl<H> OverlayRegistry<H> {
     #[inline]
     pub fn bar_outgrown(&self, whole: [f64; 4]) -> bool {
         self.bar.outgrown(whole)
-    }
-
-    /// Records the browser-window rect [`Overlay::Bar`] was just placed over.
-    #[inline]
-    pub fn set_bar_over(&mut self, whole: [f64; 4]) {
-        self.bar.over = Some(whole);
     }
 
     /// Installs a freshly created or pre-allocated native window handle in `o`'s slot. Resets any
@@ -627,8 +839,8 @@ impl<H> OverlayRegistry<H> {
     /// Returns `true` when `Host::ExcludeFromParent` should be sent during `attach_overlay_windows`:
     /// - Never returns `true` when `o` has no registered window handle.
     /// - For [`Overlay::Bar`], only when `taken` (pre-allocated at startup and already numbered),
-    ///   recording exclusion in `slot.excluded` so [`step_bar`] does not emit a duplicate exclusion.
-    ///   Lazily created bar windows send exclusion via [`step_bar`].
+    ///   recording exclusion in `slot.excluded` so [`sync_bar`] does not emit a duplicate exclusion.
+    ///   Lazily created bar windows send exclusion via [`sync_bar`].
     /// - For every other overlay, on the first frame its current native window reports a number,
     ///   remembered in `slot.excluded`.
     pub fn claim_attach_exclusion(&mut self, o: Overlay, taken: bool) -> bool {
@@ -658,8 +870,319 @@ impl<H> OverlayRegistry<H> {
             OverlayKind::SharedBar => self.bar.up || self.bar.coming,
             OverlayKind::FullWindowHud => self.slot(o).shown,
             OverlayKind::ChildPanel => self.slot(o).rect.is_some() || self.slot(o).pending_show,
-            OverlayKind::Standalone => self.slot(o).rect.is_some(),
+            OverlayKind::Standalone => self.slot(o).rect.is_some() || self.slot(o).pending_show,
         }
+    }
+
+    // ---- Centralized stacking, raising, and focus/host policies --------------------------------
+
+    /// Re-raises every currently attached higher-tier child overlay (including [`Overlay::Bar`]
+    /// when up and attached) in ascending [`Overlay::STACK_ORDER`] so raising a lower-tier overlay
+    /// never covers a higher tier. No-op for standalone [`Overlay::Quick`] or top-tier `Bar`.
+    fn restack_above(&mut self, raised: Overlay, placer: &mut impl OverlayPlacer<H>)
+    where
+        H: OverlayHandle,
+    {
+        let Some(base_tier) = raised.stack_tier() else { return };
+        for o in Overlay::STACK_ORDER {
+            let Some(tier) = o.stack_tier() else { continue };
+            if tier <= base_tier {
+                continue;
+            }
+            match o.kind() {
+                OverlayKind::FullWindowHud | OverlayKind::ChildPanel => {
+                    if self.slot(o).attached
+                        && let Some(rect) = self.slot(o).rect
+                        && let Some(w) = self.slot(o).window.as_ref()
+                        && !placer.place(o, w, Some(rect), true)
+                    {
+                        self.slot_mut(o).attached = false;
+                    }
+                }
+                OverlayKind::SharedBar => {
+                    if self.bar.up
+                        && self.slot(Overlay::Bar).attached
+                        && let Some(rect) = self.bar.over
+                        && let Some(w) = self.slot(Overlay::Bar).window.as_ref()
+                    {
+                        if placer.place(Overlay::Bar, w, Some(rect), true) {
+                            if let Some(n) = w.window_number() {
+                                placer.host(OverlayHostEffect::BarOverlay(n, true));
+                            }
+                        } else {
+                            self.slot_mut(Overlay::Bar).attached = false;
+                        }
+                    }
+                }
+                OverlayKind::Standalone => {}
+            }
+        }
+    }
+
+    /// Emits any per-placement host window registration declared by `o.host_binding()`.
+    fn emit_panel_host_binding(
+        &self,
+        o: Overlay,
+        attached: bool,
+        window_number: Option<u32>,
+        placer: &mut impl OverlayPlacer<H>,
+    ) where
+        H: OverlayHandle,
+    {
+        let up = attached.then_some(window_number).flatten();
+        match o.host_binding() {
+            HostBinding::PeekWindow => placer.host(OverlayHostEffect::PeekWindow(up)),
+            HostBinding::NavHistoryWindow => placer.host(OverlayHostEffect::NavHistoryWindow(up)),
+            HostBinding::None | HostBinding::BarOverlay | HostBinding::QuickWindow => {}
+        }
+    }
+
+    /// Whether centralized focus policy currently allows `o` to claim opt-in keyboard focus
+    /// (`Host::AgentKeys`): requires [`FocusPolicy::OptIn`] (`Agent`, `Report`), no active modal
+    /// `Bar` (`!bar_active && !self.bar_is_up()`), an attached panel, and a bound OS window number.
+    #[inline]
+    pub fn can_grant_keys(&self, o: Overlay, bar_active: bool) -> bool
+    where
+        H: OverlayHandle,
+    {
+        matches!(o.focus_policy(), FocusPolicy::OptIn)
+            && !bar_active
+            && !self.bar_is_up()
+            && self.is_attached(o)
+            && self.window_number(o).is_some()
+    }
+
+    /// Emits [`OverlayHostEffect::AgentKeys`] when `wants_keys` is true and [`Self::can_grant_keys`]
+    /// permits `o` to claim keyboard focus. Click-through HUDs, non-activating panels, standalone
+    /// windows, and any panel while `Bar` is active are always refused.
+    pub fn grant_panel_keys(
+        &self,
+        o: Overlay,
+        bar_active: bool,
+        wants_keys: bool,
+        placer: &mut impl OverlayPlacer<H>,
+    ) -> bool
+    where
+        H: OverlayHandle,
+    {
+        if !wants_keys || !self.can_grant_keys(o, bar_active) {
+            return false;
+        }
+        if let Some(n) = self.window_number(o) {
+            placer.host(OverlayHostEffect::AgentKeys(n));
+            return true;
+        }
+        false
+    }
+
+    /// Unified lifecycle, stacking, window-resize, and modal focus step for [`Overlay::Bar`].
+    ///
+    /// - Hidden steady frames and open attached steady frames with unchanged window bounds emit
+    ///   zero `place` and zero `host` calls.
+    /// - Raising `Bar` (on open, refocus, or re-attach after page switch / display resync) places
+    ///   it over `placer.window_bounds()` with `raise = true` and emits `BarOverlay(n, true)`.
+    /// - Resizing the browser window while `Bar` is already up repositions it with `raise = false`
+    ///   and emits no redundant `BarOverlay` focus call.
+    pub fn sync_bar(
+        &mut self,
+        want: bool,
+        refocus: bool,
+        placer: &mut impl OverlayPlacer<H>,
+    ) -> BarStep
+    where
+        H: OverlayHandle,
+    {
+        if !want {
+            if !self.bar.up && !self.bar.coming {
+                return BarStep::default();
+            }
+            let number = self.window_number(Overlay::Bar);
+            if let Some(w) = self.slot(Overlay::Bar).window.as_ref() {
+                placer.place(Overlay::Bar, w, None, false);
+            }
+            self.bar.up = false;
+            self.bar.coming = false;
+            self.slot_mut(Overlay::Bar).attached = false;
+            self.slot_mut(Overlay::Bar).ready_retries = 0;
+            if let Some(n) = number {
+                placer.host(OverlayHostEffect::BarOverlay(n, false));
+            }
+            return BarStep {
+                placed_step: true,
+                up: false,
+                raised: false,
+                waiting_for_window: false,
+            };
+        }
+
+        if !self.has_window(Overlay::Bar) && !self.ensure_window(Overlay::Bar, placer) {
+            return BarStep::default();
+        }
+        let Some(n) = self.window_number(Overlay::Bar) else {
+            let mut placed_step = false;
+            if !self.bar.coming {
+                let target = placer.window_bounds();
+                if let Some(w) = self.slot(Overlay::Bar).window.as_ref() {
+                    placer.place(Overlay::Bar, w, Some(target), true);
+                }
+                self.bar.coming = true;
+                placed_step = true;
+            }
+            self.schedule_ready_retry(Overlay::Bar, placer);
+            return BarStep {
+                placed_step,
+                up: false,
+                raised: false,
+                waiting_for_window: true,
+            };
+        };
+
+        self.slot_mut(Overlay::Bar).ready_retries = 0;
+        if !std::mem::replace(&mut self.slot_mut(Overlay::Bar).excluded, true) {
+            placer.host(OverlayHostEffect::ExcludeFromParent(n));
+        }
+        self.bar.coming = false;
+
+        let target = placer.window_bounds();
+        let need_raise = !self.bar.up || refocus || !self.slot(Overlay::Bar).attached;
+        let outgrown = self.bar.over != Some(target);
+        if !need_raise && !outgrown {
+            return BarStep {
+                placed_step: false,
+                up: true,
+                raised: false,
+                waiting_for_window: false,
+            };
+        }
+        let placed = self
+            .slot(Overlay::Bar)
+            .window
+            .as_ref()
+            .is_some_and(|w| placer.place(Overlay::Bar, w, Some(target), need_raise));
+        if need_raise {
+            if placed {
+                self.bar.up = true;
+                self.bar.over = Some(target);
+                self.slot_mut(Overlay::Bar).attached = true;
+                placer.host(OverlayHostEffect::BarOverlay(n, true));
+            } else {
+                self.slot_mut(Overlay::Bar).attached = false;
+            }
+        } else if placed {
+            self.bar.over = Some(target);
+        }
+        BarStep {
+            placed_step: true,
+            up: self.bar.up,
+            raised: need_raise && placed,
+            waiting_for_window: false,
+        }
+    }
+
+    /// Unified lifecycle and host-registration step for standalone top-level windows
+    /// (`Overlay::Quick`). Never attaches to the main window's child stack, never participates in
+    /// child restacking, and does zero work on steady frames.
+    pub fn step_standalone(
+        &mut self,
+        o: Overlay,
+        rect: Option<[f64; 4]>,
+        placer: &mut impl OverlayPlacer<H>,
+    ) -> StandaloneStep
+    where
+        H: OverlayHandle,
+    {
+        debug_assert!(matches!(o.kind(), OverlayKind::Standalone), "step_standalone called on non-standalone overlay {o:?}");
+        if !matches!(o.kind(), OverlayKind::Standalone) {
+            warn_wrong_kind_once("step_standalone", o);
+            return StandaloneStep::default();
+        }
+        match rect {
+            Some(frame) => {
+                self.ensure_window(o, placer);
+                if !self.has_window(o) {
+                    return StandaloneStep::default();
+                }
+                if self.slot(o).rect == Some(frame) {
+                    return StandaloneStep {
+                        placed_step: false,
+                        window_number: self.window_number(o),
+                        waiting_for_window: false,
+                    };
+                }
+                let win_num = if let Some(w) = self.slot(o).window.as_ref() {
+                    placer.show_standalone(o, w, true);
+                    w.window_number()
+                } else {
+                    None
+                };
+                if let Some(n) = win_num {
+                    self.slot_mut(o).ready_retries = 0;
+                    self.slot_mut(o).pending_show = false;
+                    placer.host(OverlayHostEffect::QuickWindow(n, Some(frame)));
+                    self.set_rect(o, Some(frame));
+                    StandaloneStep {
+                        placed_step: true,
+                        window_number: Some(n),
+                        waiting_for_window: false,
+                    }
+                } else {
+                    self.slot_mut(o).pending_show = true;
+                    self.schedule_ready_retry(o, placer);
+                    StandaloneStep {
+                        placed_step: true,
+                        window_number: None,
+                        waiting_for_window: true,
+                    }
+                }
+            }
+            None => {
+                self.slot_mut(o).ready_retries = 0;
+                let had_rect = self.take_rect(o).is_some();
+                let was_pending = std::mem::replace(&mut self.slot_mut(o).pending_show, false);
+                if had_rect || was_pending {
+                    let win_num = self.window_number(o);
+                    if let Some(n) = win_num {
+                        placer.host(OverlayHostEffect::QuickWindow(n, None));
+                    }
+                    if let Some(w) = self.slot(o).window.as_ref() {
+                        placer.show_standalone(o, w, false);
+                    }
+                    StandaloneStep {
+                        placed_step: true,
+                        window_number: win_num,
+                        waiting_for_window: false,
+                    }
+                } else {
+                    StandaloneStep::default()
+                }
+            }
+        }
+    }
+
+    /// Immediately hides a standalone top-level window without requiring a frame `Tx` (used by
+    /// quiet dismissal paths such as `State::hide_quick_window`).
+    pub fn hide_standalone(&mut self, o: Overlay, mut host: impl FnMut(OverlayHostEffect)) -> bool
+    where
+        H: OverlayHandle,
+    {
+        debug_assert!(matches!(o.kind(), OverlayKind::Standalone), "hide_standalone called on non-standalone overlay {o:?}");
+        if !matches!(o.kind(), OverlayKind::Standalone) {
+            warn_wrong_kind_once("hide_standalone", o);
+            return false;
+        }
+        self.slot_mut(o).ready_retries = 0;
+        let had_rect = self.take_rect(o).is_some();
+        let was_pending = std::mem::replace(&mut self.slot_mut(o).pending_show, false);
+        let was_showing = had_rect || was_pending;
+        if was_showing {
+            if let Some(n) = self.window_number(o) {
+                host(OverlayHostEffect::QuickWindow(n, None));
+            }
+            if let Some(w) = self.slot(o).window.as_ref() {
+                w.show_standalone(false);
+            }
+        }
+        was_showing
     }
 
     // ---- Unified HUD, panel, attachment, and idle-reclamation lifecycle ------------------------
@@ -756,14 +1279,14 @@ impl<H> OverlayRegistry<H> {
     }
 
     /// Unified lifecycle step for a full-window click-through HUD (`Drag`, `Hover`, `Status`).
-    /// Lazily creates the window when `pres.visible || pres.prewarm`, does zero work on steady
-    /// frames, re-raises when unattached, and schedules a retry wake while a live handle waits for
-    /// its native `window_number()`.
+    /// Lazily creates the window when `pres.visible || pres.prewarm`, does zero work on hidden or
+    /// unchanged steady frames, re-places without raising when window dimensions change under an
+    /// active HUD, re-raises when unattached (automatically restacking higher tiers such as `Bar`),
+    /// and schedules a retry wake while a live handle waits for its native `window_number()`.
     pub fn step_hud(
         &mut self,
         o: Overlay,
         pres: HudPresentation,
-        whole: impl FnOnce() -> [f64; 4],
         placer: &mut impl OverlayPlacer<H>,
     ) -> HudStep
     where
@@ -780,29 +1303,90 @@ impl<H> OverlayRegistry<H> {
         let has_window = self.has_window(o);
         let cur_shown = self.slot(o).shown;
         let cur_attached = self.slot(o).attached;
-        if pres.visible == cur_shown && (!pres.visible || cur_attached || !has_window) {
+        if !pres.visible && !cur_shown {
             return HudStep {
                 placed_step: false,
-                shown: cur_shown,
-                attached: cur_attached,
+                shown: false,
+                attached: false,
                 waiting_for_window: false,
             };
         }
-        let placed = if has_window {
-            let rect = pres.visible.then(whole);
-            self.slot(o).window.as_ref().is_some_and(|w| placer.place(o, w, rect, pres.visible))
-        } else {
-            false
-        };
-        let attached = pres.visible && placed;
-        self.set_hud(o, pres.visible, attached);
-        let waiting_for_window = pres.visible && has_window && !placed && self.window_number(o).is_none();
-        if waiting_for_window {
-            self.schedule_ready_retry(o, placer);
-        } else {
-            self.slot_mut(o).ready_retries = 0;
+        if pres.visible && cur_shown && !has_window {
+            return HudStep {
+                placed_step: false,
+                shown: true,
+                attached: false,
+                waiting_for_window: false,
+            };
         }
-        HudStep { placed_step: true, shown: pres.visible, attached, waiting_for_window }
+        if pres.visible {
+            if !has_window {
+                self.set_hud(o, true, false);
+                self.slot_mut(o).ready_retries = 0;
+                return HudStep {
+                    placed_step: true,
+                    shown: true,
+                    attached: false,
+                    waiting_for_window: false,
+                };
+            }
+            let target = placer.window_bounds();
+            let need_raise = !cur_shown || !cur_attached;
+            let resized = self.slot(o).rect != Some(target);
+            if !need_raise && !resized {
+                return HudStep {
+                    placed_step: false,
+                    shown: cur_shown,
+                    attached: cur_attached,
+                    waiting_for_window: false,
+                };
+            }
+            let placed = self
+                .slot(o)
+                .window
+                .as_ref()
+                .is_some_and(|w| placer.place(o, w, Some(target), need_raise));
+            self.set_hud(o, true, placed);
+            if placed {
+                self.slot_mut(o).rect = Some(target);
+                self.slot_mut(o).ready_retries = 0;
+                if need_raise {
+                    self.restack_above(o, placer);
+                }
+                return HudStep {
+                    placed_step: true,
+                    shown: true,
+                    attached: true,
+                    waiting_for_window: false,
+                };
+            }
+            let waiting_for_window = self.window_number(o).is_none();
+            if waiting_for_window {
+                self.schedule_ready_retry(o, placer);
+            } else {
+                self.slot_mut(o).ready_retries = 0;
+            }
+            HudStep {
+                placed_step: true,
+                shown: true,
+                attached: false,
+                waiting_for_window,
+            }
+        } else {
+            if has_window
+                && let Some(w) = self.slot(o).window.as_ref()
+            {
+                placer.place(o, w, None, false);
+            }
+            self.set_hud(o, false, false);
+            self.slot_mut(o).ready_retries = 0;
+            HudStep {
+                placed_step: true,
+                shown: false,
+                attached: false,
+                waiting_for_window: false,
+            }
+        }
     }
 
     /// Unified lifecycle step for a positioned child panel (`Toast`, `Peek`, `Preview`,
@@ -901,12 +1485,18 @@ impl<H> OverlayRegistry<H> {
         } else {
             self.slot_mut(o).ready_retries = 0;
         }
+        let window_number = self.window_number(o);
+        let final_attached = self.slot(o).attached;
+        self.emit_panel_host_binding(o, final_attached, window_number, placer);
+        if need_attach && final_attached {
+            self.restack_above(o, placer);
+        }
         PanelStep {
             placed_step: true,
             rect_changed: self.slot(o).rect != prev_rect,
             raised: need_attach,
-            attached: self.slot(o).attached,
-            window_number: self.window_number(o),
+            attached: final_attached,
+            window_number,
             waiting_for_window,
         }
     }
@@ -999,24 +1589,21 @@ impl<H> OverlayRegistry<H> {
     }
 
     /// Marks a single child overlay unattached so its next placement pass re-raises it above
-    /// newly-ordered sibling page or panel windows, while preserving `shown` (for HUDs) and `rect`
-    /// (for all six child panels, including `Overlay::Preview`). No-op for [`Overlay::Bar`]
-    /// (raised via `bar_on_top`) and standalone [`Overlay::Quick`].
+    /// newly-ordered sibling page or panel windows, while preserving `shown` (for HUDs), `rect`
+    /// (for child panels and HUDs), and `bar_is_up` / `bar_outgrown` (for [`Overlay::Bar`]).
+    /// No-op for standalone [`Overlay::Quick`].
     pub fn mark_child_unattached(&mut self, o: Overlay) {
-        match o.kind() {
-            OverlayKind::FullWindowHud | OverlayKind::ChildPanel => {
-                self.slot_mut(o).attached = false;
-            }
-            OverlayKind::SharedBar | OverlayKind::Standalone => {}
+        if o.is_child() {
+            self.slot_mut(o).attached = false;
         }
     }
 
-    /// Marks every floating child overlay unattached so the current frame re-raises them above a
-    /// freshly shown or resynced Chromium page window. Leaves [`Overlay::Bar`] and standalone
-    /// [`Overlay::Quick`] untouched.
+    /// Marks every child overlay unattached (including [`Overlay::Bar`] so it re-raises once at the
+    /// top of the stack after lower overlays re-attach) when a Chromium page window switches or
+    /// resyncs. Leaves standalone [`Overlay::Quick`] completely untouched.
     pub fn mark_all_child_unattached(&mut self) {
-        for o in Overlay::ALL {
-            self.mark_child_unattached(o);
+        for o in Overlay::STACK_ORDER {
+            self.slot_mut(o).attached = false;
         }
     }
 
@@ -1055,7 +1642,7 @@ impl<H> OverlayRegistry<H> {
     }
 }
 
-// ---- Shared command bar state machine and native window helpers --------------------------------
+// ---- Shared command bar state and native window placement helper -------------------------------
 
 /// What the shared command-bar window (`Overlay::Bar`) was last told.
 /// Exclusion lives on `OverlaySlot::excluded` so there is only one exclusion flag per overlay.
@@ -1074,54 +1661,6 @@ impl BarOverlayState {
     fn outgrown(&self, whole: [f64; 4]) -> bool {
         self.up && self.over != Some(whole)
     }
-}
-
-/// What one step of [`OverlayRegistry::step_bar`] asks for.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct BarOverlayEffects {
-    /// Make the window (`ensure_overlay`).
-    pub ensure_window: bool,
-    /// Send `Host::ExcludeFromParent(n)`.
-    pub exclude_from_parent: Option<u32>,
-    /// Put it over the pages (`true`) or take it away (`false`), with [`place`].
-    pub place: Option<bool>,
-    /// Come back after this long: its native window is still being made.
-    pub wake_after: Option<std::time::Duration>,
-}
-
-/// Brings the bar's window to `want`. `window_number` is none until its native window is made, and
-/// `refocus` gives it the keys again though it is up.
-fn step_bar_overlay(
-    st: &mut BarOverlayState,
-    excluded: &mut bool,
-    want: bool,
-    has_window: bool,
-    window_number: Option<u32>,
-    refocus: bool,
-) -> BarOverlayEffects {
-    let mut fx = BarOverlayEffects::default();
-    if !want {
-        fx.place = (st.up || st.coming).then_some(false);
-        (st.up, st.coming) = (false, false);
-        return fx;
-    }
-    if window_number.is_none() {
-        fx.ensure_window = !has_window;
-        // Asked once: it is shown to be made, and placed when it is.
-        fx.place = (has_window && !st.coming).then_some(true);
-        st.coming |= has_window;
-        fx.wake_after = Some(WINDOW_READY_RETRY);
-        return fx;
-    }
-    if !std::mem::replace(excluded, true) {
-        fx.exclude_from_parent = window_number;
-    }
-    st.coming = false;
-    if !st.up || refocus {
-        fx.place = Some(true);
-        st.up = true;
-    }
-    fx
 }
 
 /// Places an overlay window at `rect` (points from the browser window's top left) over every page,
@@ -1147,22 +1686,7 @@ pub fn place(w: &rune::WindowHandle, rect: Option<[f64; 4]>, raise: bool) -> boo
     placed
 }
 
-/// Shows (or hides) the standalone lightweight browser window for external macOS HTTP(S) URLs.
-pub fn show_quick_window(engine: &mut dyn lointain_engine::Engine, w: &rune::WindowHandle, rect: Option<[f64; 4]>) -> Option<u32> {
-    if rect.is_some() {
-        w.show();
-    }
-    let win_num = w.window_number();
-    if let Some(n) = win_num {
-        engine.host(lointain_engine::seam::Host::QuickWindow(n, rect));
-    }
-    if rect.is_none() {
-        w.hide();
-    }
-    win_num
-}
-
-// ---- Tests -------------------------------------------------------------------------------------
+// ---- Tests: policy table, registry slots, and bar state machine --------------------------------
 
 #[cfg(test)]
 mod tests {
@@ -1187,54 +1711,121 @@ mod tests {
     /// nothing is left to happen later.
     #[test]
     fn the_bar_follows_every_press_at_once() {
-        let mut st = BarOverlayState::default();
-        let mut excluded = false;
-        let first = step_bar_overlay(&mut st, &mut excluded, true, true, Some(42), false);
-        assert_eq!((first.exclude_from_parent, first.place), (Some(42), Some(true)));
+        let mut reg = OverlayRegistry::<MockHandle>::new();
+        let mut placer = MockPlacer::new(true, Some(1));
+        reg.register_window(Overlay::Bar, MockHandle::new(Some(42)), None);
+
+        let first = reg.sync_bar(true, false, &mut placer);
+        assert!(first.placed_step && first.up && first.raised && !first.waiting_for_window);
+        assert_eq!(
+            placer.host_effects,
+            vec![OverlayHostEffect::ExcludeFromParent(42), OverlayHostEffect::BarOverlay(42, true)]
+        );
         for _ in 0..50 {
-            assert_eq!(step_bar_overlay(&mut st, &mut excluded, false, true, Some(42), false), BarOverlayEffects { place: Some(false), ..Default::default() });
-            assert_eq!(step_bar_overlay(&mut st, &mut excluded, false, true, Some(42), false), BarOverlayEffects::default(), "taken away once");
-            assert_eq!(step_bar_overlay(&mut st, &mut excluded, true, true, Some(42), false), BarOverlayEffects { place: Some(true), ..Default::default() });
-            assert_eq!(step_bar_overlay(&mut st, &mut excluded, true, true, Some(42), false), BarOverlayEffects::default(), "put up once");
+            placer.clear_log();
+            let hide = reg.sync_bar(false, false, &mut placer);
+            assert!(hide.placed_step && !hide.up && !hide.raised);
+            assert_eq!(placer.places, vec![(Overlay::Bar, None, false)]);
+            assert_eq!(placer.host_effects, vec![OverlayHostEffect::BarOverlay(42, false)]);
+
+            placer.clear_log();
+            let hidden_steady = reg.sync_bar(false, false, &mut placer);
+            assert_eq!(hidden_steady, BarStep::default(), "taken away once");
+            assert!(placer.places.is_empty() && placer.host_effects.is_empty());
+
+            placer.clear_log();
+            let show = reg.sync_bar(true, false, &mut placer);
+            assert!(show.placed_step && show.up && show.raised);
+            assert_eq!(placer.places, vec![(Overlay::Bar, Some(placer.bounds), true)]);
+            assert_eq!(placer.host_effects, vec![OverlayHostEffect::BarOverlay(42, true)]);
+
+            placer.clear_log();
+            let open_steady = reg.sync_bar(true, false, &mut placer);
+            assert!(!open_steady.placed_step && open_steady.up && !open_steady.raised, "put up once");
+            assert!(placer.places.is_empty() && placer.host_effects.is_empty());
         }
-        assert_eq!(step_bar_overlay(&mut st, &mut excluded, true, true, Some(42), true).place, Some(true), "the keys again");
+        placer.clear_log();
+        let refocus = reg.sync_bar(true, true, &mut placer);
+        assert!(refocus.placed_step && refocus.up && refocus.raised, "the keys again");
+        assert_eq!(placer.places, vec![(Overlay::Bar, Some(placer.bounds), true)]);
+        assert_eq!(placer.host_effects, vec![OverlayHostEffect::BarOverlay(42, true)]);
     }
 
     #[test]
     fn an_open_bar_follows_the_window_into_full_screen() {
         let (small, full) = ([0.0, 0.0, 1320.0, 860.0], [0.0, 0.0, 2560.0, 1080.0]);
-        let mut st = BarOverlayState { up: true, over: Some(small), ..Default::default() };
-        assert!(!st.outgrown(small), "nothing to do while the window stays as it is");
-        assert!(st.outgrown(full));
-        st.up = false;
-        assert!(!st.outgrown(full), "closed, it is placed when it next opens");
+        let mut reg = OverlayRegistry::<MockHandle>::new();
+        let mut placer = MockPlacer::new(true, Some(1));
+        placer.bounds = small;
+        let _ = reg.sync_bar(true, false, &mut placer);
+        assert!(!reg.bar_outgrown(small), "nothing to do while the window stays as it is");
+        assert!(reg.bar_outgrown(full));
+
+        // Entering full screen resizes the open bar with raise=false and no redundant focus host call.
+        placer.clear_log();
+        placer.bounds = full;
+        let resized = reg.sync_bar(true, false, &mut placer);
+        assert!(resized.placed_step && resized.up && !resized.raised);
+        assert_eq!(placer.places, vec![(Overlay::Bar, Some(full), false)]);
+        assert!(placer.host_effects.is_empty(), "resize must not re-emit BarOverlay focus call");
+        assert!(!reg.bar_outgrown(full));
+
+        // Closed, it is placed when it next opens.
+        let _ = reg.sync_bar(false, false, &mut placer);
+        assert!(!reg.bar_outgrown(small), "closed, it is placed when it next opens");
     }
 
     #[test]
     fn a_bar_closed_and_opened_while_its_window_is_made_still_comes_up() {
-        let mut st = BarOverlayState::default();
-        let mut excluded = false;
-        assert!(step_bar_overlay(&mut st, &mut excluded, true, false, None, false).ensure_window);
-        let asked = step_bar_overlay(&mut st, &mut excluded, true, true, None, false);
-        assert!(asked.place == Some(true) && asked.wake_after.is_some());
-        let waits = step_bar_overlay(&mut st, &mut excluded, true, true, None, false);
-        assert!(waits.place.is_none() && waits.wake_after.is_some(), "asked once");
-        assert_eq!(step_bar_overlay(&mut st, &mut excluded, false, true, None, false).place, Some(false), "closed, it must not come up later");
-        assert_eq!(step_bar_overlay(&mut st, &mut excluded, true, true, None, false).place, Some(true));
-        let made = step_bar_overlay(&mut st, &mut excluded, true, true, Some(99), false);
-        assert_eq!((made.exclude_from_parent, made.place), (Some(99), Some(true)));
-        assert!(st.up && !st.coming);
+        let mut reg = OverlayRegistry::<MockHandle>::new();
+        let mut placer = MockPlacer::new(true, None);
+        let asked = reg.sync_bar(true, false, &mut placer);
+        assert!(asked.placed_step && !asked.up && asked.waiting_for_window);
+        assert_eq!(placer.opens, vec![Overlay::Bar]);
+        assert_eq!(placer.places, vec![(Overlay::Bar, Some(placer.bounds), true)]);
+        assert_eq!(placer.wakes_after, vec![WINDOW_OPEN_WAKE, WINDOW_READY_RETRY]);
+
+        placer.clear_log();
+        let waits = reg.sync_bar(true, false, &mut placer);
+        assert!(!waits.placed_step && waits.waiting_for_window, "asked once");
+        assert!(placer.places.is_empty() && placer.wakes_after == vec![WINDOW_READY_RETRY]);
+
+        placer.clear_log();
+        let closed = reg.sync_bar(false, false, &mut placer);
+        assert!(closed.placed_step && !closed.up, "closed, it must not come up later");
+        assert_eq!(placer.places, vec![(Overlay::Bar, None, false)]);
+
+        placer.clear_log();
+        let reopened = reg.sync_bar(true, false, &mut placer);
+        assert!(reopened.placed_step && reopened.waiting_for_window);
+        assert_eq!(placer.places, vec![(Overlay::Bar, Some(placer.bounds), true)]);
+
+        let n = placer.bind_window_number(Overlay::Bar);
+        placer.clear_log();
+        let made = reg.sync_bar(true, false, &mut placer);
+        assert!(made.placed_step && made.up && made.raised && !made.waiting_for_window);
+        assert_eq!(
+            placer.host_effects,
+            vec![OverlayHostEffect::ExcludeFromParent(n), OverlayHostEffect::BarOverlay(n, true)]
+        );
+        assert!(reg.bar_is_up() && reg.is_attached(Overlay::Bar));
     }
 
     #[test]
     fn registry_overlay_classifications_and_indices_are_consistent() {
         assert_eq!(Overlay::ALL.len(), 11);
+        assert_eq!(Overlay::STACK_ORDER.len(), 10);
         let mut keys = std::collections::HashSet::new();
         for (i, o) in Overlay::ALL.iter().copied().enumerate() {
             assert_eq!(o.index(), i, "{o:?} index must equal its position in ALL");
             assert!(keys.insert(o.key()), "{o:?} key must be unique");
             assert_eq!(o.is_child(), o != Overlay::Quick, "{o:?} child classification");
             assert_eq!(o.is_bar(), o == Overlay::Bar, "{o:?} bar classification");
+            assert_eq!(
+                o.is_click_through(),
+                matches!(o, Overlay::Drag | Overlay::Hover | Overlay::Status),
+                "{o:?} click-through classification"
+            );
             assert_eq!(
                 o.kind(),
                 match o {
@@ -1250,12 +1841,61 @@ mod tests {
                 matches!(o, Overlay::Bar | Overlay::Drag | Overlay::Hover | Overlay::Status),
                 "{o:?} full-window initial sizing"
             );
+            assert_eq!(
+                o.stack_tier(),
+                match o {
+                    Overlay::Preview | Overlay::Peek => Some(StackTier::Surface),
+                    Overlay::NavHistory => Some(StackTier::Popover),
+                    Overlay::Agent | Overlay::Report => Some(StackTier::Card),
+                    Overlay::Toast | Overlay::Hover | Overlay::Status | Overlay::Drag => Some(StackTier::Transient),
+                    Overlay::Bar => Some(StackTier::Modal),
+                    Overlay::Quick => None,
+                },
+                "{o:?} stack tier"
+            );
+            assert_eq!(
+                o.focus_policy(),
+                match o {
+                    Overlay::Bar => FocusPolicy::Modal,
+                    Overlay::Drag | Overlay::Hover | Overlay::Status => FocusPolicy::ClickThrough,
+                    Overlay::Toast | Overlay::Peek | Overlay::Preview | Overlay::NavHistory => FocusPolicy::NonActivating,
+                    Overlay::Agent | Overlay::Report => FocusPolicy::OptIn,
+                    Overlay::Quick => FocusPolicy::Standalone,
+                },
+                "{o:?} focus policy"
+            );
+            assert_eq!(
+                o.host_binding(),
+                match o {
+                    Overlay::Bar => HostBinding::BarOverlay,
+                    Overlay::Peek => HostBinding::PeekWindow,
+                    Overlay::NavHistory => HostBinding::NavHistoryWindow,
+                    Overlay::Quick => HostBinding::QuickWindow,
+                    _ => HostBinding::None,
+                },
+                "{o:?} host binding"
+            );
         }
+
+        // STACK_ORDER must contain every child overlay exactly once, in non-decreasing StackTier order,
+        // and never include standalone Quick.
+        let mut seen = std::collections::HashSet::new();
+        let mut prev_tier = StackTier::Surface;
+        for o in Overlay::STACK_ORDER {
+            assert!(o.is_child(), "{o:?} in STACK_ORDER must be a child overlay");
+            assert!(seen.insert(o), "{o:?} must appear once in STACK_ORDER");
+            let tier = o.stack_tier().expect("child overlay has stack tier");
+            assert!(tier >= prev_tier, "STACK_ORDER must be non-decreasing ({o:?} at {tier:?} < {prev_tier:?})");
+            prev_tier = tier;
+        }
+        assert!(!seen.contains(&Overlay::Quick), "Quick must never appear in STACK_ORDER");
+        assert_eq!(seen.len(), Overlay::ALL.iter().filter(|o| o.is_child()).count());
     }
 
     #[test]
     fn registry_window_registration_exclusion_and_reclaim_reset_all_state() {
-        let mut reg = OverlayRegistry::<FakeHandle>::new();
+        let mut reg = OverlayRegistry::<MockHandle>::new();
+        let mut placer = MockPlacer::new(false, None);
         let now = std::time::Instant::now();
 
         // Exclusion cannot be claimed when no window is registered.
@@ -1266,7 +1906,7 @@ mod tests {
         // Non-bar overlay: register -> claim exclusion once -> mark placed/attached -> replace -> reclaim.
         assert!(!reg.has_window(Overlay::Toast));
         assert_eq!(reg.window_number(Overlay::Toast), None);
-        assert_eq!(reg.register_window(Overlay::Toast, FakeHandle(Some(101)), Some(now)), None);
+        assert_eq!(reg.register_window(Overlay::Toast, MockHandle::new(Some(101)), Some(now)), None);
         assert!(reg.has_window(Overlay::Toast));
         assert_eq!(reg.window_number(Overlay::Toast), Some(101));
         assert!(reg.claim_attach_exclusion(Overlay::Toast, false), "first attach claims exclusion");
@@ -1281,8 +1921,8 @@ mod tests {
 
         // Direct re-registration over a live window returns the old handle AND clears exclusion,
         // attachment, rect, idle_since, and pending shadows.
-        let replaced = reg.register_window(Overlay::Toast, FakeHandle(Some(150)), None);
-        assert_eq!(replaced, Some(FakeHandle(Some(101))), "old handle is returned so caller can close it");
+        let replaced = reg.register_window(Overlay::Toast, MockHandle::new(Some(150)), None);
+        assert_eq!(replaced.as_ref().and_then(OverlayHandle::window_number), Some(101), "old handle is returned so caller can close it");
         assert!(!reg.slot(Overlay::Toast).excluded, "re-register clears excluded even without reclaim");
         assert!(!reg.is_attached(Overlay::Toast), "re-register clears stale attached");
         assert_eq!(reg.rect(Overlay::Toast), None, "re-register clears stale rect");
@@ -1290,61 +1930,71 @@ mod tests {
         assert!(reg.claim_attach_exclusion(Overlay::Toast, false), "new window claims exclusion again");
 
         let closed = reg.reclaim(Overlay::Toast);
-        assert_eq!(closed, Some(FakeHandle(Some(150))));
+        assert_eq!(closed.as_ref().and_then(OverlayHandle::window_number), Some(150));
         assert!(!reg.has_window(Overlay::Toast));
         assert!(!reg.slot(Overlay::Toast).excluded, "exclusion flag must reset on reclaim");
         assert!(!reg.is_attached(Overlay::Toast));
         assert_eq!(reg.rect(Overlay::Toast), None);
         assert!(!reg.slot(Overlay::Toast).idle_since.is_finite());
 
-        // Bar overlay lifecycle through OverlayRegistry::step_bar:
-        // 1. No window yet -> requests ensure_window, does not place.
-        let no_win = reg.step_bar(true, false);
-        assert!(no_win.ensure_window && no_win.place.is_none() && no_win.wake_after.is_some());
+        // Bar overlay lifecycle through OverlayRegistry::sync_bar:
+        // 1. No window and can_open == false -> no-op.
+        let no_win = reg.sync_bar(true, false, &mut placer);
+        assert_eq!(no_win, BarStep::default());
         assert!(!reg.is_overlay_shown_or_placed(Overlay::Bar));
 
         // 2. Registered but unnumbered -> enters `coming`, counts as active for idle reclaim.
-        assert_eq!(reg.register_window(Overlay::Bar, FakeHandle(None), Some(now)), None);
-        let coming = reg.step_bar(true, false);
-        assert!(!coming.ensure_window && coming.place == Some(true) && coming.wake_after.is_some());
+        assert_eq!(reg.register_window(Overlay::Bar, MockHandle::new(None), Some(now)), None);
+        let coming = reg.sync_bar(true, false, &mut placer);
+        assert!(coming.placed_step && !coming.up && coming.waiting_for_window);
         assert!(!reg.bar_is_up(), "not up while unnumbered");
         assert!(reg.is_overlay_shown_or_placed(Overlay::Bar), "bar.coming counts as active/placed for idle reclaim");
 
-        // 3. Pre-allocated numbered bar takes exclusion once on attach; subsequent step_bar never re-emits it.
-        let old_bar = reg.register_window(Overlay::Bar, FakeHandle(Some(303)), Some(now));
-        assert_eq!(old_bar, Some(FakeHandle(None)));
+        // 3. Pre-allocated numbered bar takes exclusion once on attach; subsequent sync_bar never re-emits it.
+        let old_bar = reg.register_window(Overlay::Bar, MockHandle::new(Some(303)), Some(now));
+        assert!(old_bar.is_some());
         assert!(!reg.slot(Overlay::Bar).excluded);
-        assert!(!reg.claim_attach_exclusion(Overlay::Bar, false), "lazy bar waits for step_bar");
+        assert!(!reg.claim_attach_exclusion(Overlay::Bar, false), "lazy bar waits for sync_bar");
         assert!(!reg.slot(Overlay::Bar).excluded);
         assert!(reg.claim_attach_exclusion(Overlay::Bar, true), "pre-allocated bar excludes on take");
         assert!(reg.slot(Overlay::Bar).excluded);
-        let after_take = reg.step_bar(true, false);
-        assert_eq!(after_take.exclude_from_parent, None, "step_bar does not re-emit ExcludeFromParent after attach");
-        assert_eq!(after_take.place, Some(true));
+        placer.clear_log();
+        let after_take = reg.sync_bar(true, false, &mut placer);
+        assert!(after_take.placed_step && after_take.up && after_take.raised);
+        assert_eq!(placer.host_effects, vec![OverlayHostEffect::BarOverlay(303, true)], "sync_bar does not re-emit ExcludeFromParent after attach");
         assert!(reg.bar_is_up());
-        assert_eq!(reg.step_bar(true, false).place, None, "steady open bar does not re-place");
-        assert_eq!(reg.step_bar(true, true).place, Some(true), "refocus re-places an already-up bar");
-        reg.set_bar_over([0.0, 0.0, 1320.0, 860.0]);
-        assert!(!reg.bar_outgrown([0.0, 0.0, 1320.0, 860.0]));
+        placer.clear_log();
+        assert!(!reg.sync_bar(true, false, &mut placer).placed_step, "steady open bar does not re-place");
+        assert!(reg.sync_bar(true, true, &mut placer).raised, "refocus re-places an already-up bar");
+        assert!(!reg.bar_outgrown(placer.bounds));
         assert!(reg.bar_outgrown([0.0, 0.0, 2560.0, 1080.0]));
         assert!(reg.is_overlay_shown_or_placed(Overlay::Bar));
 
         // 4. Closing bar hides it and marks it inactive.
-        assert_eq!(reg.step_bar(false, false).place, Some(false));
+        placer.clear_log();
+        let closed_step = reg.sync_bar(false, false, &mut placer);
+        assert!(closed_step.placed_step && !closed_step.up);
+        assert_eq!(placer.host_effects, vec![OverlayHostEffect::BarOverlay(303, false)]);
         assert!(!reg.bar_is_up() && !reg.is_overlay_shown_or_placed(Overlay::Bar));
 
         // 5. Reclaim resets bar state and slot exclusion together.
         let bar_closed = reg.reclaim(Overlay::Bar);
-        assert_eq!(bar_closed, Some(FakeHandle(Some(303))));
+        assert_eq!(bar_closed.as_ref().and_then(OverlayHandle::window_number), Some(303));
         assert_eq!(reg.bar, BarOverlayState::default(), "reclaiming Bar resets BarOverlayState");
         assert!(!reg.slot(Overlay::Bar).excluded);
 
-        // 6. Fresh lazy bar sends ExcludeFromParent once through step_bar on the single slot.excluded flag.
-        reg.register_window(Overlay::Bar, FakeHandle(Some(404)), None);
-        let lazy_open = reg.step_bar(true, false);
-        assert_eq!(lazy_open.exclude_from_parent, Some(404));
+        // 6. Fresh lazy bar sends ExcludeFromParent once through sync_bar on the single slot.excluded flag.
+        reg.register_window(Overlay::Bar, MockHandle::new(Some(404)), None);
+        placer.clear_log();
+        let _ = reg.sync_bar(true, false, &mut placer);
+        assert_eq!(
+            placer.host_effects,
+            vec![OverlayHostEffect::ExcludeFromParent(404), OverlayHostEffect::BarOverlay(404, true)]
+        );
         assert!(reg.slot(Overlay::Bar).excluded);
-        assert_eq!(reg.step_bar(true, true).exclude_from_parent, None, "single exclusion per bar window");
+        placer.clear_log();
+        let _ = reg.sync_bar(true, true, &mut placer);
+        assert_eq!(placer.host_effects, vec![OverlayHostEffect::BarOverlay(404, true)], "single exclusion per bar window");
     }
 
     #[test]
@@ -1433,13 +2083,13 @@ mod tests {
 
     #[test]
     fn registry_mark_all_child_unattached_preserves_overlay_distinctions() {
-        let mut reg = OverlayRegistry::<FakeHandle>::new();
+        let mut reg = OverlayRegistry::<MockHandle>::new();
+        let mut placer = MockPlacer::new(true, Some(1));
         let r = [10.0, 20.0, 200.0, 100.0];
 
         // Configure every overlay as shown/placed and attached.
-        reg.register_window(Overlay::Bar, FakeHandle(Some(1)), None);
-        reg.step_bar(true, false);
-        reg.set_bar_over(r);
+        let _ = reg.sync_bar(true, false, &mut placer);
+        assert!(reg.bar_is_up() && reg.is_attached(Overlay::Bar));
         for o in [Overlay::Drag, Overlay::Hover, Overlay::Status] {
             reg.set_hud(o, true, true);
         }
@@ -1460,18 +2110,24 @@ mod tests {
             assert_eq!(reg.rect(o), Some(r), "{o:?}: rect must stay intact");
             assert!(!reg.is_attached(o), "{o:?}: attached must clear");
         }
-        // Standalone Quick and shared Bar are untouched by child unattachment.
+        // Bar keeps `bar_is_up` and its last rect, and clears `attached` so it re-raises once at the top.
+        assert!(reg.bar_is_up() && !reg.bar_outgrown(placer.bounds), "Bar keeps up state and rect");
+        assert!(!reg.is_attached(Overlay::Bar), "Bar clears attached so sync_bar re-raises once on top");
+        // Standalone Quick is completely untouched by child unattachment.
         assert_eq!(reg.rect(Overlay::Quick), Some(r), "Quick standalone rect stays intact");
-        assert!(reg.bar_is_up() && !reg.bar_outgrown(r), "Bar is managed separately via bar_on_top");
 
-        // Single-overlay mark_child_unattached touches only the named overlay.
+        // Single-overlay mark_child_unattached touches only the named child overlay, never Quick.
         reg.set_panel(Overlay::Toast, Some(r), true);
         reg.set_panel(Overlay::Peek, Some(r), true);
-        reg.mark_child_unattached(Overlay::Bar);
+        let _ = reg.sync_bar(true, false, &mut placer);
+        assert!(reg.is_attached(Overlay::Bar));
         reg.mark_child_unattached(Overlay::Quick);
         reg.mark_child_unattached(Overlay::Toast);
         assert!(!reg.is_attached(Overlay::Toast));
         assert!(reg.is_attached(Overlay::Peek), "other child overlays stay attached");
+        assert!(reg.is_attached(Overlay::Bar), "Bar stays attached when only Toast unattaches");
+        reg.mark_child_unattached(Overlay::Bar);
+        assert!(!reg.is_attached(Overlay::Bar));
     }
 
     #[test]
@@ -1582,13 +2238,14 @@ mod tests {
         assert_eq!(reg.step_idle_reclaim(Overlay::Toast, false, 70.0, 60.0), IdleAction::Keep { wake_at: Some(85.0) });
     }
 
-    // ---- Headless OverlayPlacer lifecycle tests ------------------------------------------------
+    // ---- Tests: headless OverlayPlacer lifecycle -----------------------------------------------
 
     #[derive(Clone, Debug, PartialEq)]
     struct MockHandle {
         number: std::rc::Rc<std::cell::Cell<Option<u32>>>,
         force_place_fail: std::rc::Rc<std::cell::Cell<bool>>,
         places: std::rc::Rc<std::cell::RefCell<Vec<(Option<[f64; 4]>, bool)>>>,
+        standalone_shows: std::rc::Rc<std::cell::RefCell<Vec<bool>>>,
         closes: std::rc::Rc<std::cell::Cell<usize>>,
     }
 
@@ -1598,6 +2255,7 @@ mod tests {
                 number: std::rc::Rc::new(std::cell::Cell::new(number)),
                 force_place_fail: std::rc::Rc::new(std::cell::Cell::new(false)),
                 places: std::rc::Rc::new(std::cell::RefCell::new(Vec::new())),
+                standalone_shows: std::rc::Rc::new(std::cell::RefCell::new(Vec::new())),
                 closes: std::rc::Rc::new(std::cell::Cell::new(0)),
             }
         }
@@ -1612,6 +2270,10 @@ mod tests {
 
         fn places(&self) -> Vec<(Option<[f64; 4]>, bool)> {
             self.places.borrow().clone()
+        }
+
+        fn standalone_shows(&self) -> Vec<bool> {
+            self.standalone_shows.borrow().clone()
         }
 
         fn close_count(&self) -> usize {
@@ -1629,6 +2291,10 @@ mod tests {
             !self.force_place_fail.get() && self.number.get().is_some()
         }
 
+        fn show_standalone(&self, visible: bool) {
+            self.standalone_shows.borrow_mut().push(visible);
+        }
+
         fn close(&self) {
             self.closes.set(self.closes.get() + 1);
         }
@@ -1638,8 +2304,12 @@ mod tests {
         can_open: bool,
         initial_number: Option<u32>,
         next_number: u32,
+        bounds: [f64; 4],
+        bounds_calls: std::cell::Cell<usize>,
         opens: Vec<Overlay>,
         places: Vec<(Overlay, Option<[f64; 4]>, bool)>,
+        standalone_shows: Vec<(Overlay, bool)>,
+        host_effects: Vec<OverlayHostEffect>,
         closes: Vec<(Overlay, Option<u32>)>,
         wakes_after: Vec<Duration>,
         wakes_at: Vec<f64>,
@@ -1652,8 +2322,12 @@ mod tests {
                 can_open,
                 initial_number,
                 next_number: 500,
+                bounds: [0.0, 0.0, 1320.0, 860.0],
+                bounds_calls: std::cell::Cell::new(0),
                 opens: Vec::new(),
                 places: Vec::new(),
+                standalone_shows: Vec::new(),
+                host_effects: Vec::new(),
                 closes: Vec::new(),
                 wakes_after: Vec::new(),
                 wakes_at: Vec::new(),
@@ -1673,8 +2347,11 @@ mod tests {
         }
 
         fn clear_log(&mut self) {
+            self.bounds_calls.set(0);
             self.opens.clear();
             self.places.clear();
+            self.standalone_shows.clear();
+            self.host_effects.clear();
             self.closes.clear();
             self.wakes_after.clear();
             self.wakes_at.clear();
@@ -1684,6 +2361,11 @@ mod tests {
     impl OverlayPlacer<MockHandle> for MockPlacer {
         fn can_open(&self) -> bool {
             self.can_open
+        }
+
+        fn window_bounds(&self) -> [f64; 4] {
+            self.bounds_calls.set(self.bounds_calls.get() + 1);
+            self.bounds
         }
 
         fn open_window(&mut self, o: Overlay) -> Option<MockHandle> {
@@ -1701,6 +2383,15 @@ mod tests {
         fn place(&mut self, o: Overlay, handle: &MockHandle, rect: Option<[f64; 4]>, raise: bool) -> bool {
             self.places.push((o, rect, raise));
             handle.place(rect, raise)
+        }
+
+        fn show_standalone(&mut self, o: Overlay, handle: &MockHandle, visible: bool) {
+            self.standalone_shows.push((o, visible));
+            handle.show_standalone(visible);
+        }
+
+        fn host(&mut self, effect: OverlayHostEffect) {
+            self.host_effects.push(effect);
         }
 
         fn close(&mut self, o: Overlay, handle: MockHandle) {
@@ -1788,7 +2479,12 @@ mod tests {
                 AttachEffect { overlay: Overlay::Quick, window_number: n_quick, dress_overlay: false },
             ]
         );
-        assert_eq!(reg.step_bar(true, false).exclude_from_parent, Some(n_bar));
+        placer.clear_log();
+        let _ = reg.sync_bar(true, false, &mut placer);
+        assert_eq!(
+            placer.host_effects,
+            vec![OverlayHostEffect::ExcludeFromParent(n_bar), OverlayHostEffect::BarOverlay(n_bar, true)]
+        );
 
         // Second attach pass is a complete no-op: no duplicate exclusions, no duplicate latencies.
         latencies.clear();
@@ -1813,94 +2509,109 @@ mod tests {
                 dress_overlay: false,
             }]
         );
-        assert_eq!(reg.step_bar(true, false).exclude_from_parent, None);
+        placer.clear_log();
+        let _ = reg.sync_bar(true, false, &mut placer);
+        assert_eq!(placer.host_effects, vec![OverlayHostEffect::BarOverlay(901, true)]);
     }
 
     #[test]
-    fn placer_step_hud_lifecycle_prewarm_deferred_number_reraise_hide_and_zero_idle_work() {
+    fn placer_step_hud_lifecycle_prewarm_deferred_number_resize_reraise_hide_and_zero_idle_work() {
         let mut reg = OverlayRegistry::<MockHandle>::new();
         let mut placer = MockPlacer::new(true, None);
         let whole = [0.0, 0.0, 1320.0, 860.0];
-        let mut whole_calls = 0usize;
+        let resized_whole = [0.0, 0.0, 1920.0, 1080.0];
+        placer.bounds = whole;
 
-        // 1. Steady hidden idle frame: zero opens, zero places, zero whole() probes, zero wakes.
-        let s0 = reg.step_hud(Overlay::Drag, HudPresentation::visible(false), || { whole_calls += 1; whole }, &mut placer);
+        // 1. Steady hidden idle frame: zero opens, zero places, zero bounds probes, zero wakes.
+        let s0 = reg.step_hud(Overlay::Drag, HudPresentation::visible(false), &mut placer);
         assert_eq!(s0, HudStep { placed_step: false, shown: false, attached: false, waiting_for_window: false });
-        assert_eq!(whole_calls, 0);
+        assert_eq!(placer.bounds_calls.get(), 0);
         assert!(placer.opens.is_empty() && placer.places.is_empty() && placer.wakes_after.is_empty());
 
         // 2. Drag prewarm opens the window without placing or showing it yet.
-        let s1 = reg.step_hud(Overlay::Drag, HudPresentation::with_prewarm(false, true), || { whole_calls += 1; whole }, &mut placer);
+        let s1 = reg.step_hud(Overlay::Drag, HudPresentation::with_prewarm(false, true), &mut placer);
         assert!(!s1.placed_step && !s1.shown && !s1.attached);
         assert_eq!(placer.opens, vec![Overlay::Drag]);
         assert!(placer.places.is_empty());
-        assert_eq!(whole_calls, 0);
+        assert_eq!(placer.bounds_calls.get(), 0);
 
         // 3. Drag becomes visible while window_number is still None -> calls place, sets waiting_for_window, schedules 8ms retry.
         placer.clear_log();
-        let s2 = reg.step_hud(Overlay::Drag, HudPresentation::with_prewarm(true, true), || { whole_calls += 1; whole }, &mut placer);
+        let s2 = reg.step_hud(Overlay::Drag, HudPresentation::with_prewarm(true, true), &mut placer);
         assert_eq!(s2, HudStep { placed_step: true, shown: true, attached: false, waiting_for_window: true });
         assert_eq!(placer.places, vec![(Overlay::Drag, Some(whole), true)]);
         assert_eq!(placer.wakes_after, vec![WINDOW_READY_RETRY]);
-        assert_eq!(whole_calls, 1);
+        assert_eq!(placer.bounds_calls.get(), 1);
 
         // 4. Native window_number binds -> retry attaches cleanly with no further retry wake.
         placer.bind_window_number(Overlay::Drag);
         placer.clear_log();
-        let s3 = reg.step_hud(Overlay::Drag, HudPresentation::with_prewarm(true, true), || { whole_calls += 1; whole }, &mut placer);
+        let s3 = reg.step_hud(Overlay::Drag, HudPresentation::with_prewarm(true, true), &mut placer);
         assert_eq!(s3, HudStep { placed_step: true, shown: true, attached: true, waiting_for_window: false });
         assert_eq!(placer.places, vec![(Overlay::Drag, Some(whole), true)]);
         assert!(placer.wakes_after.is_empty());
+        assert_eq!(reg.rect(Overlay::Drag), Some(whole));
 
-        // 5. Steady visible+attached frame -> zero place calls, zero whole() probes, zero wakes.
+        // 5. Steady visible+attached frame at unchanged bounds -> zero place calls, zero wakes.
         placer.clear_log();
-        let before_whole = whole_calls;
-        let s4 = reg.step_hud(Overlay::Drag, HudPresentation::with_prewarm(true, true), || { whole_calls += 1; whole }, &mut placer);
+        let s4 = reg.step_hud(Overlay::Drag, HudPresentation::with_prewarm(true, true), &mut placer);
         assert_eq!(s4, HudStep { placed_step: false, shown: true, attached: true, waiting_for_window: false });
         assert!(placer.places.is_empty() && placer.wakes_after.is_empty());
-        assert_eq!(whole_calls, before_whole);
 
-        // 6. Page switch marks child HUD unattached -> next step_hud re-raises over the new page.
+        // 5b. Window resizes under active Drag HUD -> re-places at new bounds with raise=false!
+        placer.clear_log();
+        placer.bounds = resized_whole;
+        let s_resize = reg.step_hud(Overlay::Drag, HudPresentation::with_prewarm(true, true), &mut placer);
+        assert_eq!(s_resize, HudStep { placed_step: true, shown: true, attached: true, waiting_for_window: false });
+        assert_eq!(placer.places, vec![(Overlay::Drag, Some(resized_whole), false)]);
+        assert_eq!(reg.rect(Overlay::Drag), Some(resized_whole));
+        // Steady frame at new bounds does zero work.
+        placer.clear_log();
+        assert!(!reg.step_hud(Overlay::Drag, HudPresentation::with_prewarm(true, true), &mut placer).placed_step);
+        assert!(placer.places.is_empty());
+        placer.bounds = whole;
+
+        // 6. Page switch marks child HUD unattached -> next step_hud re-raises over the new page at current bounds.
         reg.mark_all_child_unattached();
         assert!(reg.is_shown(Overlay::Drag) && !reg.is_attached(Overlay::Drag));
-        let s5 = reg.step_hud(Overlay::Drag, HudPresentation::visible(true), || { whole_calls += 1; whole }, &mut placer);
+        let s5 = reg.step_hud(Overlay::Drag, HudPresentation::visible(true), &mut placer);
         assert_eq!(s5, HudStep { placed_step: true, shown: true, attached: true, waiting_for_window: false });
         assert_eq!(placer.places, vec![(Overlay::Drag, Some(whole), true)]);
 
-        // 7. Hide -> calls place(None, false), then subsequent hidden frame does zero work.
+        // 7. Hide -> calls place(None, false) and clears rect, then subsequent hidden frame does zero work.
         placer.clear_log();
-        let s6 = reg.step_hud(Overlay::Drag, HudPresentation::visible(false), || { whole_calls += 1; whole }, &mut placer);
+        let s6 = reg.step_hud(Overlay::Drag, HudPresentation::visible(false), &mut placer);
         assert_eq!(s6, HudStep { placed_step: true, shown: false, attached: false, waiting_for_window: false });
         assert_eq!(placer.places, vec![(Overlay::Drag, None, false)]);
+        assert_eq!(reg.rect(Overlay::Drag), None);
         placer.clear_log();
-        let s7 = reg.step_hud(Overlay::Drag, HudPresentation::visible(false), || { whole_calls += 1; whole }, &mut placer);
-        assert!(!s7.placed_step && placer.places.is_empty());
+        let s7 = reg.step_hud(Overlay::Drag, HudPresentation::visible(false), &mut placer);
+        assert!(!s7.placed_step && placer.places.is_empty() && placer.bounds_calls.get() == 0);
 
-        // 8. Headless (can_open == false, no handle) never schedules retry wakes or calls whole(),
+        // 8. Headless (can_open == false, no handle) never schedules retry wakes or queries bounds,
         //    and steady visible headless frames do zero work (`placed_step == false`).
         let mut headless = MockPlacer::new(false, None);
-        let mut headless_whole = 0usize;
-        let sh = reg.step_hud(Overlay::Hover, HudPresentation::visible(true), || { headless_whole += 1; whole }, &mut headless);
+        let sh = reg.step_hud(Overlay::Hover, HudPresentation::visible(true), &mut headless);
         assert_eq!(sh, HudStep { placed_step: true, shown: true, attached: false, waiting_for_window: false });
-        assert_eq!(headless_whole, 0);
+        assert_eq!(headless.bounds_calls.get(), 0);
         assert!(headless.wakes_after.is_empty() && headless.places.is_empty());
-        let sh_steady = reg.step_hud(Overlay::Hover, HudPresentation::visible(true), || { headless_whole += 1; whole }, &mut headless);
+        let sh_steady = reg.step_hud(Overlay::Hover, HudPresentation::visible(true), &mut headless);
         assert_eq!(sh_steady, HudStep { placed_step: false, shown: true, attached: false, waiting_for_window: false });
-        assert_eq!(headless_whole, 0);
+        assert_eq!(headless.bounds_calls.get(), 0);
         // Once a native handle arrives later (e.g., pre-allocated window adopted), step_hud attaches it.
         reg.register_window(Overlay::Hover, MockHandle::new(Some(777)), None);
         reg.set_hud(Overlay::Hover, true, false);
-        let sh_adopt = reg.step_hud(Overlay::Hover, HudPresentation::visible(true), || { headless_whole += 1; whole }, &mut headless);
+        let sh_adopt = reg.step_hud(Overlay::Hover, HudPresentation::visible(true), &mut headless);
         assert_eq!(sh_adopt, HudStep { placed_step: true, shown: true, attached: true, waiting_for_window: false });
-        assert_eq!(headless_whole, 1);
+        assert_eq!(headless.bounds_calls.get(), 1);
 
         // 9. Cancelling a HUD while still waiting for window_number orders it hidden with raise=false.
         let mut unnum = MockPlacer::new(true, None);
         let mut reg_unnum = OverlayRegistry::<MockHandle>::new();
-        let u1 = reg_unnum.step_hud(Overlay::Status, HudPresentation::visible(true), || whole, &mut unnum);
+        let u1 = reg_unnum.step_hud(Overlay::Status, HudPresentation::visible(true), &mut unnum);
         assert!(u1.waiting_for_window && u1.shown && !u1.attached);
         unnum.clear_log();
-        let u2 = reg_unnum.step_hud(Overlay::Status, HudPresentation::visible(false), || whole, &mut unnum);
+        let u2 = reg_unnum.step_hud(Overlay::Status, HudPresentation::visible(false), &mut unnum);
         assert_eq!(u2, HudStep { placed_step: true, shown: false, attached: false, waiting_for_window: false });
         assert_eq!(unnum.places, vec![(Overlay::Status, None, false)]);
     }
@@ -2285,7 +2996,6 @@ mod tests {
 
     #[test]
     fn placer_retry_wakes_require_missing_window_number_and_stop_at_cap() {
-        let whole = [0.0, 0.0, 1320.0, 860.0];
         let rect = [100.0, 120.0, 300.0, 160.0];
 
         // 1. A numbered handle whose `place()` fails (e.g., closed/missing parent) MUST NOT spin 8 ms retry wakes.
@@ -2297,7 +3007,7 @@ mod tests {
         placer.handle(Overlay::Toast).set_force_place_fail(true);
         placer.clear_log();
 
-        let hud = reg.step_hud(Overlay::Hover, HudPresentation::visible(true), || whole, &mut placer);
+        let hud = reg.step_hud(Overlay::Hover, HudPresentation::visible(true), &mut placer);
         assert!(hud.placed_step && !hud.attached && !hud.waiting_for_window);
         let panel = reg.step_panel(Overlay::Toast, PanelPresentation::plain(Some(rect)), 1.0, &mut placer);
         assert!(panel.placed_step && !panel.attached && !panel.waiting_for_window && !reg.is_pending_show(Overlay::Toast));
@@ -2314,7 +3024,7 @@ mod tests {
 
         let extra = 5usize;
         for _ in 0..(MAX_WINDOW_READY_RETRIES as usize + extra) {
-            let s = reg2.step_hud(Overlay::Status, HudPresentation::visible(true), || whole, &mut unnum);
+            let s = reg2.step_hud(Overlay::Status, HudPresentation::visible(true), &mut unnum);
             assert!(s.waiting_for_window);
         }
         let fast_hud = unnum.wakes_after.iter().filter(|d| **d == WINDOW_READY_RETRY).count();
@@ -2325,7 +3035,7 @@ mod tests {
         // Late window number arriving after the cap still attaches and resets retry count.
         unnum.bind_window_number(Overlay::Status);
         unnum.clear_log();
-        let late_hud = reg2.step_hud(Overlay::Status, HudPresentation::visible(true), || whole, &mut unnum);
+        let late_hud = reg2.step_hud(Overlay::Status, HudPresentation::visible(true), &mut unnum);
         assert!(late_hud.attached && !late_hud.waiting_for_window && unnum.wakes_after.is_empty());
 
         unnum.clear_log();
@@ -2351,13 +3061,307 @@ mod tests {
         assert!(late_panel.attached && !late_panel.waiting_for_window && unnum.wakes_after.is_empty());
     }
 
+    // ---- Tests: centralized stacking, raising, focus dominance, and standalone Quick -----------
+
+    #[test]
+    fn placer_raising_lower_tier_restacks_higher_tiers_and_bar_in_ascending_order() {
+        let mut reg = OverlayRegistry::<MockHandle>::new();
+        let mut placer = MockPlacer::new(true, Some(1));
+        let whole = [0.0, 0.0, 1320.0, 860.0];
+        placer.bounds = whole;
+        let peek_r = [6.0, 38.0, 252.0, 815.0];
+        let nav_r = [160.0, 38.0, 275.0, 220.0];
+        let agent_r = [600.0, 760.0, 420.0, 42.0];
+        let toast_r = [500.0, 790.0, 260.0, 40.0];
+
+        // 1. Attach higher-tier overlays first: NavHistory (Popover), Agent (Card), Toast (Transient),
+        //    Hover (Transient), and Bar (Modal).
+        let _ = reg.step_panel(Overlay::NavHistory, PanelPresentation::plain(Some(nav_r)), 1.0, &mut placer);
+        let _ = reg.step_panel(Overlay::Agent, PanelPresentation::plain(Some(agent_r)), 1.0, &mut placer);
+        let _ = reg.step_panel(Overlay::Toast, PanelPresentation::plain(Some(toast_r)), 1.0, &mut placer);
+        let _ = reg.step_hud(Overlay::Hover, HudPresentation::visible(true), &mut placer);
+        let _ = reg.sync_bar(true, false, &mut placer);
+        let n_bar = reg.window_number(Overlay::Bar).unwrap();
+
+        // 2. Now raise lowest-tier Peek (Surface): Peek raises, then EVERY attached higher tier
+        //    automatically re-raises in strict ascending StackTier order (NavHistory -> Agent ->
+        //    Toast -> Hover -> Bar), with Bar keeping modal focus via BarOverlay(n_bar, true)!
+        placer.clear_log();
+        let peek_step = reg.step_panel(Overlay::Peek, PanelPresentation::plain(Some(peek_r)), 2.0, &mut placer);
+        assert!(peek_step.placed_step && peek_step.raised && peek_step.attached);
+        let n_peek = peek_step.window_number.unwrap();
+        assert_eq!(
+            placer.places,
+            vec![
+                (Overlay::Peek, Some(peek_r), true),
+                (Overlay::NavHistory, Some(nav_r), true),
+                (Overlay::Agent, Some(agent_r), true),
+                (Overlay::Toast, Some(toast_r), true),
+                (Overlay::Hover, Some(whole), true),
+                (Overlay::Bar, Some(whole), true),
+            ]
+        );
+        assert_eq!(
+            placer.host_effects,
+            vec![
+                OverlayHostEffect::PeekWindow(Some(n_peek)),
+                OverlayHostEffect::BarOverlay(n_bar, true),
+            ]
+        );
+
+        // 3. Steady frame across all attached overlays -> ZERO place calls, ZERO host calls, ZERO raises!
+        placer.clear_log();
+        assert!(!reg.step_panel(Overlay::Peek, PanelPresentation::plain(Some(peek_r)), 2.1, &mut placer).placed_step);
+        assert!(!reg.step_panel(Overlay::NavHistory, PanelPresentation::plain(Some(nav_r)), 2.1, &mut placer).placed_step);
+        assert!(!reg.step_panel(Overlay::Agent, PanelPresentation::plain(Some(agent_r)), 2.1, &mut placer).placed_step);
+        assert!(!reg.step_panel(Overlay::Toast, PanelPresentation::plain(Some(toast_r)), 2.1, &mut placer).placed_step);
+        assert!(!reg.step_hud(Overlay::Hover, HudPresentation::visible(true), &mut placer).placed_step);
+        assert!(!reg.sync_bar(true, false, &mut placer).placed_step);
+        assert!(placer.places.is_empty() && placer.host_effects.is_empty());
+
+        // 4. Moving an already-attached lower-tier panel (raise=false) must NOT trigger restack_above!
+        let moved_agent = [620.0, 740.0, 420.0, 42.0];
+        placer.clear_log();
+        let move_step = reg.step_panel(Overlay::Agent, PanelPresentation::plain(Some(moved_agent)), 2.2, &mut placer);
+        assert!(move_step.placed_step && move_step.rect_changed && !move_step.raised && move_step.attached);
+        assert_eq!(placer.places, vec![(Overlay::Agent, Some(moved_agent), false)]);
+        assert!(placer.host_effects.is_empty());
+
+        // 5. Raising Toast (Transient) while Bar (Modal) is open MUST re-raise Bar on top
+        //    (fixes the pre-existing C2 gap where Toast did not re-raise Bar).
+        let _ = reg.step_panel(Overlay::Toast, PanelPresentation::plain(None), 2.3, &mut placer);
+        placer.clear_log();
+        let toast_raise = reg.step_panel(Overlay::Toast, PanelPresentation::plain(Some(toast_r)), 2.4, &mut placer);
+        assert!(toast_raise.raised && toast_raise.attached);
+        assert_eq!(
+            placer.places,
+            vec![
+                (Overlay::Toast, Some(toast_r), true),
+                (Overlay::Bar, Some(whole), true),
+            ]
+        );
+        assert_eq!(placer.host_effects, vec![OverlayHostEffect::BarOverlay(n_bar, true)]);
+
+        // 6. Raising a HUD (Status, Transient) while Bar (Modal) is open also keeps Bar on top!
+        placer.clear_log();
+        let status_raise = reg.step_hud(Overlay::Status, HudPresentation::visible(true), &mut placer);
+        assert!(status_raise.placed_step && status_raise.attached);
+        assert_eq!(
+            placer.places,
+            vec![
+                (Overlay::Status, Some(whole), true),
+                (Overlay::Bar, Some(whole), true),
+            ]
+        );
+        assert_eq!(placer.host_effects, vec![OverlayHostEffect::BarOverlay(n_bar, true)]);
+
+        // 7. Page switch / display resync (`mark_all_child_unattached`) followed by ascending-tier
+        //    frame placement raises EVERY visible overlay ONCE with ZERO duplicate Bar or child raises!
+        reg.mark_all_child_unattached();
+        placer.clear_log();
+        let _ = reg.step_panel(Overlay::Peek, PanelPresentation::plain(Some(peek_r)), 3.0, &mut placer);
+        let _ = reg.step_panel(Overlay::NavHistory, PanelPresentation::plain(Some(nav_r)), 3.0, &mut placer);
+        let _ = reg.step_panel(Overlay::Agent, PanelPresentation::plain(Some(moved_agent)), 3.0, &mut placer);
+        let _ = reg.step_panel(Overlay::Toast, PanelPresentation::plain(Some(toast_r)), 3.0, &mut placer);
+        let _ = reg.step_hud(Overlay::Hover, HudPresentation::visible(true), &mut placer);
+        let _ = reg.step_hud(Overlay::Status, HudPresentation::visible(true), &mut placer);
+        let _ = reg.sync_bar(true, false, &mut placer);
+        assert_eq!(
+            placer.places,
+            vec![
+                (Overlay::Peek, Some(peek_r), true),
+                (Overlay::NavHistory, Some(nav_r), true),
+                (Overlay::Agent, Some(moved_agent), true),
+                (Overlay::Toast, Some(toast_r), true),
+                (Overlay::Hover, Some(whole), true),
+                (Overlay::Status, Some(whole), true),
+                (Overlay::Bar, Some(whole), true),
+            ],
+            "ascending-tier page-switch re-attachment must raise each visible overlay exactly once"
+        );
+        let bar_overlay_calls = placer
+            .host_effects
+            .iter()
+            .filter(|fx| matches!(fx, OverlayHostEffect::BarOverlay(_, true)))
+            .count();
+        assert_eq!(bar_overlay_calls, 1, "BarOverlay(n, true) must fire exactly once on page switch");
+    }
+
+    #[test]
+    fn placer_focus_dominance_click_through_and_host_bindings_are_enforced_centrally() {
+        let mut reg = OverlayRegistry::<MockHandle>::new();
+        let mut placer = MockPlacer::new(true, Some(1));
+        let r = [100.0, 120.0, 320.0, 140.0];
+
+        // Attach every child overlay so all have valid handles and window numbers.
+        for o in [Overlay::Preview, Overlay::Peek, Overlay::NavHistory, Overlay::Agent, Overlay::Report, Overlay::Toast] {
+            let _ = reg.step_panel(o, PanelPresentation::plain(Some(r)), 1.0, &mut placer);
+        }
+        for o in [Overlay::Hover, Overlay::Status, Overlay::Drag] {
+            let _ = reg.step_hud(o, HudPresentation::visible(true), &mut placer);
+        }
+        let n_agent = reg.window_number(Overlay::Agent).unwrap();
+        let n_report = reg.window_number(Overlay::Report).unwrap();
+
+        // 1. With Bar inactive, ONLY OptIn panels (Agent, Report) may claim AgentKeys.
+        //    Click-through HUDs, non-activating panels, Bar, and Quick are ALWAYS refused.
+        for o in Overlay::ALL {
+            let expected = matches!(o, Overlay::Agent | Overlay::Report);
+            assert_eq!(reg.can_grant_keys(o, false), expected, "{o:?} opt-in focus eligibility");
+            placer.clear_log();
+            assert_eq!(reg.grant_panel_keys(o, false, true, &mut placer), expected);
+            if expected {
+                let n = reg.window_number(o).unwrap();
+                assert_eq!(placer.host_effects, vec![OverlayHostEffect::AgentKeys(n)]);
+            } else {
+                assert!(placer.host_effects.is_empty(), "{o:?} must never emit AgentKeys");
+            }
+        }
+
+        // 2. When `wants_keys` is false, Agent and Report emit nothing.
+        placer.clear_log();
+        assert!(!reg.grant_panel_keys(Overlay::Agent, false, false, &mut placer));
+        assert!(!reg.grant_panel_keys(Overlay::Report, false, false, &mut placer));
+        assert!(placer.host_effects.is_empty());
+
+        // 3. Modal Bar dominance: when `bar_active == true` OR `bar_is_up() == true`, neither Agent
+        //    nor Report can steal keyboard focus!
+        placer.clear_log();
+        assert!(!reg.can_grant_keys(Overlay::Agent, true));
+        assert!(!reg.can_grant_keys(Overlay::Report, true));
+        assert!(!reg.grant_panel_keys(Overlay::Agent, true, true, &mut placer));
+        assert!(!reg.grant_panel_keys(Overlay::Report, true, true, &mut placer));
+        assert!(placer.host_effects.is_empty());
+
+        let _ = reg.sync_bar(true, false, &mut placer);
+        placer.clear_log();
+        // Even if caller passes bar_active = false while Bar is still up, registry blocks it.
+        assert!(!reg.can_grant_keys(Overlay::Agent, false));
+        assert!(!reg.can_grant_keys(Overlay::Report, false));
+        assert!(!reg.grant_panel_keys(Overlay::Agent, false, true, &mut placer));
+        assert!(!reg.grant_panel_keys(Overlay::Report, false, true, &mut placer));
+        assert!(placer.host_effects.is_empty());
+
+        // Closing Bar restores opt-in focus eligibility for Agent and Report.
+        let _ = reg.sync_bar(false, false, &mut placer);
+        placer.clear_log();
+        assert!(reg.grant_panel_keys(Overlay::Agent, false, true, &mut placer));
+        assert!(reg.grant_panel_keys(Overlay::Report, false, true, &mut placer));
+        assert_eq!(
+            placer.host_effects,
+            vec![OverlayHostEffect::AgentKeys(n_agent), OverlayHostEffect::AgentKeys(n_report)]
+        );
+
+        // 4. Host window bindings: Peek and NavHistory emit Some(n) on attach and None on hide,
+        //    and ZERO host calls on steady frames.
+        placer.clear_log();
+        let _ = reg.step_panel(Overlay::Peek, PanelPresentation::plain(None), 2.0, &mut placer);
+        let _ = reg.step_panel(Overlay::NavHistory, PanelPresentation::plain(None), 2.0, &mut placer);
+        assert_eq!(
+            placer.host_effects,
+            vec![
+                OverlayHostEffect::PeekWindow(None),
+                OverlayHostEffect::NavHistoryWindow(None),
+            ]
+        );
+        placer.clear_log();
+        let _ = reg.step_panel(Overlay::Peek, PanelPresentation::plain(None), 2.1, &mut placer);
+        let _ = reg.step_panel(Overlay::NavHistory, PanelPresentation::plain(None), 2.1, &mut placer);
+        assert!(placer.host_effects.is_empty(), "hidden steady frames emit zero host bindings");
+
+        let n_peek = reg.window_number(Overlay::Peek).unwrap();
+        let n_nav = reg.window_number(Overlay::NavHistory).unwrap();
+        let _ = reg.step_panel(Overlay::Peek, PanelPresentation::plain(Some(r)), 2.2, &mut placer);
+        let _ = reg.step_panel(Overlay::NavHistory, PanelPresentation::plain(Some(r)), 2.2, &mut placer);
+        assert_eq!(
+            placer.host_effects,
+            vec![
+                OverlayHostEffect::PeekWindow(Some(n_peek)),
+                OverlayHostEffect::NavHistoryWindow(Some(n_nav)),
+            ]
+        );
+    }
+
+    #[test]
+    fn placer_standalone_quick_lifecycle_and_isolation_from_child_stack() {
+        let mut reg = OverlayRegistry::<MockHandle>::new();
+        let mut placer = MockPlacer::new(true, None);
+        let f1 = [220.0, 110.0, 560.0, 680.0];
+        let f2 = [300.0, 150.0, 640.0, 720.0];
+
+        // 1. Steady hidden frame -> zero opens, zero shows, zero host calls.
+        assert_eq!(reg.step_standalone(Overlay::Quick, None, &mut placer), StandaloneStep::default());
+        assert!(placer.opens.is_empty() && placer.standalone_shows.is_empty() && placer.host_effects.is_empty());
+
+        // 2. Open while unnumbered -> opens window, calls show_standalone(true), marks pending_show, schedules retry.
+        let s1 = reg.step_standalone(Overlay::Quick, Some(f1), &mut placer);
+        assert_eq!(s1, StandaloneStep { placed_step: true, window_number: None, waiting_for_window: true });
+        assert_eq!(placer.opens, vec![Overlay::Quick]);
+        assert_eq!(placer.standalone_shows, vec![(Overlay::Quick, true)]);
+        assert!(placer.host_effects.is_empty());
+        assert_eq!(placer.wakes_after, vec![WINDOW_OPEN_WAKE, WINDOW_READY_RETRY]);
+        assert!(reg.is_overlay_shown_or_placed(Overlay::Quick));
+
+        // 3. Bind window number -> emits QuickWindow(n, Some(f1)) and records rect.
+        let n_quick = placer.bind_window_number(Overlay::Quick);
+        placer.clear_log();
+        let s2 = reg.step_standalone(Overlay::Quick, Some(f1), &mut placer);
+        assert_eq!(s2, StandaloneStep { placed_step: true, window_number: Some(n_quick), waiting_for_window: false });
+        assert_eq!(placer.host_effects, vec![OverlayHostEffect::QuickWindow(n_quick, Some(f1))]);
+        assert_eq!(reg.rect(Overlay::Quick), Some(f1));
+
+        // 4. Steady frame at f1 -> ZERO shows, ZERO host calls, ZERO wakes.
+        placer.clear_log();
+        let s3 = reg.step_standalone(Overlay::Quick, Some(f1), &mut placer);
+        assert_eq!(s3, StandaloneStep { placed_step: false, window_number: Some(n_quick), waiting_for_window: false });
+        assert!(placer.standalone_shows.is_empty() && placer.host_effects.is_empty() && placer.wakes_after.is_empty());
+
+        // 5. Standalone isolation: Bar opening, Toast raising, and mark_all_child_unattached NEVER
+        //    touch Quick's rect, place it as a child, or re-emit QuickWindow!
+        let mut live = MockPlacer::new(true, Some(1));
+        let _ = reg.sync_bar(true, false, &mut live);
+        let _ = reg.step_panel(Overlay::Toast, PanelPresentation::plain(Some([500.0, 790.0, 260.0, 40.0])), 1.0, &mut live);
+        reg.mark_all_child_unattached();
+        assert_eq!(reg.rect(Overlay::Quick), Some(f1), "Quick rect survives Bar, Toast, and page switches");
+        assert!(live.places.iter().all(|(o, _, _)| *o != Overlay::Quick), "Quick is never placed as a child");
+        assert!(!reg.can_grant_keys(Overlay::Quick, false), "Quick never uses AgentKeys");
+
+        // 6. Resizing Quick to f2 emits QuickWindow(n, Some(f2)) once.
+        placer.clear_log();
+        let s4 = reg.step_standalone(Overlay::Quick, Some(f2), &mut placer);
+        assert!(s4.placed_step && reg.rect(Overlay::Quick) == Some(f2));
+        assert_eq!(placer.host_effects, vec![OverlayHostEffect::QuickWindow(n_quick, Some(f2))]);
+
+        // 7. Quiet hide_standalone emits QuickWindow(n, None) and hides the window; second hide is a no-op.
+        let mut quiet_fx = Vec::new();
+        assert!(reg.hide_standalone(Overlay::Quick, |fx| quiet_fx.push(fx)));
+        assert_eq!(quiet_fx, vec![OverlayHostEffect::QuickWindow(n_quick, None)]);
+        assert_eq!(placer.handle(Overlay::Quick).standalone_shows().last(), Some(&false));
+        assert_eq!(reg.rect(Overlay::Quick), None);
+        quiet_fx.clear();
+        assert!(!reg.hide_standalone(Overlay::Quick, |fx| quiet_fx.push(fx)));
+        assert!(quiet_fx.is_empty());
+
+        // 8. step_standalone(None) also hides cleanly when shown, then no-ops on steady hidden frames.
+        placer.clear_log();
+        let _ = reg.step_standalone(Overlay::Quick, Some(f1), &mut placer);
+        placer.clear_log();
+        let s_hide = reg.step_standalone(Overlay::Quick, None, &mut placer);
+        assert!(s_hide.placed_step && reg.rect(Overlay::Quick).is_none());
+        assert_eq!(placer.host_effects, vec![OverlayHostEffect::QuickWindow(n_quick, None)]);
+        assert_eq!(placer.standalone_shows, vec![(Overlay::Quick, false)]);
+        placer.clear_log();
+        assert_eq!(reg.step_standalone(Overlay::Quick, None, &mut placer), StandaloneStep::default());
+        assert!(placer.host_effects.is_empty() && placer.standalone_shows.is_empty());
+    }
+
     #[cfg(debug_assertions)]
     #[test]
     #[should_panic(expected = "step_hud called on non-HUD overlay")]
     fn step_hud_panics_on_wrong_overlay_kind_in_debug() {
         let mut reg = OverlayRegistry::<MockHandle>::new();
         let mut placer = MockPlacer::new(true, Some(1));
-        let _ = reg.step_hud(Overlay::Toast, HudPresentation::visible(true), || [0.0; 4], &mut placer);
+        let _ = reg.step_hud(Overlay::Toast, HudPresentation::visible(true), &mut placer);
     }
 
     #[cfg(debug_assertions)]
@@ -2375,5 +3379,22 @@ mod tests {
     fn hide_panel_panics_on_wrong_overlay_kind_in_debug() {
         let mut reg = OverlayRegistry::<MockHandle>::new();
         let _ = reg.hide_panel(Overlay::Hover);
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "step_standalone called on non-standalone overlay")]
+    fn step_standalone_panics_on_wrong_overlay_kind_in_debug() {
+        let mut reg = OverlayRegistry::<MockHandle>::new();
+        let mut placer = MockPlacer::new(true, Some(1));
+        let _ = reg.step_standalone(Overlay::Toast, Some([0.0; 4]), &mut placer);
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "hide_standalone called on non-standalone overlay")]
+    fn hide_standalone_panics_on_wrong_overlay_kind_in_debug() {
+        let mut reg = OverlayRegistry::<MockHandle>::new();
+        let _ = reg.hide_standalone(Overlay::Preview, |_| {});
     }
 }

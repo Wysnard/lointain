@@ -357,17 +357,32 @@ fn event_kind(e: &lointain_engine::Event) -> &'static str {
 /// native window and releasing its Metal swapchain back to macOS.
 const OVERLAY_IDLE_CLOSE_SECS: f64 = 60.0;
 
+/// Translates a centralized [`overlay::OverlayHostEffect`] into the engine's [`Host`] call.
+pub(crate) fn apply_overlay_host_effect(engine: &mut dyn lointain_engine::Engine, effect: overlay::OverlayHostEffect) {
+    use overlay::OverlayHostEffect as E;
+    let call = match effect {
+        E::ExcludeFromParent(n) => Host::ExcludeFromParent(n),
+        E::DressOverlay(n) => Host::DressOverlay(n),
+        E::BarOverlay(n, up) => Host::Overlay(n, up),
+        E::AgentKeys(n) => Host::AgentKeys(n),
+        E::PeekWindow(up) => Host::PeekWindow(up),
+        E::NavHistoryWindow(up) => Host::NavHistoryWindow(up),
+        E::QuickWindow(n, rect) => Host::QuickWindow(n, rect),
+    };
+    engine.host(call); // sweep: allow, centralized live overlay host seam; headless runs have no live overlay windows
+}
+
 /// Live macOS/Rune runtime implementation of [`overlay::OverlayPlacer`].
 struct LivePlacer<'a> {
     tx: &'a mut Tx,
     bar_inline: bool,
     scheme: Option<(bool, bool)>,
-    engine: &'a dyn lointain_engine::Engine,
+    engine: &'a mut dyn lointain_engine::Engine,
 }
 
 impl<'a> LivePlacer<'a> {
     #[inline]
-    fn new(tx: &'a mut Tx, bar_inline: bool, scheme: Option<(bool, bool)>, engine: &'a dyn lointain_engine::Engine) -> Self {
+    fn new(tx: &'a mut Tx, bar_inline: bool, scheme: Option<(bool, bool)>, engine: &'a mut dyn lointain_engine::Engine) -> Self {
         Self { tx, bar_inline, scheme, engine }
     }
 }
@@ -377,11 +392,15 @@ impl overlay::OverlayPlacer<rune::WindowHandle> for LivePlacer<'_> {
         !self.bar_inline && HAS_OVERLAY_WINDOWS.load(Ordering::Relaxed)
     }
 
+    fn window_bounds(&self) -> [f64; 4] {
+        whole_window_of(self.engine)
+    }
+
     fn open_window(&mut self, o: Overlay) -> Option<rune::WindowHandle> {
         let mut spec = o.spec();
         if o.starts_full_window() {
             // As large from the first as it will be: it is laid over the whole browser window.
-            let whole = whole_window_of(self.engine);
+            let whole = self.window_bounds();
             spec = spec.size((whole[2] as f32, whole[3] as f32));
         }
         if o.is_child()
@@ -396,6 +415,10 @@ impl overlay::OverlayPlacer<rune::WindowHandle> for LivePlacer<'_> {
         Some(handle)
     }
 
+    fn host(&mut self, effect: overlay::OverlayHostEffect) {
+        apply_overlay_host_effect(self.engine, effect);
+    }
+
     fn wake_after(&mut self, delay: Duration) {
         self.tx.wake_after(delay);
     }
@@ -405,18 +428,37 @@ impl overlay::OverlayPlacer<rune::WindowHandle> for LivePlacer<'_> {
     }
 }
 
-/// Lazily opens overlay `o` on demand in live runs (`HAS_OVERLAY_WINDOWS` true, `!s.bar_inline`).
-/// Keeps unused Metal swapchains and native NSWindows unallocated until an overlay is actually used.
-pub(crate) fn ensure_overlay(s: &mut State, o: Overlay, tx: &mut Tx) -> bool {
-    let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_ref());
-    s.overlays.ensure_window(o, &mut placer)
+/// No-`Tx` runtime placer for quiet dismissal paths (never opens windows or schedules wakes).
+struct NoTxPlacer<'a> {
+    engine: &'a mut dyn lointain_engine::Engine,
+}
+
+impl overlay::OverlayPlacer<rune::WindowHandle> for NoTxPlacer<'_> {
+    fn can_open(&self) -> bool {
+        false
+    }
+
+    fn window_bounds(&self) -> [f64; 4] {
+        whole_window_of(self.engine)
+    }
+
+    fn open_window(&mut self, _o: Overlay) -> Option<rune::WindowHandle> {
+        None
+    }
+
+    fn host(&mut self, effect: overlay::OverlayHostEffect) {
+        apply_overlay_host_effect(self.engine, effect);
+    }
+
+    fn wake_after(&mut self, _delay: Duration) {}
+
+    fn wake_at(&mut self, _clock: f64) {}
 }
 
 /// Executes one unified lifecycle step for a full-window click-through HUD (`Drag`, `Hover`, `Status`).
 pub(crate) fn place_hud_overlay(s: &mut State, o: Overlay, pres: overlay::HudPresentation, tx: &mut Tx) {
-    let engine = s.engine.as_ref();
-    let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, engine);
-    let _ = s.overlays.step_hud(o, pres, || whole_window_of(engine), &mut placer);
+    let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_mut());
+    let _ = s.overlays.step_hud(o, pres, &mut placer);
 }
 
 /// Executes one unified lifecycle step for a positioned child panel (`Toast`, `Peek`, `Preview`,
@@ -428,7 +470,7 @@ pub(crate) fn place_panel_overlay(
     clock: f64,
     tx: &mut Tx,
 ) -> overlay::PanelStep {
-    let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_ref());
+    let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_mut());
     s.overlays.step_panel(o, pres, clock, &mut placer)
 }
 
@@ -453,72 +495,24 @@ pub(crate) fn want_bar_overlay(s: &State) -> bool {
 /// Puts the bar's window up or takes it away, as [`want_bar_overlay`] says. `refocus` gives it the
 /// keys again though it is up.
 pub(crate) fn sync_bar_overlay(s: &mut State, refocus: bool, tx: &mut Tx) {
-    let mut fx = step_bar(s, refocus);
-    if fx.ensure_window && ensure_overlay(s, Overlay::Bar, tx) {
-        fx = step_bar(s, refocus);
-    }
-    if let Some(d) = fx.wake_after {
-        tx.wake_after(d);
-    }
-}
-
-/// The same for paths without `&mut Tx` (e.g. `dismiss_*_quiet`), which only ever close it.
-pub(crate) fn sync_bar_overlay_no_tx(s: &mut State) {
-    step_bar(s, false);
-}
-
-fn step_bar(s: &mut State, refocus: bool) -> overlay::BarOverlayEffects {
     // A background run (live checks) must never become the active app, and the bar's launcher
     // panel takes the keys whenever it shows: there the bar and its menus run without a window.
     if s.bar_inline || !HAS_OVERLAY_WINDOWS.load(Ordering::Relaxed) || lointain_engine::is_background() {
-        return Default::default();
-    }
-    let want = want_bar_overlay(s);
-    let number = s.overlays.window_number(Overlay::Bar);
-    let fx = s.overlays.step_bar(want, refocus);
-    if let Some(n) = fx.exclude_from_parent {
-        s.engine.host(Host::ExcludeFromParent(n)); // sweep: allow, needs the bar overlay window, which a headless run has none of
-    }
-    match fx.place {
-        Some(true) => bar_on_top(s),
-        Some(false) => {
-            if let Some(w) = s.overlays.window(Overlay::Bar) {
-                overlay::place(w, None, false);
-            }
-            if let Some(n) = number {
-                s.engine.host(Host::Overlay(n, false)); // sweep: allow, needs the bar overlay window, which a headless run has none of
-            }
-        }
-        None => follow_window(s),
-    }
-    fx
-}
-
-/// Keeps the bar's window over the whole browser window when that changes size under it (full screen
-/// entered or left with the bar open). It only moves: the keys and the order stay as they are.
-fn follow_window(s: &mut State) {
-    if !s.overlays.bar_is_up() {
         return;
     }
-    let whole = whole_window(s);
-    if s.overlays.bar_outgrown(whole)
-        && let Some(w) = s.overlays.window(Overlay::Bar)
-        && overlay::place(w, Some(whole), false)
-    {
-        s.overlays.set_bar_over(whole);
-    }
+    let want = want_bar_overlay(s);
+    let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_mut());
+    let _ = s.overlays.sync_bar(want, refocus, &mut placer);
 }
 
-/// Puts the bar's window over the whole browser window, above everything else there, with the keys.
-fn bar_on_top(s: &mut State) {
-    let whole = whole_window(s);
-    if let Some(w) = s.overlays.window(Overlay::Bar)
-        && overlay::place(w, Some(whole), true)
-        && let Some(n) = w.window_number()
-    {
-        s.overlays.set_bar_over(whole);
-        s.engine.host(Host::Overlay(n, true)); // sweep: allow, needs the bar overlay window, which a headless run has none of
+/// The same for paths without `&mut Tx` (e.g. `dismiss_*_quiet`), which only ever close or resize it.
+pub(crate) fn sync_bar_overlay_no_tx(s: &mut State) {
+    if s.bar_inline || !HAS_OVERLAY_WINDOWS.load(Ordering::Relaxed) || lointain_engine::is_background() {
+        return;
     }
+    let want = want_bar_overlay(s);
+    let mut placer = NoTxPlacer { engine: s.engine.as_mut() };
+    let _ = s.overlays.sync_bar(want, false, &mut placer);
 }
 
 /// Exhaustive logical-activity check used by [`reclaim_idle_overlays`] alongside each slot's
@@ -547,7 +541,7 @@ fn reclaim_idle_overlays(s: &mut State, clock: f64, tx: &mut Tx) {
         return;
     }
     let active = Overlay::ALL.map(|o| overlay_logically_active(s, o));
-    let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_ref());
+    let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_mut());
     let _ = s.overlays.reclaim_idle(|o| active[o.index()], clock, OVERLAY_IDLE_CLOSE_SECS, &mut placer);
 }
 
@@ -567,10 +561,10 @@ fn attach_overlay_windows(s: &mut State) {
         },
     );
     for fx in effects {
-        s.engine.host(Host::ExcludeFromParent(fx.window_number)); // sweep: allow, needs the overlay windows `main` makes (bar, drag, hover preview, link status, toast, peek, link preview, quick window, nav history), which a headless run has none of; the bar's: check-live-focus.sh run 2 and check-live.sh run 1
+        apply_overlay_host_effect(s.engine.as_mut(), overlay::OverlayHostEffect::ExcludeFromParent(fx.window_number));
         // The bar takes the keys at any press.
         if fx.dress_overlay {
-            s.engine.host(Host::DressOverlay(fx.window_number)); // sweep: allow, needs the overlay windows, which a headless run has none of
+            apply_overlay_host_effect(s.engine.as_mut(), overlay::OverlayHostEffect::DressOverlay(fx.window_number));
         }
     }
 }
@@ -599,8 +593,6 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         changed = true;
     }
     changed |= spaces_footer::rest(s, clock, tx);
-    sync_bar_overlay(s, false, tx);
-    place_hud_overlay(s, Overlay::Drag, drag_presentation(s), tx);
     // A plain load first: an idle frame reads the flags without writing to them.
     if HAS_SUGGESTER.load(Ordering::Relaxed) && HAS_SUGGESTER.swap(false, Ordering::Acquire) {
         s.suggester = SUGGESTER.with(|c| c.borrow_mut().take());
@@ -765,15 +757,19 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     keep_window_place(s, tx);
     sync_pinned_tabs(s);
     place_page(s);
-    place_link_preview(s, clock, tx);
+    // Standalone external window (outside the main browser window's child stack).
     place_quick_preview(s, tx);
+    // Child overlays in ascending StackTier order: Surface -> Popover -> Card -> Transient -> Modal.
+    place_link_preview(s, clock, tx);
     sidebar_peek::place_overlay(s, clock, tx);
     place_nav_history_overlay(s, clock, tx);
-    place_hover_overlay(s, tx);
-    link_status::place_overlay(s, tx);
     changed |= place_agent(s, tx);
     changed |= place_report(s, clock, tx);
     place_toast(s, clock, tx);
+    place_hover_overlay(s, tx);
+    link_status::place_overlay(s, tx);
+    place_hud_overlay(s, Overlay::Drag, drag_presentation(s), tx);
+    sync_bar_overlay(s, false, tx);
     step_shadows(s, clock, tx);
     reclaim_idle_overlays(s, clock, tx);
     // The file or a command changed it after the windows were told: told now, the glass turns in the
@@ -1099,30 +1095,18 @@ fn place_quick_preview(s: &mut State, tx: &mut Tx) {
         return;
     }
     let want = s.quick_preview.as_ref().map(|q| (q.key, q.frame, link_preview::quick_cef_rect(q.frame)));
-    match want {
-        Some((key, frame, cef)) => {
-            ensure_overlay(s, Overlay::Quick, tx);
-            let win_num = if s.overlays.rect(Overlay::Quick) != Some(frame) {
-                let n = s.overlays.window(Overlay::Quick).and_then(|w| overlay::show_quick_window(s.engine.as_mut(), w, Some(frame)));
-                if n.is_some() {
-                    s.overlays.set_rect(Overlay::Quick, Some(frame));
-                }
-                n
-            } else {
-                s.overlays.window_number(Overlay::Quick)
-            };
-            if let Some(n) = win_num {
-                sync_preview_cef(s.engine.as_mut(), &mut s.quick_cef_rect, (n, key, cef));
-            }
-        }
-        None => {
-            clear_preview_cef(s.engine.as_mut(), &mut s.quick_cef_rect);
-            if s.overlays.take_rect(Overlay::Quick).is_some()
-                && let Some(w) = s.overlays.window(Overlay::Quick)
-            {
-                let _ = overlay::show_quick_window(s.engine.as_mut(), w, None);
-            }
-        }
+    if want.is_none() {
+        clear_preview_cef(s.engine.as_mut(), &mut s.quick_cef_rect);
+    }
+    let want_frame = want.map(|(_, frame, _)| frame);
+    let step = {
+        let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_mut());
+        s.overlays.step_standalone(Overlay::Quick, want_frame, &mut placer)
+    };
+    if let Some((key, _, cef)) = want
+        && let Some(n) = step.window_number
+    {
+        sync_preview_cef(s.engine.as_mut(), &mut s.quick_cef_rect, (n, key, cef));
     }
 }
 
@@ -1140,13 +1124,6 @@ fn agent_presentation(s: &State) -> overlay::PanelPresentation {
     }
 }
 
-/// Whether raising a floating panel over the page requires re-raising the shared `Overlay::Bar`
-/// back on top of it (scoped for PR C3 stacking policy centralization).
-#[inline]
-fn should_reraise_bar_over(step: overlay::PanelStep, want_bar: bool) -> bool {
-    step.placed_step && step.raised && step.attached && want_bar
-}
-
 /// The agent's pill or its card: where the person put it over the page, or nowhere. Called on every
 /// step of a drag too, so it goes with the hand and not a frame after it. True when its window
 /// changed: what is in it is laid out from the window's corner, so it is drawn again.
@@ -1154,15 +1131,11 @@ pub(crate) fn place_agent(s: &mut State, tx: &mut Tx) -> bool {
     let pres = agent_presentation(s);
     let clock = tx.clock();
     let step = place_panel_overlay(s, Overlay::Agent, pres, clock, tx);
-    // Raised over the page, it is over the bar and the menus too: they go back on top.
-    if should_reraise_bar_over(step, want_bar_overlay(s)) {
-        bar_on_top(s);
-    }
-    if step.attached
-        && let Some(n) = step.window_number
-        && agent_pill::asks_for_keys(s)
-    {
-        s.engine.host(Host::AgentKeys(n)); // sweep: allow, needs the agent overlay window, which a headless run has none of
+    let bar_active = want_bar_overlay(s);
+    if s.overlays.can_grant_keys(Overlay::Agent, bar_active) {
+        let wants = agent_pill::asks_for_keys(s);
+        let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_mut());
+        s.overlays.grant_panel_keys(Overlay::Agent, bar_active, wants, &mut placer);
     }
     step.rect_changed
 }
@@ -1203,15 +1176,11 @@ fn report_presentation(s: &State) -> overlay::PanelPresentation {
 /// The report's card, in the page's corner. True when its window changed: it is drawn again.
 fn place_report(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let step = place_panel_overlay(s, Overlay::Report, report_presentation(s), clock, tx);
-    // Raised over the page, it is over the bar and the menus too: they go back on top.
-    if should_reraise_bar_over(step, want_bar_overlay(s)) {
-        bar_on_top(s);
-    }
-    if step.attached
-        && let Some(n) = step.window_number
-        && report::asks_for_keys(s)
-    {
-        s.engine.host(Host::AgentKeys(n)); // sweep: allow, needs the report's overlay window, which a headless run has none of
+    let bar_active = want_bar_overlay(s);
+    if s.overlays.can_grant_keys(Overlay::Report, bar_active) {
+        let wants = report::asks_for_keys(s);
+        let mut placer = LivePlacer::new(tx, s.bar_inline, s.scheme, s.engine.as_mut());
+        s.overlays.grant_panel_keys(Overlay::Report, bar_active, wants, &mut placer);
     }
     step.rect_changed
 }
@@ -1257,13 +1226,6 @@ fn place_page(s: &mut State) {
     }
     if lointain_engine::take_overlays_need_resync() {
         mark_overlays_unattached(s);
-        if !s.bar_inline
-            && HAS_OVERLAY_WINDOWS.load(Ordering::Relaxed)
-            && !lointain_engine::is_background()
-            && want_bar_overlay(s)
-        {
-            bar_on_top(s);
-        }
     }
     if s.welcome.open {
         let hidden = (None, [0.0, 0.0, 1.0, 1.0], None);
@@ -1330,11 +1292,7 @@ fn place_nav_history_overlay(s: &mut State, clock: f64, tx: &mut Tx) {
     } else {
         None
     };
-    let step = place_panel_overlay(s, Overlay::NavHistory, overlay::PanelPresentation::plain(want_rect), clock, tx);
-    if step.placed_step {
-        let up = step.attached.then_some(step.window_number).flatten();
-        s.engine.host(Host::NavHistoryWindow(up)); // sweep: allow, needs its overlay window, which a headless run has none of
-    }
+    let _ = place_panel_overlay(s, Overlay::NavHistory, overlay::PanelPresentation::plain(want_rect), clock, tx);
 }
 
 fn whole_window_of(engine: &dyn lointain_engine::Engine) -> [f64; 4] {
@@ -1890,7 +1848,6 @@ mod toast_overlay_tests {
         place_page(&mut s);
 
         let r = [100.0, 100.0, 300.0, 200.0];
-        s.overlays.set_bar_over(r);
         for o in [Overlay::Drag, Overlay::Hover, Overlay::Status] {
             s.overlays.set_hud(o, true, true);
         }
@@ -1909,7 +1866,7 @@ mod toast_overlay_tests {
         }
 
         // Switching to t2 marks all child overlays unattached (all six child panels including Preview
-        // keep their rect so quiet hides still order them out), and keeps Quick & Bar intact.
+        // keep their rect so quiet hides still order them out), and keeps Quick intact.
         s.b.select_tab(t2).unwrap();
         place_page(&mut s);
         for o in [Overlay::Drag, Overlay::Hover, Overlay::Status] {
@@ -1920,8 +1877,8 @@ mod toast_overlay_tests {
             assert_eq!(s.overlays.rect(o), Some(r), "{o:?} keeps its rect");
             assert!(!s.overlays.is_attached(o), "{o:?} must re-raise after page switch");
         }
+        assert!(!s.overlays.is_attached(Overlay::Bar), "Bar clears attached on page switch");
         assert_eq!(s.overlays.rect(Overlay::Quick), Some(r), "Quick standalone window keeps its rect on page switch");
-        assert!(!s.overlays.bar_outgrown(r), "Bar state is preserved");
     }
 }
 
@@ -2021,19 +1978,12 @@ mod overlay_caller_tests {
         assert!(drag_outside.visible && drag_outside.prewarm, "drag crossing sidebar edge shows Drag HUD");
         s.drag = None;
 
-        // 5. Bar re-raise policy helper requires placed_step && raised && attached && want_bar.
-        let raised_attached = overlay::PanelStep {
-            placed_step: true,
-            rect_changed: true,
-            raised: true,
-            attached: true,
-            window_number: Some(10),
-            waiting_for_window: false,
-        };
-        assert!(should_reraise_bar_over(raised_attached, true));
-        assert!(!should_reraise_bar_over(raised_attached, false));
-        assert!(!should_reraise_bar_over(overlay::PanelStep { raised: false, ..raised_attached }, true));
-        assert!(!should_reraise_bar_over(overlay::PanelStep { attached: false, ..raised_attached }, true));
+        // 5. Centralized Overlay::policy agrees with every overlay's window spec options.
+        for o in Overlay::ALL {
+            let options = o.frame().3;
+            assert_eq!(options.click_through, o.is_click_through(), "{o:?}: click-through option matches FocusPolicy");
+            assert_eq!(options.resizable, matches!(o.focus_policy(), overlay::FocusPolicy::Standalone), "{o:?}: standalone policy matches resizable");
+        }
     }
 
     #[test]

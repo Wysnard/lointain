@@ -1030,9 +1030,9 @@ fn take_keys(s: &mut State, tx: &mut Tx) {
 }
 
 /// Its window can be given the keys the person asked for, and has not been.
+/// Modal `Bar` dominance is enforced centrally by [`crate::overlay::OverlayRegistry::can_grant_keys`].
 pub fn asks_for_keys(s: &mut State) -> bool {
-    // The bar closes first: it is what the person asked from.
-    s.reports.card.is_some() && !crate::want_bar_overlay(s) && std::mem::take(&mut s.reports.wants_keys)
+    s.reports.card.is_some() && std::mem::take(&mut s.reports.wants_keys)
 }
 
 /// Gives the keys back to the page, if the card has them.
