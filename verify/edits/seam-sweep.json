@@ -393,85 +393,85 @@
   "file": "crates/app/src/agent_rows.rs",
   "find": "        Act::Stop if is_task(s, fid) => crate::agent_task::stop(s, fid),",
   "replace": "        Act::Stop if is_task(s, fid) => { let _ = (&(s), &(fid),); },",
-  "why": "crates/app/src/agent_rows.rs:320 crate::agent_task::stop(s, fid) does nothing"
+  "why": "crates/app/src/agent_rows.rs:318 crate::agent_task::stop(s, fid) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "        Act::Stop => crate::agent_pill::stop_outside(s, fid),",
   "replace": "        Act::Stop => { let _ = (&(s), &(fid),); },",
-  "why": "crates/app/src/agent_rows.rs:321 crate::agent_pill::stop_outside(s, fid) does nothing"
+  "why": "crates/app/src/agent_rows.rs:319 crate::agent_pill::stop_outside(s, fid) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "        Act::Read => return crate::agent_task::open_answer(s, fid, tx),",
   "replace": "        Act::Read => return { let _ = (&(s), &(fid), &(tx),); },",
-  "why": "crates/app/src/agent_rows.rs:322 crate::agent_task::open_answer(s, fid, tx) does nothing"
+  "why": "crates/app/src/agent_rows.rs:320 crate::agent_task::open_answer(s, fid, tx) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "        Act::SignIn => crate::agent_task::sign_in(s, agent_of(s, fid)),",
   "replace": "        Act::SignIn => { let _ = (&(s), &(agent_of(s, fid)),); },",
-  "why": "crates/app/src/agent_rows.rs:327 crate::agent_task::sign_in(s, agent_of(s, fid)) does nothing"
+  "why": "crates/app/src/agent_rows.rs:325 crate::agent_task::sign_in(s, agent_of(s, fid)) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "        Act::Install => crate::agent_task::read_how(s, agent_of(s, fid)),",
   "replace": "        Act::Install => { let _ = (&(s), &(agent_of(s, fid)),); },",
-  "why": "crates/app/src/agent_rows.rs:329 crate::agent_task::read_how(s, agent_of(s, fid)) does nothing"
+  "why": "crates/app/src/agent_rows.rs:327 crate::agent_task::read_how(s, agent_of(s, fid)) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "                vacate(s, fid);",
   "replace": "                { let _ = (&(s), &(fid),); };",
-  "why": "crates/app/src/agent_rows.rs:334 vacate(s, fid) does nothing"
+  "why": "crates/app/src/agent_rows.rs:332 vacate(s, fid) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "    crate::agent_task::grant(s, fid, covers, told, asked_host, ms(clock));",
   "replace": "    { let _ = (&(s), &(fid), &(covers), &(told), &(asked_host), &(ms(clock)),); };",
-  "why": "crates/app/src/agent_rows.rs:458 crate::agent_task::grant(s, fid, covers, told, asked_host, ms(clock)) does nothing"
+  "why": "crates/app/src/agent_rows.rs:456 crate::agent_task::grant(s, fid, covers, told, asked_host, ms(clock)) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "    tell(s, id, ending, label);",
   "replace": "    { let _ = (&(s), &(id), &(ending), &(label),); };",
-  "why": "crates/app/src/agent_rows.rs:462 tell(s, id, ending, label) does nothing"
+  "why": "crates/app/src/agent_rows.rs:460 tell(s, id, ending, label) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "        crate::agent_task::refuse_long(s);",
   "replace": "        { let _ = (&(s),); };",
-  "why": "crates/app/src/agent_rows.rs:471 crate::agent_task::refuse_long(s) does nothing"
+  "why": "crates/app/src/agent_rows.rs:469 crate::agent_task::refuse_long(s) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "    tell(s, id, ending, Some(words));",
   "replace": "    { let _ = (&(s), &(id), &(ending), &(Some(words)),); };",
-  "why": "crates/app/src/agent_rows.rs:481 tell(s, id, ending, Some(words)) does nothing"
+  "why": "crates/app/src/agent_rows.rs:479 tell(s, id, ending, Some(words)) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "    for (id, why) in ended {\n        tell(s, id, why, None);\n    }",
   "replace": "    for (id, why) in ended {\n        { let _ = (&(s), &(id), &(why), &(None),); };\n    }",
-  "why": "crates/app/src/agent_rows.rs:526 tell(s, id, why, None) does nothing"
+  "why": "crates/app/src/agent_rows.rs:524 tell(s, id, why, None) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "    for (id, why) in s.agent_rows.desk.quit() {\n        tell(s, id, why, None);\n    }",
   "replace": "    for (id, why) in s.agent_rows.desk.quit() {\n        { let _ = (&(s), &(id), &(why), &(None),); };\n    }",
-  "why": "crates/app/src/agent_rows.rs:534 tell(s, id, why, None) does nothing"
+  "why": "crates/app/src/agent_rows.rs:532 tell(s, id, why, None) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "        s.push_toast(toast);",
   "replace": "        { let _ = (&(toast),); };",
-  "why": "crates/app/src/agent_rows.rs:733 s.push_toast(toast) does nothing"
+  "why": "crates/app/src/agent_rows.rs:731 s.push_toast(toast) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "        crate::agent_pill::show_question(s, fid, tx);",
   "replace": "        { let _ = (&(s), &(fid), &(tx),); };",
-  "why": "crates/app/src/agent_rows.rs:742 crate::agent_pill::show_question(s, fid, tx) does nothing"
+  "why": "crates/app/src/agent_rows.rs:740 crate::agent_pill::show_question(s, fid, tx) does nothing"
  },
  {
   "file": "crates/app/src/appearance.rs",
