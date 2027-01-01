@@ -151,15 +151,7 @@ impl State {
             // If a MoveBusy confirmation was dismissed quietly (Ctrl+Tab, context menu, space
             // switch, etc.), drain waiting moves once no modal/switcher/menu is active so we
             // neither strand the queue nor interrupt an active switcher or spin idle frames.
-            if !self.queued_moves.is_empty()
-                && !self.bar.open
-                && self.confirm.is_none()
-                && !self.switcher.is_active()
-                && self.tab_menu.is_none()
-                && self.page_menu.is_none()
-                && self.link_preview.is_none()
-                && self.site_info.is_none()
-            {
+            if !self.queued_moves.is_empty() && !self.blocks_queued_moves() {
                 self.next_queued_move(tx);
                 return true;
             }

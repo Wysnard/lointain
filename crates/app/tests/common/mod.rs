@@ -329,3 +329,39 @@ pub fn type_text_at(rt: &mut Runtime<State>, s: &str, t: &mut f64) {
         rt.frame(dt);
     }
 }
+
+/// Shared Chromium page context menu payload for overlay and surface coordination tests.
+#[allow(dead_code)]
+pub fn page_menu_at(req: u64, tab: u64) -> lointain_engine::PageContextMenu {
+    lointain_engine::PageContextMenu {
+        req,
+        tab,
+        pos: [300.0, 200.0],
+        page_x: 300,
+        page_y: 200,
+        private: false,
+        can_back: true,
+        can_forward: false,
+        is_loading: false,
+        zoom_percent: 125,
+        zoom_can_in: true,
+        zoom_can_out: true,
+        page_url: "https://example.com".into(),
+        link_url: String::new(),
+        source_url: String::new(),
+        selection_text: String::new(),
+        is_editable: false,
+        has_image: false,
+        media_type: 0,
+        native_items: vec![],
+    }
+}
+
+/// Shared Back/Forward history payload for navigation history popover tests.
+#[allow(dead_code)]
+pub fn nav_entries() -> Vec<lointain_engine::NavHistoryEntry> {
+    vec![
+        lointain_engine::NavHistoryEntry { id: 1, url: "https://prev.example/".into(), title: "Previous Page".into() },
+        lointain_engine::NavHistoryEntry { id: 2, url: "https://current.example/".into(), title: "Current Page".into() },
+    ]
+}

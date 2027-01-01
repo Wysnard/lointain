@@ -237,9 +237,9 @@ impl RecoveryState {
     }
 }
 
-/// Compares two URLs ignoring trivial trailing-slash differences.
+/// Compares two URLs after scheme/host/default-port normalization and trailing-slash trimming.
 pub(crate) fn urls_match(a: &str, b: &str) -> bool {
-    a.trim().trim_end_matches('/') == b.trim().trim_end_matches('/')
+    lointain_core::page_op::urls_match(a, b)
 }
 
 /// Computes the bottom-anchored Alpine horizon height in points (`42%` of pane height).

@@ -8,7 +8,14 @@ impl State {
         let active = self.b.current().active;
         match a {
             Action::NewSpace => {
-                self.close_appearance_picker();
+                self.dismiss_for_boundary(crate::surfaces::Boundary::SpaceSwitch);
+                self.focused_tab = None;
+                self.focused_folder = None;
+                self.hovered_folder = None;
+                self.drag_folder_hover = None;
+                self.tab_selection.reset_all();
+                self.interrupt_drag(crate::drag::DragInterrupt::SwitchSpace);
+                self.end_armed = None;
                 let n = self.b.spaces.iter().filter(|s| !s.private).count() + 1;
                 self.b.new_space(&format!("Space {n}"));
                 crate::spaces_footer::reveal_active(self);
@@ -34,15 +41,15 @@ impl State {
             }
             Action::DeleteSpace if self.b.in_private() => self.end_private(),
             Action::DeleteSpace => {
-                self.open_delete_space_popup(self.b.active_space, None, tx);
+                let _ = self.open_delete_space_popup(self.b.active_space, None, tx);
             }
             Action::ArchiveSpace => {
                 // Nothing private goes to the shelf: letting go of that Space ends it.
                 if self.b.in_private() {
-                    self.open_end_private_popup(None, tx);
+                    let _ = self.open_end_private_popup(None, tx);
                 } else {
                     let cur = self.b.active_space;
-                    self.open_archive_space_popup(cur, None, tx);
+                    let _ = self.open_archive_space_popup(cur, None, tx);
                 }
             }
             Action::ForgetUnusedLogins => {
@@ -54,7 +61,7 @@ impl State {
             Action::SignOutSpace => {
                 if !self.b.in_private() {
                     let cur = self.b.active_space;
-                    self.open_sign_out_space_popup(cur, None, tx);
+                    let _ = self.open_sign_out_space_popup(cur, None, tx);
                 }
             }
             Action::Shelf => self.open_shelf(tx),
@@ -83,8 +90,7 @@ impl State {
                 let scope = CommandScope::Appearance;
                 if self.bar.open && self.bar.scope == Some(BarScope::Command(scope)) {
                     self.close_bar(tx);
-                } else {
-                    self.open_bar(BarMode::NewTab, tx);
+                } else if self.try_open_bar(BarMode::NewTab, tx) {
                     self.enter_command_scope(scope);
                     tx.instant();
                 }
@@ -109,7 +115,9 @@ impl State {
                 self.open_welcome();
                 tx.animated();
             }
-            Action::NewTab => self.open_bar(BarMode::NewTab, tx),
+            Action::NewTab => {
+                self.open_bar(BarMode::NewTab, tx);
+            }
             Action::MuteTab => {
                 if let Some(t) = active {
                     self.toggle_tab_mute(t);
@@ -307,7 +315,9 @@ impl State {
                 }
             }
             Action::SplitWith => self.open_split_bar(tx),
-            Action::NewTabInSplit => self.open_bar(BarMode::NewSplit, tx),
+            Action::NewTabInSplit => {
+                self.open_bar(BarMode::NewSplit, tx);
+            }
             Action::FlipSplit => self.flip_split(),
             Action::SwapSplit => self.swap_split(),
             Action::FocusOtherSplit => self.focus_other_split(),
@@ -590,19 +600,15 @@ impl State {
         if let Some((win_num, _, _)) = self.preview_cef_rect.take() {
             self.engine.host(Host::ShowPreview { host_window: win_num, tab: None, rect: [0.0; 4], corner_radius: crate::link_preview::CARD_RADIUS as f64 });
         }
-        if self.preview_overlay_rect.take().is_some()
-            && let Some(w) = &self.preview_window
-        {
-            crate::overlay::place(w, None, false);
-        }
+        self.overlays.hide_panel(crate::Overlay::Preview);
     }
 
     pub(super) fn hide_quick_window(&mut self) {
         if let Some((win_num, _, _)) = self.quick_cef_rect.take() {
             self.engine.host(Host::ShowPreview { host_window: win_num, tab: None, rect: [0.0; 4], corner_radius: crate::link_preview::CARD_RADIUS as f64 });
         }
-        if self.quick_window_rect.take().is_some()
-            && let Some(w) = &self.quick_window
+        if self.overlays.take_rect(crate::Overlay::Quick).is_some()
+            && let Some(w) = self.overlays.window(crate::Overlay::Quick)
         {
             let _ = crate::overlay::show_quick_window(self.engine.as_mut(), w, None);
         }
@@ -612,6 +618,12 @@ impl State {
     /// Never creates a sidebar tab, history visit, or session entry until promoted.
     pub fn open_link_preview(&mut self, from: Option<TabId>, url: &str, private: bool, tx: &mut Tx) {
         if url::is_internal(url) || !lointain_core::link_preview::is_web_url(url) {
+            return;
+        }
+        if private && self.b.private_space().is_none() {
+            return;
+        }
+        if !self.prepare_open(crate::surfaces::Surface::LinkPreview, tx) {
             return;
         }
         let opener = from
@@ -632,13 +644,6 @@ impl State {
 
         // Replace any existing in-app preview cleanly without leaking its CEF browser.
         self.close_link_preview_quiet();
-        self.peek.hide_now();
-        self.hover_preview.dismiss_hard();
-        self.dismiss_tab_menu_quiet();
-        self.dismiss_page_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        self.close_site_info();
-        self.close_zoom_popover();
 
         let key = self.alloc_preview_key();
         let clean = url::strip_pdf_navpanes(url);
@@ -892,6 +897,14 @@ impl State {
         if self.confirm.is_some() && (lointain_core::keys::page_first(id) || matches!(id, "space.let_go" | "agent.open")) {
             return;
         }
+        // Late page shortcuts must not switch Space or session behind an open question (keep `app.quit`).
+        if self.confirm.is_some()
+            && self.surface_origin == crate::surfaces::OpenOrigin::ChromiumEvent
+            && (space_number(id).is_some()
+                || matches!(id, "space.next" | "space.prev" | "space.new" | "space.delete" | "private.open"))
+        {
+            return;
+        }
         // The open bar's digits run its rows (`bar_numbers.rs`). One that reaches here was pressed
         // while Chromium held the keys for a moment: it goes to no tab.
         if self.bar.open && self.bar.mode != BarMode::Find && tab_number(id).is_some() {
@@ -906,19 +919,13 @@ impl State {
             "agent.open" | "agent.look" => crate::agent_pill::toggle(self, tx),
             "page.copy_url" => self.copy_active_url(true, tx),
             "bar.open" => {
-                if self.bar.open && self.bar.mode == BarMode::Find {
-                    crate::find::stop_active(self);
-                    self.open_bar(BarMode::NewTab, tx);
-                } else if self.bar.open {
+                if self.bar.open && self.bar.mode != BarMode::Find {
                     self.close_bar(tx);
                 } else {
                     self.open_bar(BarMode::NewTab, tx);
                 }
             }
             "bar.edit" => {
-                if self.bar.open && self.bar.mode == BarMode::Find {
-                    crate::find::stop_active(self);
-                }
                 self.open_bar(BarMode::Edit, tx);
             }
             "tab.reopen" => self.reopen(),
@@ -944,10 +951,9 @@ impl State {
 
     /// Opens the in-place Downloads sidebar view without leaving the current web page.
     pub fn open_downloads_drawer(&mut self, tx: &mut rune::Tx) {
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.close_zoom_popover();
-        self.close_nav_history();
+        if !self.prepare_open(crate::surfaces::Surface::DownloadsDrawer, tx) {
+            return;
+        }
         if !self.sidebar {
             self.sidebar = true;
             self.sidebar_shown = 1.0;

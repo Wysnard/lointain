@@ -9,11 +9,12 @@ GLOBAL FLAGS:
   --headless           Run page commands in hidden Chromium (no focus stolen)
   --session <NAME>     Use a persistent headless Chromium session
   --tab <ID>           Target a specific tab id
-  --timeout <SECS>     Timeout in seconds (default: 15)
+  --timeout <SECS>     Timeout in seconds (default: 15, max: 60)
 
 LIVE BROWSER CONTROL:
   status               Show running status, active space, and active tab
-  open <url>           Open a URL in a new tab [--space NAME] [--private] [--background]
+  open <url>           Open a URL in a new tab (returns at once; use goto to wait for load)
+                       [--space NAME] [--private] [--background]
   tabs                 List open tabs [--space NAME] [--all]
   focus <tab-id>       Switch to a tab
   close [tab-id]       Close a tab (default: active tab)
@@ -52,7 +53,7 @@ PAGE AUTOMATION (live tab by default, or --headless / --session <name>):
   eval [--url U] <js>  Evaluate JavaScript and print the result
   text [url]           Extract page text [--selector CSS]
   screenshot [url]     Capture PNG screenshot [-o path.png] [--full-page]
-  wait <cond>          Wait for --selector CSS | --text STR | --url SUBSTR | --ms N
+  wait <cond>          Wait for --selector CSS | --text STR | --url SUBSTR | --ms N (max 60000)
 
 APP & CONFIG:
   launch [url...]      Launch Lointain.app [--background] [--fresh]

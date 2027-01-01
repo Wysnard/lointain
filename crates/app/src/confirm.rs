@@ -330,11 +330,16 @@ impl State {
         if self.b.in_private() || !self.b.space(space).is_some_and(|s| !s.private) {
             return false;
         }
+        if self.would_refuse_open(crate::surfaces::Surface::Confirm) {
+            return false;
+        }
         if !self.b.can_archive_normal() {
             self.notify("The last Space stays: make another one first");
             return false;
         }
-        self.prepare_for_confirm(tx);
+        if !self.prepare_for_confirm(tx) {
+            return false;
+        }
         self.confirm = Some(SpaceConfirm::Archive { space, return_focus });
         self.show_confirm_overlay(tx);
         true
@@ -344,11 +349,16 @@ impl State {
     /// empty session holds nothing to lose: it ends at once.
     pub fn open_end_private_popup(&mut self, return_focus: Option<String>, tx: &mut Tx) -> bool {
         let Some(sp) = self.b.private_space().and_then(|id| self.b.space(id)) else { return false };
+        if self.would_refuse_open(crate::surfaces::Surface::Confirm) {
+            return false;
+        }
         if sp.is_empty() {
             self.end_private();
             return false;
         }
-        self.prepare_for_confirm(tx);
+        if !self.prepare_for_confirm(tx) {
+            return false;
+        }
         self.confirm = Some(SpaceConfirm::EndPrivate { return_focus });
         self.show_confirm_overlay(tx);
         true
@@ -360,7 +370,9 @@ impl State {
         if self.b.in_private() || self.shelf_name(item).is_none() {
             return false;
         }
-        self.prepare_for_confirm(tx);
+        if !self.prepare_for_confirm(tx) {
+            return false;
+        }
         self.confirm = Some(SpaceConfirm::DeleteShelved { item, return_filter, return_focus });
         self.show_confirm_overlay(tx);
         true
@@ -372,11 +384,16 @@ impl State {
         if self.b.in_private() || !self.b.space(space).is_some_and(|s| !s.private) {
             return false;
         }
+        if self.would_refuse_open(crate::surfaces::Surface::Confirm) {
+            return false;
+        }
         if !self.b.can_archive_normal() {
             self.notify("The last Space stays: make another one first");
             return false;
         }
-        self.prepare_for_confirm(tx);
+        if !self.prepare_for_confirm(tx) {
+            return false;
+        }
         self.confirm = Some(SpaceConfirm::DeleteSpace { space, return_focus });
         self.show_confirm_overlay(tx);
         true
@@ -388,7 +405,9 @@ impl State {
         if !self.b.space(space).is_some_and(|s| !s.private) {
             return false;
         }
-        self.prepare_for_confirm(tx);
+        if !self.prepare_for_confirm(tx) {
+            return false;
+        }
         self.confirm = Some(SpaceConfirm::SignOut { space, return_focus });
         self.show_confirm_overlay(tx);
         true
@@ -396,25 +415,35 @@ impl State {
 
     /// Asks before forgetting kept logins (Settings → Spaces and logins, the bar).
     pub(crate) fn open_forget_jars_popup(&mut self, jars: Vec<(String, u64)>, return_focus: Option<String>, tx: &mut Tx) {
+        if self.would_refuse_open(crate::surfaces::Surface::Confirm) {
+            return;
+        }
         if jars.is_empty() {
             self.notify("No unused logins: every set belongs to a Space");
             return;
         }
-        self.prepare_for_confirm(tx);
+        if !self.prepare_for_confirm(tx) {
+            return;
+        }
         self.confirm = Some(SpaceConfirm::ForgetJars { jars, return_focus });
         self.show_confirm_overlay(tx);
     }
 
     /// Asks before a move between Spaces reloads a busy page (see `jars.rs`).
+    /// Answers our own `Command::AskBusy` (app-initiated), so explicitly uses `WindowUi`.
     pub(crate) fn open_move_busy_popup(&mut self, op: crate::jars::MoveOp, title: String, why: String, dst: String, others: usize, tx: &mut Tx) {
-        self.prepare_for_confirm(tx);
+        if !self.prepare_open_with_origin(crate::surfaces::Surface::Confirm, crate::surfaces::OpenOrigin::WindowUi, tx) {
+            return;
+        }
         self.confirm = Some(SpaceConfirm::MoveBusy { op, title, why, dst, others });
         self.show_confirm_overlay(tx);
     }
 
     /// Opens the answer of the task on `fid` over the page.
     pub(crate) fn open_answer_popup(&mut self, fid: lointain_core::FolderId, tx: &mut Tx) {
-        self.prepare_for_confirm(tx);
+        if !self.prepare_for_confirm(tx) {
+            return;
+        }
         self.confirm = Some(SpaceConfirm::Answer { folder: fid });
         self.engine.send(lointain_engine::Command::FocusUi);
         crate::sync_bar_overlay(self, false, tx);
@@ -430,24 +459,8 @@ impl State {
         self.notify_success("Answer copied");
     }
 
-    fn prepare_for_confirm(&mut self, tx: &mut Tx) {
-        if self.bar.open {
-            self.close_bar(tx);
-        }
-        self.close_link_preview_quiet();
-        self.peek.hide_now();
-        self.dismiss_tab_menu_quiet();
-        self.dismiss_page_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        self.hover_preview.dismiss_hard();
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.close_zoom_popover();
-        self.close_nav_history();
-        self.open_menu.close();
-        self.renaming = None;
-        self.clear_new_space();
-        self.folder_editor = None;
+    fn prepare_for_confirm(&mut self, tx: &mut Tx) -> bool {
+        self.prepare_open(crate::surfaces::Surface::Confirm, tx)
     }
 
     fn show_confirm_overlay(&mut self, tx: &mut Tx) {

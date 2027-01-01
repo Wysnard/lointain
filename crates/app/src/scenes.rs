@@ -1526,6 +1526,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("markers-inline-editor", |s| {
         demo_markers(s);
         s.folder_editor = Some(state::FolderEditor {
+            space: s.b.active_space,
             folder: None,
             section: lointain_core::Section::Kept,
             initial_tabs: vec![],

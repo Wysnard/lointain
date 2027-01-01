@@ -52,6 +52,8 @@ pub struct Docs {
     /// The menu it is picked in is open, and in it the picker for any other colour.
     pub theme_open: bool,
     pub any_colour: bool,
+    /// Document scroll offset when the theme popover opened from the sticky header.
+    pub theme_scroll_y: f32,
     /// Air in the light, in the dark, or as the visitor's system is. Private Night has one look.
     pub scheme: Appearance,
     /// The system is dark, as `page::view` last read it.
@@ -133,6 +135,7 @@ impl Default for Docs {
             colour: Picked::new(&web::read_colour()),
             theme_open: false,
             any_colour: false,
+            theme_scroll_y: 0.0,
             scheme: web::read_scheme(),
             system_dark: Default::default(),
             look_kept: None,
@@ -305,13 +308,18 @@ impl Docs {
     }
 
     /// Remembers the look for the next visit, once it is another. The picker changes the colour by
-    /// itself, so this is asked after everything that happens.
-    fn keep_look(&mut self) {
+    /// itself, so this is asked after everything that happens. Snaps the frame instantly so the
+    /// WebGPU canvas and sticky DOM header/sidebars switch looks in lockstep with zero tearing.
+    fn keep_look(&mut self, tx: &mut Tx) {
         let same = self.look_kept.as_ref().is_some_and(|(night, scheme, colour)| (*night, *scheme, colour.as_str()) == (self.night, self.scheme, self.colour.hex()));
         if !same {
+            let had_look = self.look_kept.is_some();
             self.look_kept = Some((self.night, self.scheme, self.colour.hex().to_string()));
             web::write_look(self.night, self.scheme, self.colour.hex());
             self.wear();
+            if had_look {
+                tx.instant();
+            }
         }
     }
 
@@ -420,7 +428,7 @@ const TITLES: &[u8] = include_bytes!("../assets/Gelasio-Titles.ttf");
 
 /// Brings the titles' serif along, once, and settles the lists a swipe moved.
 fn poll(s: &mut Docs, clock: f64, tx: &mut Tx) -> bool {
-    s.keep_look();
+    s.keep_look(tx);
     let mut moved = !std::mem::replace(&mut s.serif, true);
     if moved {
         tx.add_static_font(TITLES);
@@ -1175,5 +1183,41 @@ mod tests {
         // Focus stays in the filter after the first Escape so the visitor can type again right away.
         "sw".chars().for_each(|c| press(&mut rt, Key::Text(c.to_string())));
         assert_eq!(rt.state.filter.text, "sw");
+    }
+
+    #[test]
+    fn theme_popover_opens_below_sticky_header_when_scrolled() {
+        let mut rt = app().headless_runtime((1200.0, 3000.0), Env::new(false, 1.0));
+        rt.frame(1.0);
+        // At scrollY == 0, opening Theme places the popover cleanly 4px below the 57px header hairline.
+        rt.click("theme");
+        rt.frame(1.0);
+        rt.frame(1.0);
+        assert!(rt.state.theme_open);
+        let at_top = rt.presented("theme-menu").expect("theme popover mounted at top").0;
+        assert!(
+            (at_top[1] - (page::TOP_HEIGHT + 4.0)).abs() <= 1.0,
+            "at scrollY=0 popover opens 4px below 57px header at y=61: {at_top:?}"
+        );
+        press(&mut rt, Key::Escape);
+        assert!(!rt.state.theme_open);
+        assert_eq!(rt.state.theme_scroll_y, 0.0);
+
+        // When scrolled 1200px down, the Theme popover opens directly below the 57px sticky header
+        // inside the viewport (y = 1200 + 57 + 4 = 1261), not offscreen at the top of the document.
+        rt.update(|s, _| {
+            s.theme_open = true;
+            s.theme_scroll_y = 1200.0;
+        });
+        rt.frame(1.0);
+        rt.frame(1.0);
+        let scrolled = rt.presented("theme-menu").expect("theme popover mounted while scrolled").0;
+        assert!(
+            (scrolled[1] - (1200.0 + page::TOP_HEIGHT + 4.0)).abs() <= 1.0,
+            "scrolled popover must sit 4px below sticky header at y=1261, got {scrolled:?}"
+        );
+        press(&mut rt, Key::Escape);
+        assert!(!rt.state.theme_open);
+        assert_eq!(rt.state.theme_scroll_y, 0.0);
     }
 }
