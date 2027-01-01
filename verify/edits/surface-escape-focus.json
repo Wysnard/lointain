@@ -196,5 +196,17 @@
     "find": "            self.bar.open = false;\n            crate::agent_pill::uncovered(self);\n",
     "replace": "            self.bar.open = false;\n",
     "why": "ending private browsing over the bar lets the card take a press at once"
+  },
+  {
+    "file": "crates/app/src/agent_pill.rs",
+    "find": "    once_ready(move |s, tx| {\n        if s.pills.changed.is_some_and(|at| now(s, tx) - at < STOP_SECS) {",
+    "replace": "    (move |s: &mut State, tx: &mut Tx| {\n        if s.pills.changed.is_some_and(|at| now(s, tx) - at < STOP_SECS) {",
+    "why": "Stop takes a press just after the bar goes from over the card"
+  },
+  {
+    "file": "crates/app/src/agent_pill.rs",
+    "find": ".small().press(once_ready(|s, tx| {",
+    "replace": ".small().press((|s: &mut State, tx: &mut Tx| {",
+    "why": "the cross of what waits takes a press just after the bar goes"
   }
 ]
