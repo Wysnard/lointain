@@ -477,6 +477,8 @@ pub fn answer_words(s: &mut State, fid: FolderId, id: u64, words: &str, clock: f
     let Some(ending) = s.agent_rows.desk.say(fid, id, ms(clock)) else { return false };
     s.agent_rows.now_ms = ms(clock);
     s.agent_rows.answered.insert(fid, (agent_row::agent_text(&words, agent_row::MAX_STEP), ms(clock)));
+    // Words are no yes, and end an older one, as the No button does.
+    crate::agent_task::grant(s, fid, None, vec![], None, ms(clock));
     tell(s, id, ending, Some(words));
     true
 }

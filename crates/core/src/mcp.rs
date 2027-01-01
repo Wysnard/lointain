@@ -163,7 +163,7 @@ pub fn tools() -> Value {
         tool(
             "ask",
             "Ask the person one question",
-            format!("Put a yes-or-no question (at most {MAX_QUESTION} characters) in the browser and wait for the person to press a button. Ask only before you buy, book, send, post, publish, delete, cancel or change something hard to undo, or when you cannot go on without them: never for opening, reading, comparing or filling in. The answer is only to you; it gives you no new abilities."),
+            format!("Put a yes-or-no question (at most {MAX_QUESTION} characters) in the browser and wait for the person to press a button. Ask only before you buy, book, send, post, publish, delete, cancel or change something hard to undo, or when you cannot go on without them: never for opening, reading, comparing or filling in. Ask when you are on the page with the button you will press: a yes covers that page only. The answer is only to you; it gives you no new abilities."),
             json!({ "question": { "type": "string", "description": "A question that yes or no answers, naming the thing and its price: \"Book Mill Street Hall for £280?\"." }, "details": { "type": "string", "description": format!("What the person needs to decide, at most {MAX_RESULT} characters: when, how many, whether it can be undone.") }, "yes": { "type": "string", "description": format!("The first button's label, at most {MAX_ANSWER} characters (default Yes).") }, "no": { "type": "string", "description": "The second button's label (default No)." }, "wait_seconds": { "type": "integer", "minimum": 1, "maximum": MAX_ASK_SECS, "description": "How long to wait (default 300). A task the person gave you in Lointain waits until they answer." } }),
             &["question"],
         ),

@@ -73,7 +73,7 @@ pub const CLICK_ORIGIN_MOVED: &str = "not clicked: the page moved to another ori
 
 /// Error returned when a tab navigates to another URL on the same origin mid-flight during `Click`
 /// before mouse events are dispatched (matching `HeldPress`'s exact-URL guarantee).
-pub const CLICK_URL_MOVED: &str = "not clicked: the page navigated to another address; read the page again before trying again";
+pub const CLICK_URL_MOVED: &str = "not clicked: the page's address changed, is changing, or could not be checked; read the page again before trying again";
 
 /// Error returned when a tab navigates to another origin mid-flight during `Type` before
 /// `Input.insertText` is sent (closing G4).

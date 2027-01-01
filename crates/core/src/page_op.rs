@@ -1417,6 +1417,9 @@ mod tests {
         assert_eq!(state(true).answer_address(true, &gone).as_deref(), Some("https://a.example/"));
         assert_eq!(state(true).answer_address(false, "context destroyed").as_deref(), Some(""));
         assert_eq!(state(false).answer_address(true, &here), None, "no Enter follows");
+        let insert = PageOp::TypeInsert { cdp_id: 1, tab: 1, target: "#q".into(), submit: true, tag: String::new(), deadline_ms: 1 };
+        assert_eq!(insert.action_guard_stage(1, true), Some(ActionGuardStage::BeforeSubmitEnter));
+        assert_eq!(insert.action_guard_stage(1, false), None, "text that did not go in ends the command by itself");
     }
 
     #[test]

@@ -427,9 +427,15 @@
  },
  {
   "file": "crates/app/src/agent_rows.rs",
-  "find": "    crate::agent_task::grant(s, fid, covers, told, asked_host, ms(clock));",
-  "replace": "    { let _ = (&(s), &(fid), &(covers), &(told), &(asked_host), &(ms(clock)),); };",
-  "why": "crates/app/src/agent_rows.rs:456 crate::agent_task::grant(s, fid, covers, told, asked_host, ms(clock)) does nothing"
+  "find": "    crate::agent_task::grant(s, fid, covers, told, asked_on, ms(clock));",
+  "replace": "    { let _ = (&(s), &(fid), &(covers), &(told), &(asked_on), &(ms(clock)),); };",
+  "why": "crates/app/src/agent_rows.rs:457 crate::agent_task::grant(s, fid, covers, told, asked_on, ms(clock)) does nothing"
+ },
+ {
+  "file": "crates/app/src/agent_rows.rs",
+  "find": "    crate::agent_task::grant(s, fid, None, vec![], None, ms(clock));",
+  "replace": "    { let _ = (&(s), &(fid), &(ms(clock)),); };",
+  "why": "crates/app/src/agent_rows.rs:481 crate::agent_task::grant(s, fid, None, vec![], None, ms(clock)) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
