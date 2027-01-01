@@ -136,7 +136,9 @@ fn a_running_agents_clock_redraws_only_when_its_time_changes() {
 #[test]
 fn an_agents_task_wakes_the_app_only_when_something_is_due() {
     let (mut rt, _) = page_open();
-    let fid = lointain::agent_task::ask(&mut rt.state, "Find the last ferry to Morrowmere", 0.0).expect("a task");
+    // Part way through a second, as a real task starts: its clock then changes off the frame clock's.
+    let at = rt.clock() + 0.25;
+    let fid = lointain::agent_task::ask(&mut rt.state, "Find the last ferry to Morrowmere", at).expect("a task");
     rt.update(|_, tx| tx.animated());
     // Past the longest wake it asks for, then the frames that come due in two seconds of them.
     let due = |rt: &mut Runtime<State>| {
@@ -151,7 +153,8 @@ fn an_agents_task_wakes_the_app_only_when_something_is_due() {
             .count()
     };
     let working = due(&mut rt);
-    assert!(working <= 3, "a working agent's clock changes once a second, and {working} of 240 frames had a wake due");
+    // Two seconds: up to two wakes around each change of the run's clock.
+    assert!(working <= 6, "a working agent had a wake due on {working} of 240 frames");
     lointain::agent_task::tell(&mut rt.state, fid, lointain::agent_proc::Msg::Over(Ok("At 17:45.".into())));
     let answered = due(&mut rt);
     assert!(answered <= 1, "after the answer {answered} of 240 frames had a wake due");
