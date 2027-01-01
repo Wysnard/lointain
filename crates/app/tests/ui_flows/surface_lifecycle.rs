@@ -3004,6 +3004,12 @@ fn a_kept_folder_draft_asks_for_the_keys_back_only_while_its_field_had_them_last
         });
         press(&mut rt, Key::Text("s".into()));
         assert!(rt.state.has_kept_folder_editor_in_active_space(), "{case}: typed in, so it has the keys");
+        // Asking for the same editor again also gives it the claim, without a focus change.
+        rt.update(|s, _| {
+            s.dismiss_for_teardown(lointain::surfaces::Teardown::PageFocused);
+        });
+        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
+        assert!(rt.state.has_kept_folder_editor_in_active_space(), "{case}: asked for again");
     }
 }
 
