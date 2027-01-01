@@ -19,14 +19,14 @@ every defect
   killed    crates/app/src/held.rs:257  edit: dropping one Space's jar wrongly releases other Spaces' held pages. exit 101
   killed    crates/app/src/held.rs:434  edit: LoadFailed on a held page fails to release it. exit 101
   killed    crates/app/src/held.rs:415  edit: late events for released held keys leak past on_held_event. exit 101
-  killed    crates/app/src/page_lifecycle.rs:164  edit: detach_for_hold holds a failed recovery page instead of closing it. exit 101
-  killed    crates/app/src/page_lifecycle.rs:306  edit: forget_tab clears download_jars breaking Retry jar preservation. exit 101
+  killed    crates/app/src/page_lifecycle.rs:166  edit: detach_for_hold holds a failed recovery page instead of closing it. exit 101
+  killed    crates/app/src/page_lifecycle.rs:308  edit: forget_tab clears download_jars breaking Retry jar preservation. exit 101
   killed    crates/app/src/agent_task.rs:784  edit: agent_task fails to sync Host::RunTabs after close/undo. exit 101
-  killed    crates/app/src/state/actions.rs:629  edit: replacing LinkPreview leaks previous preview without CloseTab. exit 101
-  killed    crates/app/src/page_lifecycle.rs:250  edit: promote_preview_page ignores jar mismatch. exit 101
-  killed    crates/app/src/page_lifecycle.rs:281  edit: rehome_pages drops visible moved tabs without recreating them in their new jar. exit 101
-  killed    crates/app/src/page_lifecycle.rs:381  edit: teardown_private_pages sends EndPrivate before closing held private pages. exit 101
-  killed    crates/app/src/state/events.rs:45  edit: late Event::Url for a slept or closed tab is no longer ignored. exit 101
+  killed    crates/app/src/state/actions.rs:641  edit: replacing LinkPreview leaks previous preview without CloseTab. exit 101
+  killed    crates/app/src/page_lifecycle.rs:252  edit: promote_preview_page ignores jar mismatch. exit 101
+  killed    crates/app/src/page_lifecycle.rs:283  edit: rehome_pages drops visible moved tabs without recreating them in their new jar. exit 101
+  killed    crates/app/src/page_lifecycle.rs:385  edit: teardown_private_pages sends EndPrivate before closing held private pages. exit 101
+  killed    crates/app/src/state/events.rs:47  edit: late Event::Url for a slept or closed tab is no longer ignored. exit 101
   killed    crates/app/src/page_lifecycle.rs:126  edit: sleep_live_page leaks recovery state instead of clearing it. exit 101
   killed    crates/app/src/page_lifecycle.rs:62  edit: detach_page_ui clears find.tab without resetting find.found/searched, breaking Find on cross-jar move and close. exit 101
   killed    crates/app/src/held.rs:93  edit: RestoredPage::from drops restored nav/secure/zoom metadata on PromoteTab. exit 101
@@ -34,16 +34,16 @@ every defect
   killed    crates/app/src/page_lifecycle.rs:62  edit: detach_page_ui leaks hovered link_status on sleep/hold/close. exit 101
   killed    crates/app/src/page_lifecycle.rs:64  edit: detach_page_ui leaves stale site_info and zoom_popover open across Undo swap and rehome. exit 101
   killed    crates/app/src/sleep.rs:165  edit: Sleep::woke leaves newer page's pending snapping sleep alive after kept-link Undo swap. exit 101
-  killed    crates/app/src/page_lifecycle.rs:154  edit: detach_for_hold leaks failed page's owed History visit onto the restored draft. exit 101
-  killed    crates/app/src/page_lifecycle.rs:251  edit: promote_preview_page drops promoted preview's secure lock. exit 101
+  killed    crates/app/src/page_lifecycle.rs:156  edit: detach_for_hold leaks failed page's owed History visit onto the restored draft. exit 101
+  killed    crates/app/src/page_lifecycle.rs:253  edit: promote_preview_page drops promoted preview's secure lock. exit 101
   killed    crates/app/src/audio.rs:170  edit: restore_sound leaves newer page's speaker icon and mute on a silent restored draft. exit 101
-  killed    crates/app/src/page_lifecycle.rs:236  edit: install_restored_page leaves newer page's hover preview thumbnail on the restored draft. exit 101
-  killed    crates/app/src/page_lifecycle.rs:224  edit: install_restored_page leaves newer page's favicon when restored draft had none. exit 101
+  killed    crates/app/src/page_lifecycle.rs:238  edit: install_restored_page leaves newer page's hover preview thumbnail on the restored draft. exit 101
+  killed    crates/app/src/page_lifecycle.rs:226  edit: install_restored_page leaves newer page's favicon when restored draft had none. exit 101
   killed    crates/app/src/shelf.rs:198  edit: reopen_closed leaves neighbour LinkPreview open over reopened tab. exit 101
   killed    crates/app/src/page_lifecycle.rs:106  edit: a LinkPreview outlives the page it came from leaving the view. exit 101
   killed    crates/app/src/page_lifecycle.rs:106  edit: any move or Undo closes an open LinkPreview. exit 101
   killed    crates/app/src/page_lifecycle.rs:110  edit: a LinkPreview that stays is not given the keys back. exit 101
   killed    crates/app/src/drag.rs:726  edit: a move or Undo gives the keys to the page under an open LinkPreview. exit 101
   killed    crates/app/src/drag.rs:807  edit: an Undo that asks for no keys leaves them with the notice, not the LinkPreview. exit 101
-  killed    crates/app/src/tab_menu.rs:1536  edit: a menu move of a background tab takes the keys from an open LinkPreview. exit 101
-  killed    crates/app/src/state/tabs.rs:89  edit: a Space coming back leaves the LinkPreview open over it. exit 101
+  killed    crates/app/src/tab_menu.rs:1477  edit: a menu move of a background tab takes the keys from an open LinkPreview. exit 101
+  killed    crates/app/src/state/tabs.rs:94  edit: a Space coming back leaves the LinkPreview open over it. exit 101
