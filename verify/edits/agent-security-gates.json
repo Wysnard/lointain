@@ -121,8 +121,8 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "        let serving = tag.as_ref().map(|(token, tab)| Serving::start(token.clone(), *tab));",
-  "replace": "        let serving = tag.as_ref().map(|_| ());",
+  "find": "        let serving = tag.clone().map(Serving::start);",
+  "replace": "        let serving: Option<Serving> = None;",
   "why": "a press allowed by a yes serves no run, so its answer is not a read"
  },
  {
@@ -196,5 +196,35 @@
   "find": "ActionGuardDecision::Proceed => agent_policy::check_answer_address(stage, &guard.pin, op.answer_address(ok, result).as_deref()),",
   "replace": "ActionGuardDecision::Proceed => ActionGuardDecision::Proceed,",
   "why": "an address changed on focus is missed: Chromium reports it after the page's answer"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "                && tab_is_busy(s, tx, tab)\n",
+  "replace": "                && tab_is_busy(s, tx, tab)\n                && false\n",
+  "why": "two commands act on one page at once: the second moves the focus before the first one's Enter"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "        tick_ops(s, tx);\n        busy()\n",
+  "replace": "        busy()\n",
+  "why": "a tab stays taken by a command that is out of time or whose caller left"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "            if caller.as_ref().is_some_and(|gone| gone.load(Ordering::Acquire)) {",
+  "replace": "            if action_guard.as_ref().is_some_and(|g| g.caller.load(Ordering::Acquire)) {",
+  "why": "a goto whose caller left keeps the tab until it times out"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "            if page_gone(&req, event).is_some() =>",
+  "replace": "            if false && page_gone(&req, event).is_some() =>",
+  "why": "a press waits for an answer, or a yes, on a page that crashed"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "let only_on = action_guard.as_ref().and_then(|g| g.pin.only_on());",
+  "replace": "let only_on: Option<String> = None;",
+  "why": "an approved press clicks or empties a field inside another page"
  }
 ]

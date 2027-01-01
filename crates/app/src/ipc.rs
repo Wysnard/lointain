@@ -547,6 +547,8 @@ enum ActiveOp {
         origin: Instant,
         read_run: Option<ReadRun>,
         action_guard: Option<ActionGuard>,
+        /// Whoever asked, where the socket watches for them going.
+        caller: Option<Arc<AtomicBool>>,
         reply: mpsc::Sender<IpcResponse>,
     },
     /// An agent is about to press something: the page is asked what it is.
@@ -627,9 +629,17 @@ impl ActiveOp {
     }
 }
 
-/// The agent run an op serves: its token and the tab it acts on (none for a plain wait). Memory
-/// only, like the token itself.
-type RunTag = Option<(String, Option<TabId>)>;
+/// The agent run an op serves: its token and the tab it is for (none for a plain wait). Memory only,
+/// like the token itself.
+#[derive(Clone)]
+struct Tag {
+    token: String,
+    tab: Option<TabId>,
+    /// Its command acts on the page, so the tab is its own until the op is over ([`tab_is_busy`]).
+    acts: bool,
+}
+
+type RunTag = Option<Tag>;
 
 thread_local! {
     static OPS: std::cell::RefCell<Vec<(RunTag, ActiveOp)>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -704,7 +714,7 @@ fn note_agent_read(s: &mut State, fid: lointain_core::FolderId, tab: TabId, toke
 /// such element, a button that would pay), so the run has read it.
 fn note_refused_press(s: &mut State, fid: lointain_core::FolderId, req: &IpcRequest) {
     let (IpcRequest::Click { tab: Some(tab), .. } | IpcRequest::Type { tab: Some(tab), .. }) = req else { return };
-    if let Some((token, _)) = SERVING.with(|r| r.borrow().clone()) {
+    if let Some(Tag { token, .. }) = SERVING.with(|r| r.borrow().clone()) {
         note_agent_read(s, fid, TabId(*tab), &token);
     }
 }
@@ -715,8 +725,8 @@ fn note_refused_press(s: &mut State, fid: lointain_core::FolderId, req: &IpcRequ
 struct Serving(RunTag);
 
 impl Serving {
-    fn start(token: String, tab: Option<TabId>) -> Serving {
-        Serving(SERVING.with(|r| r.borrow_mut().replace((token, tab))))
+    fn start(tag: Tag) -> Serving {
+        Serving(SERVING.with(|r| r.borrow_mut().replace(tag)))
     }
 }
 
@@ -743,6 +753,17 @@ fn push_op(op: ActiveOp) {
     HAS_ACTIVE_OPS.set(true);
 }
 
+/// Whether a command that acts on the page of `tab` is under way. There is no lock to forget: the ops
+/// in flight say so themselves, and one that ends, however it does, leaves the list. Those that are
+/// over and not yet swept (out of time, their caller gone) are swept first.
+fn tab_is_busy(s: &mut State, tx: &mut Tx, tab: TabId) -> bool {
+    let busy = || OPS.with(|o| o.borrow().iter().any(|(tag, _)| tag.as_ref().is_some_and(|t| t.acts && t.tab == Some(tab))));
+    busy() && {
+        tick_ops(s, tx);
+        busy()
+    }
+}
+
 /// Ends every op whose run is over or whose tab left the run's folder: an agent learns nothing
 /// more about a page once its token stops reaching it.
 fn drop_lapsed_ops(s: &mut State) {
@@ -752,8 +773,8 @@ fn drop_lapsed_ops(s: &mut State) {
         for (tag, op) in ops {
             let live = match &tag {
                 None => true,
-                Some((token, Some(tab))) => s.runs.reaches_tab(token, *tab, &s.b),
-                Some((token, None)) => s.runs.folder(token, &s.b).is_some(),
+                Some(Tag { token, tab: Some(tab), .. }) => s.runs.reaches_tab(token, *tab, &s.b),
+                Some(Tag { token, tab: None, .. }) => s.runs.folder(token, &s.b).is_some(),
             };
             if live {
                 kept.push((tag, op));
@@ -779,7 +800,7 @@ fn step_ops(mut step: impl FnMut(ActiveOp, &mut Vec<ActiveOp>)) {
     for (tag, op) in ops {
         let mut stepped = Vec::new();
         // What a step starts (a press after its yes) serves the same run.
-        let serving = tag.as_ref().map(|(token, tab)| Serving::start(token.clone(), *tab));
+        let serving = tag.clone().map(Serving::start);
         step(op, &mut stepped);
         drop(serving);
         next_ops.extend(stepped.into_iter().map(|o| (tag.clone(), o)));
@@ -887,13 +908,14 @@ fn start_page_op_raw(
     tab: u64,
     req: PageRequest,
     action_guard: Option<ActionGuard>,
+    caller: Option<Arc<AtomicBool>>,
     reply: mpsc::Sender<IpcResponse>,
 ) -> (Option<ActiveOp>, Option<Duration>) {
     let origin = Instant::now();
     let is_snapshot = matches!(req, PageRequest::Snapshot { .. });
     let when_answered = agent_policy::answer_carries_page_words(&req);
     let read_run = if when_answered || agent_policy::is_page_request_read(&req) {
-        SERVING.with(|r| r.borrow().clone()).and_then(|(tok, t)| {
+        SERVING.with(|r| r.borrow().clone()).and_then(|Tag { token: tok, tab: t, .. }| {
             let fid = s.runs.folder(&tok, &s.b)?;
             let read_tab = t.unwrap_or(TabId(tab));
             let url = s.b.tab(read_tab).map(|tb| tb.url.clone()).unwrap_or_default();
@@ -903,15 +925,17 @@ fn start_page_op_raw(
         None
     };
     let timeout_override = OP_TIMEOUT.get();
-    let (next, effects) = PageOp::start_with_timeout(tab, req, timeout_override, 0, &mut next_cdp_id);
+    let only_on = action_guard.as_ref().and_then(|g| g.pin.only_on());
+    let (next, effects) = PageOp::start_with_timeout(tab, req, timeout_override, only_on.as_deref(), 0, &mut next_cdp_id);
     let wake = apply_page_effects(s, effects, is_snapshot, &read_run, &reply);
-    let active = next.map(|op| ActiveOp::Page { op, origin, read_run, action_guard, reply });
+    let active = next.map(|op| ActiveOp::Page { op, origin, read_run, action_guard, caller, reply });
     (active, wake)
 }
 
 /// Starts a [`PageOp`], pushes it onto `OPS` if still in flight, and arms `tx.wake_after`.
 fn start_page_op(s: &mut State, tx: &mut Tx, tab: u64, req: PageRequest, reply: mpsc::Sender<IpcResponse>) {
-    let (active, wake) = start_page_op_raw(s, tab, req, None, reply);
+    let caller = CALLER.with(|c| c.borrow().clone());
+    let (active, wake) = start_page_op_raw(s, tab, req, None, caller, reply);
     if let Some(op) = active {
         push_op(op);
     }
@@ -928,6 +952,7 @@ fn step_page_active(
     origin: Instant,
     read_run: Option<ReadRun>,
     mut action_guard: Option<ActionGuard>,
+    caller: Option<Arc<AtomicBool>>,
     reply: mpsc::Sender<IpcResponse>,
     event: OpEvent<'_>,
     now: Instant,
@@ -968,7 +993,7 @@ fn step_page_active(
             ActionGuardDecision::FailClosed(msg) => {
                 // Refusing here says the press got this far, so the element was there: the page it
                 // was found on is read, and so is the one the tab shows now.
-                if let Some((token, _)) = SERVING.with(|r| r.borrow().clone()) {
+                if let Some(Tag { token, .. }) = SERVING.with(|r| r.borrow().clone()) {
                     note_agent_read_url(s, guard.fid, TabId(op.tab()), &token, &guard.pin.expected_url);
                 }
                 note_refused_press(s, guard.fid, &guard.req);
@@ -981,11 +1006,12 @@ fn step_page_active(
     let is_snapshot = op.is_snapshot();
     let (next, effects) = op.step(event, now_ms, &mut next_cdp_id);
     let wake = apply_page_effects(s, effects, is_snapshot, &read_run, &reply);
-    let active = next.map(|op| ActiveOp::Page { op, origin, read_run, action_guard, reply });
+    let active = next.map(|op| ActiveOp::Page { op, origin, read_run, action_guard, caller, reply });
     (active, wake)
 }
 
-/// Forwards an engine event to every in-flight [`ActiveOp::Page`].
+/// Forwards an engine event to every in-flight [`ActiveOp::Page`]. A press still being weighed or
+/// asked about ends with its page too, and so does its question: nothing would come of a yes.
 fn dispatch_page_event(s: &mut State, event: OpEvent<'_>) {
     if !HAS_ACTIVE_OPS.get() {
         return;
@@ -993,13 +1019,30 @@ fn dispatch_page_event(s: &mut State, event: OpEvent<'_>) {
     drop_lapsed_ops(s);
     let now = Instant::now();
     step_ops(|op, next_ops| match op {
-        ActiveOp::Page { op, origin, read_run, action_guard, reply } => {
-            if let (Some(next), _) = step_page_active(s, op, origin, read_run, action_guard, reply, event, now) {
+        ActiveOp::Page { op, origin, read_run, action_guard, caller, reply } => {
+            if let (Some(next), _) = step_page_active(s, op, origin, read_run, action_guard, caller, reply, event, now) {
                 next_ops.push(next);
             }
         }
+        ActiveOp::Weigh { fid, req, reply, .. } | ActiveOp::Held { fid, req, reply, .. } | ActiveOp::HeldEgress { fid, req, reply, .. }
+            if page_gone(&req, event).is_some() =>
+        {
+            note_refused_press(s, fid, &req);
+            let _ = reply.send(IpcResponse::err(page_gone(&req, event).unwrap_or_default()));
+        }
         other => next_ops.push(other),
     });
+}
+
+/// Why a click or a typing that has not been made has no page to be made on any more. A `goto` has
+/// none to lose: it is how a crashed tab comes back.
+fn page_gone(req: &IpcRequest, event: OpEvent<'_>) -> Option<&'static str> {
+    let (IpcRequest::Click { tab: Some(on), .. } | IpcRequest::Type { tab: Some(on), .. }) = req else { return None };
+    match event {
+        OpEvent::Crashed { tab } if tab == *on => Some(page_op::TAB_CRASHED),
+        OpEvent::Slept { tab } if tab == *on => Some(page_op::TAB_SLEPT),
+        _ => None,
+    }
 }
 
 /// Called from `State::on_engine` when `Event::CdpResult` arrives.
@@ -1015,8 +1058,8 @@ pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
                 next_ops.push(next);
             }
         }
-        ActiveOp::Page { op, origin, read_run, action_guard, reply } => {
-            if let (Some(next), _) = step_page_active(s, op, origin, read_run, action_guard, reply, OpEvent::CdpResult { id, ok, result }, now) {
+        ActiveOp::Page { op, origin, read_run, action_guard, caller, reply } => {
+            if let (Some(next), _) = step_page_active(s, op, origin, read_run, action_guard, caller, reply, OpEvent::CdpResult { id, ok, result }, now) {
                 next_ops.push(next);
             }
         }
@@ -1200,7 +1243,8 @@ fn press_op(s: &mut State, req: IpcRequest, action_guard: Option<ActionGuard>, r
     let Ok((Some(tab), page_req)) = PageRequest::try_from_ipc(req) else {
         unreachable!("only a click or a typing with a tab is weighed");
     };
-    start_page_op_raw(s, tab, page_req, action_guard, reply).0.expect("Click and Type always start async PageOp")
+    let caller = action_guard.as_ref().map(|g| g.caller.clone());
+    start_page_op_raw(s, tab, page_req, action_guard, caller, reply).0.expect("Click and Type always start async PageOp")
 }
 
 fn tick_ops(s: &mut State, tx: &mut Tx) {
@@ -1211,11 +1255,11 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
         wake = Some(wake.map_or(d, |cur| cur.min(d)));
     };
     step_ops(|op, next_ops| {
-        if let ActiveOp::Page { op, origin, read_run, action_guard, reply } = op {
-            if action_guard.as_ref().is_some_and(|g| g.caller.load(Ordering::Acquire)) {
+        if let ActiveOp::Page { op, origin, read_run, action_guard, caller, reply } = op {
+            if caller.as_ref().is_some_and(|gone| gone.load(Ordering::Acquire)) {
                 return;
             }
-            let (next, w) = step_page_active(s, op, origin, read_run, action_guard, reply, OpEvent::Tick, now);
+            let (next, w) = step_page_active(s, op, origin, read_run, action_guard, caller, reply, OpEvent::Tick, now);
             if let Some(d) = w {
                 note_wake(d);
             }
@@ -1284,6 +1328,7 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
                                 id,
                                 PageRequest::Goto { timeout_ms, prev_url, target_url: Some(nav_url) },
                                 None,
+                                Some(caller),
                                 reply,
                             );
                             if let Some(w) = d {
@@ -1388,6 +1433,15 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                 let _ = reply.send(IpcResponse::err(e));
                 return false;
             }
+            // One command that acts on a page at a time in a tab. Before anything is noted of this one.
+            if let Some(tab) = tab
+                && agent_policy::waits_its_turn(&inner)
+                && tab_is_busy(s, tx, tab)
+            {
+                let _ = reply.send(IpcResponse::err(agent_policy::TAB_BUSY));
+                return false;
+            }
+            let tag = Tag { token: token.0.clone(), tab, acts: agent_policy::acts_on_page(&inner) };
             // What the run's row says it is doing while it has said nothing itself.
             if let Some(verb) = agent_policy::verb_of(&inner)
                 && let Some(tab) = tab
@@ -1432,7 +1486,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                         return false;
                     }
                     if let Some(egress) = agent_policy::check_open_egress(s.runs.egress(fid), &nav_url) {
-                        let _serving = Serving::start(token.0, None);
+                        let _serving = Serving::start(tag);
                         let caller = CALLER.with(|c| c.borrow().clone()).unwrap_or_default();
                         let op = hold_egress_op(s, fid, egress, None, Box::new(IpcRequest::Folder { cmd: FolderCmd::Open { url: nav_url } }), caller, reply);
                         push_op(op);
@@ -1442,7 +1496,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                 }
                 IpcRequest::Folder { cmd } => finish_agent_folder(s, fid, cmd, tx.clock(), reply),
                 IpcRequest::Goto { tab: Some(id), url, timeout_ms } => {
-                    let _serving = Serving::start(token.0, tab);
+                    let _serving = Serving::start(tag);
                     // G1: Reject dangerous explicit schemes before `resolve_url`.
                     let nav_url = match agent_policy::resolve_agent_url_normalized(&url, &s.config().search.url) {
                         Ok(u) => u,
@@ -1468,7 +1522,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                 // via `oninput` even without `submit`; pin `expected_origin` through HeldEgress,
                 // Weigh, TypeFocus, TypeInsert, and StateReadback (G4).
                 IpcRequest::Type { tab: Some(id), target, text, clear, submit } if is_task => {
-                    let _serving = Serving::start(token.0, tab);
+                    let _serving = Serving::start(tag);
                     if target_engine_tab(s, Some(id), &reply).is_none() {
                         return false;
                     }
@@ -1501,7 +1555,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                 // A press of a task's agent is looked at first; once weighed and approved,
                 // `WeighDecision::Proceed` pins `ActionGuard` to the weighed page's URL/origin through `ClickResolve`.
                 page @ IpcRequest::Click { .. } if is_task => {
-                    let _serving = Serving::start(token.0, tab);
+                    let _serving = Serving::start(tag);
                     let Some(id) = target_engine_tab(s, tab.map(|t| t.0), &reply) else {
                         return false;
                     };
@@ -1518,7 +1572,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                 }
                 page => {
                     // The ops this starts carry the run, and end with it.
-                    let _serving = Serving::start(token.0, tab);
+                    let _serving = Serving::start(tag);
                     dispatch_request(s, tx, page, reply)
                 }
             }

@@ -302,9 +302,9 @@ fn render() -> String {
         out.push_str(&format!("snapshot_js({only})\n{}\n", snapshot_js(only)));
     }
     for t in ["@e1", "e12", "#q \"x\""] {
-        out.push_str(&format!("resolve_target_js({t:?})\n{}\n", resolve_target_js(t)));
+        out.push_str(&format!("resolve_target_js({t:?})\n{}\n", resolve_target_js(t, None)));
         for clear in [false, true] {
-            out.push_str(&format!("focus_target_js({t:?}, {clear})\n{}\n", focus_target_js(t, clear)));
+            out.push_str(&format!("focus_target_js({t:?}, {clear})\n{}\n", focus_target_js(t, clear, None)));
         }
     }
     for sel in [None, Some("main \"x\"")] {

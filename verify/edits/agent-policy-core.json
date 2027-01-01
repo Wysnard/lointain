@@ -196,5 +196,29 @@
   "find": "Some(before) => before.strip_suffix('#').unwrap_or(before),",
   "replace": "Some(_) => url,",
   "why": "an approved message is refused for ever on a link to highlighted text"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "            | IpcRequest::Scroll { .. }\n            | IpcRequest::Eval { .. }\n    )",
+  "replace": "            | IpcRequest::Eval { .. }\n    )",
+  "why": "a scroll moves the button from under the mouse of a click under way"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "acts_on_page(req) || matches!(req, IpcRequest::Snapshot { .. } | IpcRequest::Screenshot { full_page: true, .. })",
+  "replace": "acts_on_page(req)",
+  "why": "a snapshot renumbers the elements under an approved press"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "if pending_url.is_some_and(|to| to != current_url) {\n        let why",
+  "replace": "if is_leaving(&current_url, pending_url) {\n        let why",
+  "why": "a press weighed as harmless lands on the next page of the site, still on its way"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "self.approved.then(|| as_the_page_says(&self.expected_url))",
+  "replace": "None",
+  "why": "the page's own scripts act without looking where they are"
  }
 ]

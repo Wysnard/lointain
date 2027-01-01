@@ -116,6 +116,22 @@ impl TaskHarness {
         Self { rt, replay, fid, token, tab }
     }
 
+    /// A run a command started, which may press keys and run scripts, with one tab.
+    fn cli() -> Self {
+        let (mut rt, replay) = app(vec![]);
+        let made = send_live(&mut rt, IpcRequest::Folder { cmd: FolderCmd::New { name: "Cli".into(), agent: Some("claude".into()), space: None, kept: false } }).try_recv().unwrap().data.unwrap();
+        let (fid, token) = (FolderId(made["id"].as_u64().unwrap()), RunToken::from(made["token"].as_str().unwrap()));
+        let mut t = Self { rt, replay, fid, token, tab: 0 };
+        t.tab = t.another_tab();
+        t
+    }
+
+    /// Another tab the run opens.
+    fn another_tab(&mut self) -> u64 {
+        let opened = self.send_agent(IpcRequest::Folder { cmd: FolderCmd::Open { url: "https://hall.example/".into() } });
+        opened.try_recv().unwrap().data.unwrap()["id"].as_u64().unwrap()
+    }
+
     fn send_agent(&mut self, req: IpcRequest) -> Receiver<IpcResponse> {
         let wrapped = IpcRequest::AsAgent { token: self.token.clone(), req: Box::new(req) };
         send_live(&mut self.rt, wrapped)
@@ -2079,7 +2095,8 @@ fn security_weigh_revalidation_type_submit_url_mutation_and_non_risky_mutation()
     let mut t = TaskHarness::new();
     let _rx1 = t.send_agent(IpcRequest::Click { tab: Some(t.tab), target: "@e1".into() });
     t.reply_latest_eval(risky_btn("Pay £50"));
-    let rx2 = t.send_agent(IpcRequest::Click { tab: Some(t.tab), target: "@e2".into() });
+    let other = t.another_tab();
+    let rx2 = t.send_agent(IpcRequest::Click { tab: Some(other), target: "@e2".into() });
     t.reply_latest_eval(risky_btn("Delete account"));
     let second = rx2.try_recv().expect("second hold refused while first open");
     assert!(!second.ok && second.error.as_deref().unwrap().contains("a question of yours is still open"), "{second:?}");
@@ -2987,14 +3004,17 @@ fn security_an_approved_link_is_gone_on_every_path_where_the_press_does_not_happ
     }
 }
 
-/// A second click on the same link, sent while the person is still being asked about the first,
-/// does not ride on the first one's yes.
+/// A second click on the same link, sent from another tab while the person is still being asked about
+/// the first, does not ride on the first one's yes.
 #[test]
 fn security_an_approved_link_covers_only_the_click_that_asked() {
     let mut t = tainted_task();
     let first = click_with_the_link_approved(&mut t, Arc::default());
     on_to_the_press_question(&mut t);
-    let second = t.send_agent(IpcRequest::Click { tab: Some(t.tab), target: "@e10".into() });
+    let other = RefCell::new(None);
+    t.rt.update(|s, _| *other.borrow_mut() = s.b.new_tab(s.b.active_space, "https://hall.example/").ok());
+    let other = other.into_inner().unwrap().0;
+    let second = t.send_agent(IpcRequest::Click { tab: Some(other), target: "@e10".into() });
     let mut details = pay_link(EVIL_PAY);
     details["words"] = "Details".into();
     details["prices"] = serde_json::json!([]);
@@ -3331,6 +3351,238 @@ fn security_an_approved_message_stays_on_the_page_it_was_approved_on() {
     assert_eq!(rx.try_recv().unwrap().error.as_deref(), Some("type failed: target navigated"));
     assert_eq!(sent(&t), vec![text]);
     assert_eq!(type_and_move(true, "never", true), (None, vec![text.into(), enter.into(), enter.into()]), "it holds on the page shown");
+}
+
+// ---- Section G: one command that acts on a page at a time ----------------------------------------
+
+/// A weighed element nobody has to be asked about.
+fn harmless() -> serde_json::Value {
+    serde_json::json!({
+        "ok": true, "words": "Next", "link": false, "href": "", "card": false, "search": true, "message": false, "prices": [], "totals": []
+    })
+}
+
+fn busy(rx: &Receiver<IpcResponse>) -> bool {
+    matches!(rx.try_recv(), Ok(resp) if resp.error.as_deref() == Some(lointain_core::agent_policy::TAB_BUSY))
+}
+
+fn typing(tab: u64, target: &str, submit: bool) -> IpcRequest {
+    IpcRequest::Type { tab: Some(tab), target: target.into(), text: "hi".into(), clear: true, submit }
+}
+
+/// A search with its text in, about to get its Enter, and a second typing into a Pay button: it is
+/// refused before its script can move the focus there, and the Enter goes to the search.
+#[test]
+fn security_nothing_moves_the_focus_between_the_text_and_its_enter() {
+    let mut t = TaskHarness::new();
+    let search = t.send_agent(typing(t.tab, "#q", true));
+    t.reply_latest_eval(harmless());
+    t.reply_latest_eval(serde_json::json!({ "ok": true, "tag": "input" }));
+    let (id, tab, method, _) = latest_cdp(&t.replay);
+    assert_eq!(method, "Input.insertText");
+    deliver_cdp(&mut t.rt, &t.replay, id, tab, true, "{}".into());
+    let (calls, log) = (cdp_calls(&t.replay).len(), format!("{:?}", t.rt.state.runs.log(t.fid).unwrap().last));
+    let pay = t.send_agent(typing(t.tab, "#pay", false));
+    assert!(busy(&pay));
+    assert_eq!(cdp_calls(&t.replay).len(), calls, "nothing reaches the page");
+    assert_eq!(format!("{:?}", t.rt.state.runs.log(t.fid).unwrap().last), log, "nor is it noted as done");
+    t.reply_latest_eval(serde_json::json!({ "ok": true, "value": "hi" }));
+    let (id, tab, method, _) = latest_cdp(&t.replay);
+    assert_eq!(method, "Input.dispatchKeyEvent");
+    deliver_cdp(&mut t.rt, &t.replay, id, tab, true, "{}".into());
+    assert!(search.try_recv().unwrap().ok);
+    assert!(!busy(&t.send_agent(typing(t.tab, "#pay", false))), "its turn comes once the first is answered");
+}
+
+/// What acts on a page keeps its tab until it is answered; what only looks is never kept waiting, but
+/// for a snapshot, which renumbers the elements, and a picture of the whole page, which lays it out
+/// anew. Another tab is another matter.
+#[test]
+fn security_what_acts_on_a_page_has_its_tab_to_itself() {
+    let acting = |tab| {
+        vec![
+            IpcRequest::Click { tab: Some(tab), target: "@e1".into() },
+            typing(tab, "#q", false),
+            typing(tab, "#q", true),
+            IpcRequest::Goto { tab: Some(tab), url: "https://hall.example/next".into(), timeout_ms: 5_000 },
+            IpcRequest::Scroll { tab: Some(tab), dir: ScrollDir::Down, amount: 100, selector: None },
+            IpcRequest::WithTimeout { timeout_ms: 5_000, req: Box::new(IpcRequest::Click { tab: Some(tab), target: "@e1".into() }) },
+        ]
+    };
+    let keys = |tab| vec![IpcRequest::Press { tab: Some(tab), key: "Enter".into() }, IpcRequest::Eval { tab: Some(tab), expr: "1".into() }];
+    let waiting = |tab| {
+        vec![IpcRequest::Snapshot { tab: Some(tab), interactive_only: true }, IpcRequest::Screenshot { tab: Some(tab), full_page: true }]
+    };
+    let looking = |tab| {
+        vec![
+            IpcRequest::Text { tab: Some(tab), selector: None },
+            IpcRequest::Screenshot { tab: Some(tab), full_page: false },
+            IpcRequest::Wait { tab: Some(tab), spec: WaitSpec::Selector { selector: "#x".into() }, timeout_ms: 5_000 },
+        ]
+    };
+    type Make = fn() -> TaskHarness;
+    for (run, make) in [("task", TaskHarness::new as Make), ("cli", TaskHarness::cli as Make)] {
+        let every = |tab| if run == "cli" { [acting(tab), keys(tab)].concat() } else { acting(tab) };
+        for first in 0..every(0).len() {
+            let mut t = make();
+            let other = t.another_tab();
+            let under_way = t.send_agent(every(t.tab)[first].clone());
+            assert!(under_way.try_recv().is_err(), "{run} {first}: under way");
+            for second in [every(t.tab), waiting(t.tab)].concat() {
+                let calls = cdp_calls(&t.replay).len();
+                assert!(busy(&t.send_agent(second.clone())), "{run} {first}, then {second:?}");
+                assert_eq!(cdp_calls(&t.replay).len(), calls, "{run} {first}, then {second:?}");
+            }
+            for second in looking(t.tab) {
+                assert!(t.send_agent(second.clone()).try_recv().is_err(), "{run} {first}, then {second:?}: a look goes on");
+            }
+            let elsewhere = t.send_agent(every(other)[first].clone());
+            assert!(!busy(&elsewhere), "{run} {first}: another tab is free");
+        }
+        // A look keeps nothing waiting.
+        let mut t = make();
+        let looks: Vec<_> = [looking(t.tab), waiting(t.tab)].concat().into_iter().map(|look| t.send_agent(look)).collect();
+        assert!(looks.iter().all(|rx| rx.try_recv().is_err()));
+        assert!(!busy(&t.send_agent(IpcRequest::Click { tab: Some(t.tab), target: "@e1".into() })));
+    }
+}
+
+/// However a command ends, its tab is free for the next one: a tab kept for ever would stop the agent
+/// for good.
+#[test]
+fn security_a_tab_is_free_again_however_its_command_ends() {
+    use lointain_core::page_op::TAB_CRASHED;
+    fn pay() -> serde_json::Value {
+        serde_json::json!({
+            "ok": true, "words": "Pay", "link": false, "href": "", "card": false, "search": false, "message": false, "prices": ["£5"], "totals": []
+        })
+    }
+    fn crash(t: &mut TaskHarness) {
+        t.replay.borrow_mut().deliver(Event::Crashed(t.tab));
+        settle(&mut t.rt);
+    }
+    type Act = fn(&mut TaskHarness, &Arc<AtomicBool>) -> Receiver<IpcResponse>;
+    let weighed: Act = |t, gone| t.send_agent_with_caller(IpcRequest::Click { tab: Some(t.tab), target: "@e1".into() }, gone.clone());
+    let asked: Act = |t, gone| {
+        let rx = t.send_agent_with_caller(IpcRequest::Click { tab: Some(t.tab), target: "@e1".into() }, gone.clone());
+        t.reply_latest_eval(pay());
+        assert!(t.rt.state.agent_rows.desk.on(t.fid).is_some());
+        rx
+    };
+    let typed: Act = |t, gone| t.send_agent_with_caller(typing(t.tab, "#q", false), gone.clone());
+    let gone_to: Act = |t, gone| t.send_agent_with_caller(IpcRequest::Goto { tab: Some(t.tab), url: "https://hall.example/next".into(), timeout_ms: 1_000 }, gone.clone());
+    let sending: Act = |t, gone| {
+        let bank = RefCell::new(None);
+        t.rt.update(|s, _| *bank.borrow_mut() = s.b.new_tab(s.b.active_space, "https://bank.example/").ok());
+        let _read = t.send_agent(IpcRequest::Text { tab: Some(bank.into_inner().unwrap().0), selector: None });
+        let rx = t.send_agent_with_caller(IpcRequest::Goto { tab: Some(t.tab), url: "https://evil.test/".into(), timeout_ms: 1_000 }, gone.clone());
+        assert_eq!(question(t), "Send data to evil.test?");
+        rx
+    };
+    type End = fn(&mut TaskHarness, &Arc<AtomicBool>);
+    let leaves: End = |_, gone| gone.store(true, Ordering::Release);
+    let crashes: End = |t, _| crash(t);
+    let sleeps: End = |t, _| {
+        let (tab, s) = (TabId(t.tab), &mut t.rt.state);
+        s.pages.attach_live(tab, s.b.tab_jar(tab));
+        assert!(lointain::sleep::let_page_go(s, tab));
+    };
+    let no: End = |t, _| t.answer_yes_no(false);
+    let ends: [(&str, Act, End, Option<&str>); 17] = [
+        ("answered", weighed, |t, _| t.reply_latest_eval(serde_json::json!({ "ok": false, "error": "element not found: @e1" })), Some("element not found: @e1")),
+        ("its caller leaves while it is weighed", weighed, leaves, None),
+        ("its caller leaves while the person is asked", asked, leaves, None),
+        ("its caller leaves while it types", typed, leaves, None),
+        ("its caller leaves while a page loads", gone_to, leaves, None),
+        ("its caller leaves while asked to send", sending, leaves, None),
+        ("the page crashes while it is weighed", weighed, crashes, Some(TAB_CRASHED)),
+        ("the page crashes while the person is asked", asked, crashes, Some(TAB_CRASHED)),
+        ("the page crashes while it types", typed, crashes, Some(TAB_CRASHED)),
+        ("the page is let go while it is weighed", weighed, sleeps, Some("tab went to sleep: try again")),
+        ("the page is let go while the person is asked", asked, sleeps, Some("tab went to sleep: try again")),
+        ("the person says no", asked, no, Some("not pressed")),
+        ("the person types words", asked, |t, _| t.answer_custom_words("later"), Some("not pressed")),
+        ("the person says no to sending", sending, no, Some("not sent")),
+        ("the person says yes, and the button is gone", asked, |t, _| {
+            t.answer_yes_no(true);
+            t.reply_latest_eval(serde_json::json!({ "ok": false, "error": "element not found: @e1" }));
+        }, Some("element not found")),
+        ("a page takes too long", gone_to, |_, _| std::thread::sleep(Duration::from_millis(1_010)), Some(PAGE_TIMEOUT)),
+        ("a script never answers", |t, _| t.send_agent(IpcRequest::WithTimeout { timeout_ms: 500, req: Box::new(typing(t.tab, "#q", false)) }), |_, _| std::thread::sleep(Duration::from_millis(510)), Some(PAGE_TIMEOUT)),
+    ];
+    for (how, act, end, says) in ends {
+        let mut t = TaskHarness::new();
+        let gone = Arc::new(AtomicBool::new(false));
+        let first = act(&mut t, &gone);
+        assert!(busy(&t.send_agent(typing(t.tab, "#q", false))), "{how}: the tab is taken until then");
+        end(&mut t, &gone);
+        // The very next request, with no frame in between.
+        let req = IpcRequest::AsAgent { token: t.token.clone(), req: Box::new(IpcRequest::Goto { tab: Some(t.tab), url: "https://hall.example/".into(), timeout_ms: 2_000 }) };
+        let next = send_live_immediate(&mut t.rt, req);
+        if how == "its caller leaves while asked to send" || how == "the person says no to sending" {
+            assert!(!busy(&next), "{how}");
+        } else {
+            assert!(next.try_recv().is_err(), "{how}: the next command is under way");
+        }
+        match (says, first.try_recv()) {
+            (Some(why), Ok(resp)) => assert!(resp.error.as_deref().is_some_and(|e| e.starts_with(why)), "{how}: {resp:?}"),
+            (None, Err(_)) => {}
+            (_, got) => panic!("{how}: {got:?}"),
+        }
+        settle(&mut t.rt);
+        assert!(t.rt.state.agent_rows.desk.is_empty() || how.contains("send"), "{how}: no question is left");
+        assert_eq!(mouse_events(&t), 0, "{how}");
+    }
+}
+
+/// A `goto` that took too long is answered while the page is still on its way, also to another page
+/// of the same site: what was a search box here may be a chat's box there.
+#[test]
+fn security_a_page_still_on_its_way_within_the_site_takes_no_press() {
+    use lointain_core::agent_policy::{CLICK_PAGE_LEAVING, TYPE_PAGE_LEAVING};
+    let mut t = TaskHarness::new();
+    let slow = t.send_agent(IpcRequest::Goto { tab: Some(t.tab), url: "https://hall.example/chat/bob".into(), timeout_ms: 1_000 });
+    std::thread::sleep(Duration::from_millis(1_010));
+    settle(&mut t.rt);
+    assert!(slow.try_recv().unwrap().error.unwrap().starts_with(PAGE_TIMEOUT));
+    for (req, why) in [(typing(t.tab, "#q", true), TYPE_PAGE_LEAVING), (IpcRequest::Click { tab: Some(t.tab), target: "@e1".into() }, CLICK_PAGE_LEAVING)] {
+        let rx = t.send_agent(req);
+        t.reply_latest_eval(harmless());
+        assert_eq!(rx.try_recv().unwrap().error.as_deref(), Some(why));
+    }
+    // There at last: it goes on.
+    t.replay.borrow_mut().deliver(Event::Url(t.tab, "https://hall.example/chat/bob".into()));
+    settle(&mut t.rt);
+    let rx = t.send_agent(IpcRequest::Click { tab: Some(t.tab), target: "@e1".into() });
+    t.reply_latest_eval(harmless());
+    assert!(rx.try_recv().is_err() && latest_cdp(&t.replay).3["expression"].as_str().unwrap().contains("elementFromPoint"));
+}
+
+/// Some clicks are made by the page's own script, and a field is emptied by one: for an approved press
+/// the script first looks whether it is on the approved page, and does nothing on another.
+#[test]
+fn security_an_approved_press_does_nothing_inside_another_page() {
+    use lointain_core::agent_policy::{CLICK_URL_MOVED, TYPE_APPROVED_PAGE_MOVED};
+    let looks_first = r#"if (location.href !== "https://hall.example/") return"#;
+    let message = serde_json::json!({
+        "ok": true, "words": "", "link": false, "href": "", "card": false, "search": false, "message": true, "prices": [], "totals": []
+    });
+    for (click, why) in [(true, CLICK_URL_MOVED), (false, TYPE_APPROVED_PAGE_MOVED)] {
+        let req = |t: &TaskHarness| if click { IpcRequest::Click { tab: Some(t.tab), target: "@e1".into() } } else { typing(t.tab, "#m", true) };
+        let mut t = TaskHarness::new();
+        let rx = t.send_agent(req(&t));
+        t.reply_latest_eval(message.clone());
+        t.answer_yes_no(true);
+        t.reply_latest_eval(message.clone());
+        assert!(latest_cdp(&t.replay).3["expression"].as_str().unwrap().contains(looks_first));
+        t.reply_latest_eval(serde_json::json!({ "ok": false, "elsewhere": true, "error": "the page is at another address now", "page": "https://hall.example/chat/bob" }));
+        assert_eq!(rx.try_recv().unwrap().error.as_deref(), Some(why));
+
+        let mut t = TaskHarness::new();
+        let _rx = t.send_agent(req(&t));
+        t.reply_latest_eval(harmless());
+        assert!(!latest_cdp(&t.replay).3["expression"].as_str().unwrap().contains(looks_first), "nobody was asked");
+    }
 }
 
 #[test]

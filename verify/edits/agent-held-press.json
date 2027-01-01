@@ -34,5 +34,11 @@
   "find": "g.step == step && g.page == page &&",
   "replace": "g.step == step && lointain_core::url::host(&g.page) == lointain_core::url::host(page) &&",
   "why": "a yes to the agent's own question covers another page of the same site"
+ },
+ {
+  "file": "crates/app/src/agent_task.rs",
+  "find": "    if let Some(l) = s.tasks.live.get_mut(&fid) {\n        l.granted = None;\n    }\n",
+  "replace": "",
+  "why": "a yes outlives \"stop, do not send it\" typed after it"
  }
 ]

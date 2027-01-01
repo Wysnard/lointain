@@ -1440,7 +1440,7 @@ impl HeadlessWorld {
         timeout_override_ms: Option<u64>,
     ) -> IpcResponse {
         let origin = Instant::now();
-        let (mut op_opt, effects) = PageOp::start_with_timeout(tab, req, timeout_override_ms, 0, &mut ipc::next_cdp_id);
+        let (mut op_opt, effects) = PageOp::start_with_timeout(tab, req, timeout_override_ms, None, 0, &mut ipc::next_cdp_id);
         if let Some(resp) = self.apply_effects(engine, turn, effects) {
             return resp;
         }

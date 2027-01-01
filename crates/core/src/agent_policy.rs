@@ -90,9 +90,9 @@ pub const TYPE_SUBMIT_APPROVED_PAGE_MOVED: &str = "typed, but not sent: the text
 
 /// The same three while the tab has only been asked to go elsewhere and has not got there
 /// ([`is_leaving`]): reading waits for the load, so it is the next step.
-pub const CLICK_PAGE_LEAVING: &str = "not clicked: the tab is still on its way to another site; read the page before trying again";
-pub const TYPE_PAGE_LEAVING: &str = "not typed: the tab is still on its way to another site; read the page before trying again";
-pub const TYPE_SUBMIT_PAGE_LEAVING: &str = "typed, but not submitted: the tab is still on its way to another site; read the page before trying again";
+pub const CLICK_PAGE_LEAVING: &str = "not clicked: the tab is still on its way to another page; read the page before trying again";
+pub const TYPE_PAGE_LEAVING: &str = "not typed: the tab is still on its way to another page; read the page before trying again";
+pub const TYPE_SUBMIT_PAGE_LEAVING: &str = "typed, but not submitted: the tab is still on its way to another page; read the page before trying again";
 
 /// Error returned when a held risky target mutates into a non-risky element while awaiting approval.
 pub const ELEMENT_CHANGED_HARMLESS: &str = "not pressed: the element changed while the person was being asked; read the page again";
@@ -212,6 +212,32 @@ pub fn check_tab_limit(runs: &Runs, fid: FolderId) -> Result<(), String> {
         return Err(format!("a run holds at most {} tabs: hand the folder back first", agent_run::MAX_RUN_TABS));
     }
     Ok(())
+}
+
+/// The answer to a command that came while another was under way in its tab ([`waits_its_turn`]).
+pub const TAB_BUSY: &str = "another command is still under way in this tab: wait for its answer, then try again";
+
+/// The commands that act on a page. One at a time in a tab: until it is answered, whatever it waits
+/// for, no other may move the page under it. A typing found its field and then pressed Enter; a second
+/// one in between put the focus on a Pay button, and Enter paid. A scroll moves a button from under the
+/// mouse, and a script can do all of it.
+pub fn acts_on_page(req: &IpcRequest) -> bool {
+    matches!(
+        req,
+        IpcRequest::Click { .. }
+            | IpcRequest::Type { .. }
+            | IpcRequest::Press { .. }
+            | IpcRequest::Goto { .. }
+            | IpcRequest::Scroll { .. }
+            | IpcRequest::Eval { .. }
+    )
+}
+
+/// The commands refused while one of those is under way in the tab: the same, a snapshot, which
+/// gives the page's elements new numbers (`@e1`), and a picture of the whole page, which Chromium
+/// lays out anew. Reading the text, a picture of what shows and waiting change nothing.
+pub fn waits_its_turn(req: &IpcRequest) -> bool {
+    acts_on_page(req) || matches!(req, IpcRequest::Snapshot { .. } | IpcRequest::Screenshot { full_page: true, .. })
 }
 
 /// What a page command does, as the run's pill/row words it.
@@ -400,6 +426,12 @@ impl TypeOriginPin {
     /// For a press the person said yes to on the page at `url`.
     pub fn approved(url: &str) -> Self {
         Self { approved: true, ..Self::from_url(url) }
+    }
+
+    /// The only address the page's scripts may act on, as the page says it: an approved press compares
+    /// it in the page too, before anything there is clicked or emptied.
+    pub fn only_on(&self) -> Option<String> {
+        self.approved.then(|| as_the_page_says(&self.expected_url))
     }
 
     /// Whether an approved press would meet another page than the one it was approved on: the tab
@@ -618,7 +650,7 @@ pub enum WeighDecision {
 /// Pure post-weigh policy evaluation for `Click` and `Type { submit: true }`.
 ///
 /// Enforces in order:
-/// 1. Caller disconnect check (G5), then a tab on its way to another origin ([`is_leaving`]).
+/// 1. Caller disconnect check (G5), then a tab on its way to another page.
 /// 2. Mid-weigh `Type` origin drift check (G4).
 /// 3. Strict `Target` JSON parsing (fail-closed on CDP error, missing element, or schema mismatch).
 /// 4. Cross-origin `LinkClick` egress check. A click with a [`LinkApproval`] passes its guard as
@@ -638,7 +670,9 @@ pub fn decide_weigh(
     if caller_gone {
         return WeighDecision::Cancelled;
     }
-    if is_leaving(&current_url, pending_url) {
+    // Another page of the same site counts here: what was weighed as harmless on this one may be a
+    // message box on that one, and a `goto` answered by its timeout is still on its way.
+    if pending_url.is_some_and(|to| to != current_url) {
         let why = if type_context.is_some() { TYPE_PAGE_LEAVING } else { CLICK_PAGE_LEAVING };
         return WeighDecision::FailClosed(why.to_string());
     }
@@ -1164,6 +1198,27 @@ mod tests {
         );
     }
 
+    /// What may run beside a command that acts on the page, and what has to wait for its answer.
+    #[test]
+    fn what_acts_on_a_page_and_what_only_looks() {
+        let tab = Some(1);
+        for (req, acts, waits) in [
+            (IpcRequest::Click { tab, target: "@e1".into() }, true, true),
+            (IpcRequest::Type { tab, target: "#x".into(), text: "a".into(), clear: false, submit: false }, true, true),
+            (IpcRequest::Press { tab, key: "Enter".into() }, true, true),
+            (IpcRequest::Goto { tab, url: "https://a.example".into(), timeout_ms: 1 }, true, true),
+            (IpcRequest::Scroll { tab, dir: crate::cli::ScrollDir::Down, amount: 1, selector: None }, true, true),
+            (IpcRequest::Eval { tab, expr: "1".into() }, true, true),
+            (IpcRequest::Snapshot { tab, interactive_only: true }, false, true),
+            (IpcRequest::Screenshot { tab, full_page: true }, false, true),
+            (IpcRequest::Screenshot { tab, full_page: false }, false, false),
+            (IpcRequest::Text { tab, selector: None }, false, false),
+            (IpcRequest::Wait { tab, spec: WaitSpec::Url { contains: "a".into() }, timeout_ms: 1 }, false, false),
+        ] {
+            assert_eq!((acts_on_page(&req), waits_its_turn(&req)), (acts, waits), "{req:?}");
+        }
+    }
+
     /// What the person said yes to holds on the page they were shown, its address to the letter; a
     /// typing nobody was asked about holds on the site.
     #[test]
@@ -1224,6 +1279,15 @@ mod tests {
         assert_eq!(weigh("Pay £5", Some(&yes), false), WeighDecision::Proceed { approved: true });
         assert_eq!(weigh("Pay £5", None, true), WeighDecision::Proceed { approved: true });
         assert_eq!(weigh("Next", None, false), WeighDecision::Proceed { approved: false });
+        // Only an approved press tells the page's scripts where they may act, as the page spells it.
+        assert_eq!(TypeOriginPin::approved("http://u:p@a.example/#:~:text=hi").only_on().as_deref(), Some("http://a.example/"));
+        assert_eq!(asked_nobody.only_on(), None);
+
+        // On its way to another page of the site, a press waits for it; the same page again is none.
+        let heading = |to, typing: bool| decide_weigh(false, Ok(strict_btn("Next")), alice.into(), Some(to), typing.then_some((&asked_nobody, "hi")), None, None, |_, _, _| false);
+        assert_eq!(heading("https://chat.example/c/bob", false), WeighDecision::FailClosed(CLICK_PAGE_LEAVING.to_string()));
+        assert_eq!(heading("https://chat.example/c/bob", true), WeighDecision::FailClosed(TYPE_PAGE_LEAVING.to_string()));
+        assert_eq!(heading(alice, false), WeighDecision::Proceed { approved: false });
     }
 
     #[test]
