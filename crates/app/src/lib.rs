@@ -1986,11 +1986,40 @@ mod overlay_caller_tests {
         assert!(sidebar_peek::panel_presentation(&s).rect.is_none(), "bar_inline suppresses peek panel rect");
         s.bar_inline = false;
 
-        // 4. HUD callers: Status & Hover respect bar_inline; Drag prewarms while dragging.
-        assert!(link_status::hud_presentation(&s, true).visible);
-        assert!(!link_status::hud_presentation(&s, false).visible);
-        assert!(!hover_presentation(&s).visible);
+        // 4. HUD callers: Status & Hover show when active and respect bar_inline; Drag prewarms
+        //    while dragging and shows once the lifted card crosses the sidebar edge.
+        let tab = s.b.current().active.expect("demo space has an active tab");
+        assert!(link_status::hud_presentation(&s, true).visible, "Status shows over active pane");
+        assert!(!link_status::hud_presentation(&s, false).visible, "Status hides without active pane");
+        s.bar_inline = true;
+        assert!(!link_status::hud_presentation(&s, true).visible, "bar_inline suppresses Status HUD");
+        s.bar_inline = false;
+
+        s.sidebar = true;
+        s.sidebar_shown = 1.0;
+        assert!(!hover_presentation(&s).visible, "Hover hides when no preview is visible");
+        s.hover_preview.show_at(hover_preview::PreviewTarget::Tab(tab), tab, [12.0, 120.0, 220.0, 34.0]);
+        assert!(hover_presentation(&s).visible, "Hover shows when preview is visible and eligible");
+        s.bar_inline = true;
+        assert!(!hover_presentation(&s).visible, "bar_inline suppresses Hover HUD");
+        s.bar_inline = false;
+        s.hover_preview.dismiss_hard();
+
         assert!(!drag_presentation(&s).visible && !drag_presentation(&s).prewarm);
+        s.drag = Some(drag::Drag {
+            item: drag::DragItem::Tab(tab),
+            tab,
+            over: None,
+            last: None,
+            at: Some([40.0, 120.0]),
+            grab: [10.0, 10.0],
+        });
+        let drag_inside = drag_presentation(&s);
+        assert!(!drag_inside.visible && drag_inside.prewarm, "sidebar drag prewarms without showing HUD");
+        s.drag.as_mut().unwrap().at = Some([s.theme.layout.sidebar_width + 40.0, 120.0]);
+        let drag_outside = drag_presentation(&s);
+        assert!(drag_outside.visible && drag_outside.prewarm, "drag crossing sidebar edge shows Drag HUD");
+        s.drag = None;
 
         // 5. Bar re-raise policy helper requires placed_step && raised && attached && want_bar.
         let raised_attached = overlay::PanelStep {

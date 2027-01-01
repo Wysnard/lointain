@@ -2,36 +2,35 @@
 # command: sh verify/cargo-test.sh -q -p lointain --lib -- overlay:: overlay_caller_tests overlay_window_tests toast_overlay_tests
 # defect: crates/app/src/overlay.rs:115 edit: Treat standalone Quick window as a child overlay
 # exit: 101
-# digest: 68b016608129e39c
+# digest: 8a551805cb31293e
 FAIL  overlay-registry. a planted defect made the check fail at crates/app/src/overlay.rs:115: edit: Treat standalone Quick window as a child overlay (exit 101)
 running 31 tests
-. 1/31
+.............. 14/31
 overlay::tests::registry_overlay_classifications_and_indices_are_consistent --- FAILED
-........... 13/31
+.......... 25/31
 overlay::tests::placer_attach_windows_adopts_preallocated_tracks_latency_and_emits_exclude_and_dress_once --- FAILED
-.............. 28/31
+... 29/31
 toast_overlay_tests::place_page_switch_unattaches_all_child_overlays_and_preserves_quick_and_bar --- FAILED
-..
+.
 failures:
 
 ---- overlay::tests::registry_overlay_classifications_and_indices_are_consistent stdout ----
 
-thread 'overlay::tests::registry_overlay_classifications_and_indices_are_consistent' (44075485) panicked at crates/app/src/overlay.rs:1236:13:
+thread 'overlay::tests::registry_overlay_classifications_and_indices_are_consistent' (44714144) panicked at crates/app/src/overlay.rs:1236:13:
 assertion `left == right` failed: Quick child classification
   left: true
  right: false
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 ---- overlay::tests::placer_attach_windows_adopts_preallocated_tracks_latency_and_emits_exclude_and_dress_once stdout ----
 
-thread 'overlay::tests::placer_attach_windows_adopts_preallocated_tracks_latency_and_emits_exclude_and_dress_once' (44075469) panicked at crates/app/src/overlay.rs:1783:9:
+thread 'overlay::tests::placer_attach_windows_adopts_preallocated_tracks_latency_and_emits_exclude_and_dress_once' (44714133) panicked at crates/app/src/overlay.rs:1783:9:
 assertion `left == right` failed
   left: [AttachEffect { overlay: Hover, window_number: 501, dress_overlay: true }, AttachEffect { overlay: Toast, window_number: 502, dress_overlay: true }, AttachEffect { overlay: Quick, window_number: 503, dress_overlay: true }]
  right: [AttachEffect { overlay: Hover, window_number: 501, dress_overlay: true }, AttachEffect { overlay: Toast, window_number: 502, dress_overlay: true }, AttachEffect { overlay: Quick, window_number: 503, dress_overlay: false }]
 
 ---- toast_overlay_tests::place_page_switch_unattaches_all_child_overlays_and_preserves_quick_and_bar stdout ----
 
-thread 'toast_overlay_tests::place_page_switch_unattaches_all_child_overlays_and_preserves_quick_and_bar' (44075502) panicked at crates/app/src/lib.rs:1907:17:
+thread 'toast_overlay_tests::place_page_switch_unattaches_all_child_overlays_and_preserves_quick_and_bar' (44714160) panicked at crates/app/src/lib.rs:1907:17:
 Quick must stay attached during sidebar slide
 
 
@@ -40,6 +39,6 @@ failures:
     overlay::tests::registry_overlay_classifications_and_indices_are_consistent
     toast_overlay_tests::place_page_switch_unattaches_all_child_overlays_and_preserves_quick_and_bar
 
-test result: FAILED. 28 passed; 3 failed; 0 ignored; 0 measured; 318 filtered out; finished in 0.08s
+test result: FAILED. 28 passed; 3 failed; 0 ignored; 0 measured; 318 filtered out; finished in 0.03s
 
 error: test failed, to rerun pass `-p lointain --lib`

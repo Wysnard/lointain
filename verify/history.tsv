@@ -8735,3 +8735,16 @@ ts	id	event	commit	hash	note	result
 2027-01-01T04:44:34Z	ui-idle-no-work	sync	a361e083	714196944b8b7cb3	Re-verified after PR C2 Review Round 1 fixes (F1-F7): all checks pass cleanly	holds
 2027-01-01T04:44:34Z	split-flows	sync	a361e083	feb1575390e092ae	Re-verified after PR C2 Review Round 1 fixes (F1-F7): all checks pass cleanly	holds
 2027-01-01T04:44:34Z	dark-follows-the-mac	sync	a361e083	462fb446f71dcb42	Re-verified after PR C2 Review Round 1 fixes (F1-F7): all checks pass cleanly	holds
+2027-01-01T05:13:36Z	overlay-registry	mutate	db38d26a	443909dfaeadc267	killed 40, survived 0, invalid 0. 40 planted. Report in verify/mutation/overlay-registry.txt	killed 40 of 40
+2027-01-01T05:13:45Z	overlay-registry	run	db38d26a	443909dfaeadc267	exit 0, 0.5 s	holds
+2027-01-01T05:13:45Z	overlay-registry	sync	db38d26a	443909dfaeadc267	Re-verified after PR C2 Review Round 3 fixes (F1 HUD caller tests + 40/40 mutations across all 4 covered files, F3 deduplicated sidebar_peek::is_logically_visible)	holds
+2027-01-01T05:13:45Z	seam-host	run	db38d26a	efed678e68293b6d	exit 0, 3.4 s	holds
+2027-01-01T05:13:49Z	seam-host	sync	db38d26a	efed678e68293b6d	Re-verified after PR C2 Review Round 3 fixes (F1 HUD caller tests + 40/40 mutations across all 4 covered files, F3 deduplicated sidebar_peek::is_logically_visible)	holds
+2027-01-01T05:13:49Z	seam-sweep	run	db38d26a	34002a759fc78789	exit 0, 28.4 s	holds
+2027-01-01T05:14:18Z	seam-sweep	sync	db38d26a	34002a759fc78789	Re-verified after PR C2 Review Round 3 fixes (F1 HUD caller tests + 40/40 mutations across all 4 covered files, F3 deduplicated sidebar_peek::is_logically_visible)	holds
+2027-01-01T05:14:18Z	ui-idle-no-work	run	db38d26a	e578903a2cf581ea	exit 0, 4.2 s	holds
+2027-01-01T05:14:22Z	ui-idle-no-work	sync	db38d26a	e578903a2cf581ea	Re-verified after PR C2 Review Round 3 fixes (F1 HUD caller tests + 40/40 mutations across all 4 covered files, F3 deduplicated sidebar_peek::is_logically_visible)	holds
+2027-01-01T05:14:22Z	split-flows	run	db38d26a	abf135ea1a2956fa	exit 0, 0.4 s	holds
+2027-01-01T05:14:23Z	split-flows	sync	db38d26a	abf135ea1a2956fa	Re-verified after PR C2 Review Round 3 fixes (F1 HUD caller tests + 40/40 mutations across all 4 covered files, F3 deduplicated sidebar_peek::is_logically_visible)	holds
+2027-01-01T05:14:23Z	dark-follows-the-mac	run	db38d26a	88e9a5895774bb5f	exit 0, 0.3 s	holds
+2027-01-01T05:14:23Z	dark-follows-the-mac	sync	db38d26a	88e9a5895774bb5f	Re-verified after PR C2 Review Round 3 fixes (F1 HUD caller tests + 40/40 mutations across all 4 covered files, F3 deduplicated sidebar_peek::is_logically_visible)	holds

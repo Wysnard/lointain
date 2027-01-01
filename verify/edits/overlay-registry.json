@@ -220,5 +220,23 @@
     "find": "        exit_secs: (!s.peek.reduced_motion.get()).then_some(EXIT_SECS),",
     "replace": "        exit_secs: None,",
     "why": "Drop Peek exit-fade keep-alive in sidebar_peek::panel_presentation caller"
+  },
+  {
+    "file": "crates/app/src/lib.rs",
+    "find": "    let want = ((s.hover_preview.is_visible() && hover_preview::can_show_previews(s)) || poke::overlay_forced(Overlay::Hover)) && !s.bar_inline;",
+    "replace": "    let want = poke::overlay_forced(Overlay::Hover) && !s.bar_inline;",
+    "why": "Drop real hover_preview visibility check in hover_presentation caller"
+  },
+  {
+    "file": "crates/app/src/lib.rs",
+    "find": "    overlay::HudPresentation::with_prewarm(want_drag_overlay, s.drag.is_some())",
+    "replace": "    overlay::HudPresentation::visible(false)",
+    "why": "Drop drag prewarm and sidebar-edge crossing visibility in drag_presentation caller"
+  },
+  {
+    "file": "crates/app/src/link_status.rs",
+    "find": "    let want_overlay = (has_active_pane || crate::poke::overlay_forced(crate::Overlay::Status)) && !s.bar_inline;",
+    "replace": "    let want_overlay = has_active_pane || crate::poke::overlay_forced(crate::Overlay::Status);",
+    "why": "Drop bar_inline gate in link_status::hud_presentation caller"
   }
 ]

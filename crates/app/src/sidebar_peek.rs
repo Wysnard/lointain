@@ -448,13 +448,17 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
 }
 
+#[inline]
+fn is_logically_visible(s: &State) -> bool {
+    s.peek.is_visible() && !s.sidebar && !s.welcome.open
+}
+
 /// Computes the unified [`PanelPresentation`] for `Overlay::Peek` from `State` without touching
 /// native windows so caller geometry, exit-fade, and reduced-motion rules are headless-testable.
 pub(crate) fn panel_presentation(s: &State) -> crate::overlay::PanelPresentation {
     let (win_w, win_h) = window_size(s);
     let on_right = sidebar_on_right(s);
-    let visible = (s.peek.is_visible() && !s.sidebar && !s.welcome.open)
-        || crate::poke::overlay_forced(crate::Overlay::Peek);
+    let visible = is_logically_visible(s) || crate::poke::overlay_forced(crate::Overlay::Peek);
     let active_want = if visible && !s.bar_inline {
         Some(card_rect(win_w, win_h, s.theme.layout.sidebar_width, on_right).map(f64::from))
     } else {
@@ -473,7 +477,7 @@ pub(crate) fn panel_presentation(s: &State) -> crate::overlay::PanelPresentation
 pub fn place_overlay(s: &mut State, clock: f64, tx: &mut Tx) {
     let (win_w, win_h) = window_size(s);
     let on_right = sidebar_on_right(s);
-    let visible = s.peek.is_visible() && !s.sidebar && !s.welcome.open;
+    let visible = is_logically_visible(s);
 
     // 1. Sync native AppKit hit zones whenever the sidebar is hidden (even when `bar_inline` is
     //    true in replay tests, so tests can assert `Host::PeekZone` cleanly without idle churn).

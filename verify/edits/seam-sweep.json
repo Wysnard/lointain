@@ -3495,13 +3495,13 @@
   "file": "crates/app/src/sidebar_peek.rs",
   "find": "        s.engine.host(Host::PeekZone(want_zone));",
   "replace": "        { let _ = (&(Host::PeekZone(want_zone)),); };",
-  "why": "crates/app/src/sidebar_peek.rs:494 s.engine.host(Host::PeekZone(want_zone)) does nothing"
+  "why": "crates/app/src/sidebar_peek.rs:498 s.engine.host(Host::PeekZone(want_zone)) does nothing"
  },
  {
   "file": "crates/app/src/sidebar_peek.rs",
   "find": "            s.close_appearance_picker();",
   "replace": "            {};",
-  "why": "crates/app/src/sidebar_peek.rs:667 s.close_appearance_picker() does nothing"
+  "why": "crates/app/src/sidebar_peek.rs:671 s.close_appearance_picker() does nothing"
  },
  {
   "file": "crates/app/src/site_info.rs",

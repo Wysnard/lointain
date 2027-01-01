@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain --lib -- overlay:: overlay_caller_tests overlay_window_tests toast_overlay_tests
 mutate overlay-registry
-files crates/app/src/overlay.rs, crates/app/src/lib.rs, crates/app/src/sidebar_peek.rs
-planted 37 edits from the list you wrote.
-killed    37. The check failed on a planted defect.
+files crates/app/src/overlay.rs, crates/app/src/lib.rs, crates/app/src/sidebar_peek.rs, crates/app/src/link_status.rs
+planted 40 edits from the list you wrote.
+killed    40. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     37 of 37 caught of the defects that ran, 100%.
+score     40 of 40 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -49,4 +49,7 @@ every defect
   killed    crates/app/src/lib.rs:1139  edit: Drop agent growing_until shadow deadline in agent_presentation caller. exit 101
   killed    crates/app/src/lib.rs:1146  edit: Skip re-raising Bar over a freshly raised Agent or Report panel. exit 101
   killed    crates/app/src/lib.rs:532  edit: Drop Toast logical activity in overlay_logically_active. exit 101
-  killed    crates/app/src/sidebar_peek.rs:465  edit: Drop Peek exit-fade keep-alive in sidebar_peek::panel_presentation caller. exit 101
+  killed    crates/app/src/sidebar_peek.rs:469  edit: Drop Peek exit-fade keep-alive in sidebar_peek::panel_presentation caller. exit 101
+  killed    crates/app/src/lib.rs:1356  edit: Drop real hover_preview visibility check in hover_presentation caller. exit 101
+  killed    crates/app/src/lib.rs:1352  edit: Drop drag prewarm and sidebar-edge crossing visibility in drag_presentation caller. exit 101
+  killed    crates/app/src/link_status.rs:262  edit: Drop bar_inline gate in link_status::hud_presentation caller. exit 101
