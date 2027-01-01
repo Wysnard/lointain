@@ -233,6 +233,11 @@ pub enum Boundary {
     EndPrivate,
 }
 
+#[cfg(test)]
+impl Boundary {
+    const ALL: [Boundary; 4] = [Boundary::TabSwitch, Boundary::SpaceSwitch, Boundary::OpenPrivate, Boundary::EndPrivate];
+}
+
 /// Policy decision for one currently active surface when `next` is requested from `origin`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Reaction {
@@ -357,8 +362,9 @@ pub const fn would_refuse(active_mask: u16, next: Surface, origin: OpenOrigin) -
 
 /// Exact coordinator [`Reaction`] for `surface` when crossing `boundary`:
 /// - `Bar` and `DownloadsDrawer` survive every boundary (`Coexist`).
-/// - `Find` and `Confirm` survive `TabSwitch` (so Find re-searches the new tab and Confirm stays
-///   put), and dismiss quietly on `SpaceSwitch`, `OpenPrivate`, and `EndPrivate`.
+/// - `Find` survives `TabSwitch` and `SpaceSwitch`, as the bar does, and searches the tab then on
+///   screen. It closes on `OpenPrivate` and `EndPrivate`: its words never cross into a private page.
+/// - `Confirm` stays put on `TabSwitch` and dismisses quietly on the other three.
 /// - In-place inline editors (`Renaming`, `FolderEditor`) commit valid non-empty edits on
 ///   `TabSwitch` and `SpaceSwitch` (before the Space changes — never silently losing a typed
 ///   folder or Space name) and cancel quietly on `OpenPrivate` / `EndPrivate`.
@@ -366,7 +372,14 @@ pub const fn would_refuse(active_mask: u16, next: Surface, origin: OpenOrigin) -
 pub const fn boundary_reaction(boundary: Boundary, surface: Surface) -> Reaction {
     match surface {
         Surface::Bar | Surface::DownloadsDrawer => Reaction::Coexist,
-        Surface::Find | Surface::Confirm => {
+        Surface::Find => {
+            if matches!(boundary, Boundary::TabSwitch | Boundary::SpaceSwitch) {
+                Reaction::Coexist
+            } else {
+                Reaction::DismissQuiet
+            }
+        }
+        Surface::Confirm => {
             if matches!(boundary, Boundary::TabSwitch) {
                 Reaction::Coexist
             } else {
@@ -889,12 +902,14 @@ mod tests {
             assert_eq!(boundary_reaction(b, Surface::FolderEditor), Reaction::DismissQuiet);
             assert_eq!(boundary_reaction(b, Surface::CreatingSpace), Reaction::DismissQuiet);
         }
-        // Confirm and Find survive TabSwitch, dismissed on SpaceSwitch/OpenPrivate/EndPrivate.
+        // Confirm survives TabSwitch only. Find survives SpaceSwitch too, and never a private edge.
         assert!(!boundary_dismisses(Boundary::TabSwitch, Surface::Confirm));
-        assert!(!boundary_dismisses(Boundary::TabSwitch, Surface::Find));
         for b in [Boundary::SpaceSwitch, Boundary::OpenPrivate, Boundary::EndPrivate] {
             assert!(boundary_dismisses(b, Surface::Confirm));
-            assert!(boundary_dismisses(b, Surface::Find));
+        }
+        for b in Boundary::ALL {
+            let private = matches!(b, Boundary::OpenPrivate | Boundary::EndPrivate);
+            assert_eq!(boundary_dismisses(b, Surface::Find), private, "{b:?}");
         }
 
         // Peek preserved on SpaceSwitch & OpenPrivate, hidden on TabSwitch & EndPrivate.

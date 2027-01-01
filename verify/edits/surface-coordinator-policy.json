@@ -67,9 +67,9 @@
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "        Surface::Find | Surface::Confirm => {\n            if matches!(boundary, Boundary::TabSwitch) {\n                Reaction::Coexist\n            } else {\n                Reaction::DismissQuiet\n            }\n        }",
-    "replace": "        Surface::Find | Surface::Confirm => Reaction::Coexist,",
-    "why": "leaves Find and Confirm open across SpaceSwitch/OpenPrivate/EndPrivate boundaries"
+    "find": "        Surface::Confirm => {\n            if matches!(boundary, Boundary::TabSwitch) {\n                Reaction::Coexist\n            } else {\n                Reaction::DismissQuiet\n            }\n        }",
+    "replace": "        Surface::Confirm => Reaction::Coexist,",
+    "why": "leaves Confirm open across SpaceSwitch/OpenPrivate/EndPrivate boundaries"
   },
   {
     "file": "crates/app/src/surfaces.rs",
@@ -118,5 +118,17 @@
     "find": "        let sp = ed.space;",
     "replace": "        let sp = self.b.active_space;",
     "why": "ignores FolderEditor::space and writes the folder into whichever Space is active instead of the editor's owning Space"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "            if matches!(boundary, Boundary::TabSwitch | Boundary::SpaceSwitch) {\n                Reaction::Coexist",
+    "replace": "            if matches!(boundary, Boundary::TabSwitch) {\n                Reaction::Coexist",
+    "why": "closes Find on a Space switch"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "            if matches!(boundary, Boundary::TabSwitch | Boundary::SpaceSwitch) {\n                Reaction::Coexist",
+    "replace": "            if true {\n                Reaction::Coexist",
+    "why": "Find crosses the edge of private browsing"
   }
 ]

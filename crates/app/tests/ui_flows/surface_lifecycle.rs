@@ -1333,7 +1333,7 @@ fn clicking_tab_commits_typed_folder_and_new_space_shortcut_obeys_space_switch_b
         assert_eq!(rt.state.b.current().active, Some(active));
     }
 
-    // 2. `⌘N` (`Action::NewSpace`) obeys `Boundary::SpaceSwitch`: closes Confirm and Find (with StopFinding).
+    // 2. `⌘N` (`Action::NewSpace`) obeys `Boundary::SpaceSwitch`: closes Confirm, and Find stays as the bar does.
     {
         let (engine, replay) = Replay::shared(vec![]);
         let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
@@ -1348,18 +1348,34 @@ fn clicking_tab_commits_typed_folder_and_new_space_shortcut_obeys_space_switch_b
         assert_eq!(rt.state.b.spaces.len(), spaces_before + 1);
         assert_ne!(rt.state.b.active_space, sp);
 
-        // With Find open, Action::NewSpace dismisses Find and sends StopFinding for the old tab.
+        // Find stays open, and lets the page it searched go (StopFinding).
         rt.state.switch_space(sp);
         let tab = rt.state.b.current().active.unwrap();
         rt.update(|s, tx| lointain::find::open(s, tx));
         type_text(&mut rt, "abc");
         rt.frame(1.0 / 60.0);
         assert!(rt.state.bar.open && rt.state.bar.mode == BarMode::Find);
+        // Straight into a Space with a page: the same words are searched there at once.
+        let work = rt.state.b.spaces.iter().find(|s| s.id != sp && s.active.is_some()).map(|s| s.id).unwrap();
+        let from = replay.borrow().sent.len();
+        rt.state.switch_space(work);
+        rt.frame(1.0 / 60.0);
+        let there = rt.state.b.current().active.unwrap();
+        assert!(rt.state.bar.open && rt.state.bar.mode == BarMode::Find, "Find stays open when the Space changes");
+        assert!(
+            replay.borrow().sent[from..].iter().any(|c| matches!(c, Command::Find { tab: t, text, .. } if *t == there.0 && text == "abc")),
+            "Find must search the page of the Space it is now over"
+        );
+        rt.state.switch_space(sp);
+        rt.frame(1.0 / 60.0);
+
         rt.update(|s, tx| s.run(lointain_core::commands::Action::NewSpace, tx));
-        assert!(!rt.state.bar.open, "NewSpace must dismiss open Find via Boundary::SpaceSwitch");
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.bar.open && rt.state.bar.mode == BarMode::Find, "Find stays open in the new Space");
+        assert_eq!(rt.state.find.tab, None, "with no page there to search");
         assert!(
             replay.borrow().sent.iter().any(|c| matches!(c, Command::StopFinding(t) if *t == tab.0)),
-            "NewSpace closing Find must emit StopFinding for the previous tab"
+            "the page left behind must not keep its highlights"
         );
     }
 }
