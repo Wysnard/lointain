@@ -144,6 +144,9 @@ launch() { # seconds poke [url]
   fi
   poke_err=$(grep -E '^\[poke\] .*(TIMEOUT|FAILED|keys lost:|deadline [0-9.]+s exceeded)|^\[poke\] (unknown (wait|step)|malformed step) ' "$log" 2>/dev/null | head -1)
   if [ -n "$poke_err" ]; then bad "poke step failed: $poke_err"; fi
+  # Keys a page was not ready for: said even when the run passes.
+  grep -h '^\[poke\] keys' "$log" 2>/dev/null | sed 's/^/          /'
+  return 0
 }
 
 [ -x dist/Lointain.app/Contents/MacOS/lointain ] || { echo "build first: scripts/bundle.sh"; exit 2; }

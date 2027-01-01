@@ -1025,7 +1025,13 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             };
             s.engine.send(lointain_engine::Command::SetColorScheme(val));
         }
-        "quit" => s.run(lointain_core::commands::Action::Quit, tx),
+        "quit" => {
+            let waiting = engine::keys_waiting();
+            if waiting > 0 {
+                eprintln!("[poke] keys lost: {waiting} still waiting at quit");
+            }
+            s.run(lointain_core::commands::Action::Quit, tx);
+        }
         // Moves the browser window to "x;y;w;h" (top-left screen points), or prints where it is.
         "frame" => {
             if !arg.is_empty() {

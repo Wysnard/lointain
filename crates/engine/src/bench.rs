@@ -242,15 +242,23 @@ pub fn bench(url: &str, data_dir: PathBuf, secs: f64, ui_load_ms: f64) -> Result
 /// `repeats`: how many times the key repeats before it is let go (a held key).
 ///
 /// The key is posted once the page takes keys: on screen, with Chromium's view first responder,
-/// and outside a background run in the key window. One that has to wait says why in a `[poke]
-/// keys late` line; those given up, in `[poke] keys lost`.
+/// and outside a background run in the key window. `[poke] keys` lines say when a page did not
+/// as typing began, when a key then waits and why, and which are given up (`keys lost`).
 pub fn send_key(key: TabKey, mac: u16, ch: char, mods: u32, repeats: u32) {
-    // Read before this call asks: a page asked long ago should take them by now.
-    let asked_before = FOCUS_ASKED.with(|a| a.borrow().get(&key).map(|t| t.elapsed()));
+    // Looked at before this call asks, as a person starting to type finds the page: asking first
+    // could hide one that had lost the keys. A word's later keys are no news.
+    #[cfg(target_os = "macos")]
+    if !PENDING_KEY.with(|p| p.borrow().iter().any(|t| t.key == key))
+        && let Err(why) = page_takes_keys(key)
+    {
+        let asked = FOCUS_ASKED.with(|a| a.borrow().get(&key).map_or("the app never asked it to".into(), |t| format!("the app asked it to {} ms before", t.elapsed().as_millis())));
+        let background = if is_background() { ", in a background run" } else { "" };
+        eprintln!("[poke] keys: page {key} did not take them as typing began: {why} ({asked}{background})");
+    }
     focus_page(key);
     // Chromium gives its view the keys a moment after the focus call. Queued in order (a word
     // typed at once keeps every letter), each 150 ms after its focus call.
-    PENDING_KEY.with(|p| p.borrow_mut().push_back(Typed { key, mac, ch, mods, repeats, asked_before, waiting: None }));
+    PENDING_KEY.with(|p| p.borrow_mut().push_back(Typed { key, mac, ch, mods, repeats, waiting: None }));
     #[cfg(target_os = "macos")]
     mac::on_main_after(150, send_pending_key);
 }
@@ -281,8 +289,6 @@ struct Typed {
     ch: char,
     mods: u32,
     repeats: u32,
-    /// How long before it was typed the page had last been asked to take the keys.
-    asked_before: Option<std::time::Duration>,
     /// Since when it has waited for the page.
     waiting: Option<std::time::Instant>,
 }
@@ -295,6 +301,11 @@ thread_local! {
 /// The app asks `key`'s page to take the keys: kept for [`send_key`]'s report.
 pub(crate) fn focus_asked(key: TabKey) {
     FOCUS_ASKED.with(|a| a.borrow_mut().insert(key, std::time::Instant::now()));
+}
+
+/// The keys still waiting for their page.
+pub fn keys_waiting() -> usize {
+    PENDING_KEY.with(|p| p.borrow().len())
 }
 
 /// How long a key waits for its page before it is given up.
@@ -361,9 +372,7 @@ extern "C" fn send_pending_key(_: *mut c_void) {
             let Some(t) = q.front_mut() else { return false };
             let Some(since) = t.waiting else {
                 t.waiting = Some(std::time::Instant::now());
-                let asked = t.asked_before.map_or("never asked to".into(), |d| format!("asked to {} ms before", d.as_millis()));
-                let background = if is_background() { ", in a background run" } else { "" };
-                eprintln!("[poke] keys late: page {key} does not take them yet: {why} ({asked} they were typed{background})");
+                eprintln!("[poke] keys late: page {key} does not take them yet: {why}");
                 return true;
             };
             if since.elapsed() < KEYS_WITHIN {

@@ -3940,9 +3940,6 @@ thread_local! {
 
 /// Gives keyboard focus to the page, now or as soon as its window is on screen.
 pub fn focus_page(key: TabKey) {
-    if debug() {
-        bench::focus_asked(key);
-    }
     // Hidden (the trace check): Chromium's focus only, no window made key.
     #[cfg(target_os = "macos")]
     if !HIDDEN.load(Ordering::SeqCst) {

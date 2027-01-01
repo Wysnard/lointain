@@ -353,7 +353,10 @@ impl Engine for Cef {
             Command::ReleaseJar(jar) => crate::release_jar(jar),
             Command::Find { tab, text, forward, next } => crate::find(tab, &text, forward, next),
             Command::StopFinding(tab) => crate::stop_finding(tab),
-            Command::FocusPage(tab) => crate::focus_page(tab),
+            Command::FocusPage(tab) => {
+                crate::bench::focus_asked(tab);
+                crate::focus_page(tab);
+            }
             Command::FocusUi => crate::focus_ui(),
             Command::Zoom { tab, dir } => crate::zoom(tab, dir),
             Command::Print(tab) => crate::print(tab),
