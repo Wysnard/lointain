@@ -25,8 +25,8 @@
  },
  {
   "file": "crates/core/src/agent_run.rs",
-  "find": "        self.tokens.retain(|_, f| *f != fid);\n        self.tokens.insert(",
-  "replace": "        self.tokens.insert(",
+  "find": "        self.tokens.retain(|_, f| *f != fid);\n        self.spaces.remove(&fid);\n        self.tokens.insert(",
+  "replace": "        self.spaces.remove(&fid);\n        self.tokens.insert(",
   "why": "an older token for the folder still works"
  },
  {
@@ -48,15 +48,15 @@
   "why": "an agent opens Lointain's and Chromium's own pages"
  },
  {
-  "file": "crates/app/src/ipc.rs",
-  "find": "        Some(t) if !s.runs.reaches_tab(token, t, &s.b) => Err(REFUSED),\n",
-  "replace": "",
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "    if let Some(t) = tab\n        && !runs.accessible(fid, t, browser)\n    {",
+  "replace": "    if false && let Some(t) = tab\n        && !runs.accessible(fid, t, browser)\n    {",
   "why": "page commands reach any tab with a good token"
  },
  {
-  "file": "crates/app/src/ipc.rs",
-  "find": "let fid = s.runs.folder(token, &s.b).ok_or(REFUSED)?;",
-  "replace": "let fid = s.runs.folder(token, &s.b).ok_or(\"no such run\")?;",
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "let fid = runs.folder(token, browser).ok_or(agent_run::REFUSED)?;",
+  "replace": "let fid = runs.folder(token, browser).ok_or(\"no such run\")?;",
   "why": "the refusal says which part was wrong"
  },
  {
@@ -67,20 +67,20 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "    fn drop(&mut self) {\n        SERVING.with(|r| *r.borrow_mut() = None);",
-  "replace": "    fn drop(&mut self) {",
+  "find": "        let before = self.0.take();\n        SERVING.with(|r| *r.borrow_mut() = before);",
+  "replace": "        let _ = self.0.take();",
   "why": "the run's tag stays for the person's next command"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "                    if !lointain_core::agent_run::may_visit(&resolved) {",
-  "replace": "                    if false {",
+  "find": "let _serving = Serving::start(token.0, tab);\n                    // G1: Reject dangerous explicit schemes before `resolve_url`.\n                    let nav_url = match agent_policy::resolve_agent_url_normalized(&url, &s.config().search.url) {",
+  "replace": "let _serving = Serving::start(token.0, tab);\n                    // G1: Reject dangerous explicit schemes before `resolve_url`.\n                    let nav_url = match Ok::<String, &str>(resolve_url(&url, &s.config().search.url)) {",
   "why": "goto takes an agent to any address"
  },
  {
-  "file": "crates/app/src/ipc.rs",
-  "find": "            if !lointain_core::agent_run::may_visit(&resolved) {\n                return",
-  "replace": "            if false {\n                return",
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "    if !agent_run::may_visit(&resolved) {\n        return Err(agent_run::AGENT_ADDRESSES);",
+  "replace": "    if false {\n        return Err(agent_run::AGENT_ADDRESSES);",
   "why": "folders open takes an agent to any address"
  },
  {

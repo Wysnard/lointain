@@ -1,0 +1,158 @@
+[
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "dev || matches!(req, IpcRequest::AsAgent { .. })",
+  "replace": "true",
+  "why": "allows_envelope admits non-AsAgent IPC requests in release builds"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "IpcRequest::WithTimeout { timeout_ms, req } => (*req, Some(timeout_ms)),",
+  "replace": "IpcRequest::WithTimeout { timeout_ms: _, req } => (*req, None),",
+  "why": "unwrap_agent_request drops caller timeout override"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "    if let Some(t) = tab\n        && !runs.accessible(fid, t, browser)\n    {",
+  "replace": "    if false && let Some(t) = tab\n        && !runs.accessible(fid, t, browser)\n    {",
+  "why": "authorize bypasses tab scope check for agent tokens"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "IpcRequest::Press { .. } if is_task => Err(AGENT_PRESS_REFUSED),",
+  "replace": "IpcRequest::Press { .. } if false => Err(AGENT_PRESS_REFUSED),",
+  "why": "G3 bar-task raw Press refusal is bypassed"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "if runs.tabs_of(fid).count() >= agent_run::MAX_RUN_TABS {",
+  "replace": "if runs.tabs_of(fid).count() > agent_run::MAX_RUN_TABS {",
+  "why": "check_tab_limit off-by-one allows 101 tabs in a run"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "return scheme != \"http\" && scheme != \"https\";",
+  "replace": "return false;",
+  "why": "G1 non-http authority schemes (chrome://, file://, ftp://) slip past has_forbidden_agent_scheme"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "return compact != \"about:blank\";",
+  "replace": "return false;",
+  "why": "G1 non-blank about: schemes (about:srcdoc) slip past has_forbidden_agent_scheme"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "FORBIDDEN_NON_AUTHORITY_SCHEMES.contains(&scheme.as_str())",
+  "replace": "false",
+  "why": "G1 non-authority dangerous schemes (javascript:, data:, blob:) slip past has_forbidden_agent_scheme"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "IpcRequest::Snapshot { .. } | IpcRequest::Eval { .. } | IpcRequest::Text { .. } | IpcRequest::Screenshot { .. } => Verb::Read,",
+  "replace": "IpcRequest::Snapshot { .. } | IpcRequest::Text { .. } | IpcRequest::Screenshot { .. } => Verb::Read,",
+  "why": "G2 raw IPC Eval is excluded from is_agent_read egress tainting"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "            | PageRequest::Eval { .. }",
+  "replace": "",
+  "why": "G2 PageRequest::Eval is excluded from is_page_request_read completion re-tainting"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "dispatch_origin != Some(current.as_str())",
+  "replace": "false",
+  "why": "should_retaint_on_read_complete never triggers on mid-read origin navigation"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "(!already_read).then_some(origin)",
+  "replace": "None",
+  "why": "M4 unread pre-existing tab URLs are not redacted to origin"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "if current_url != pin.expected_url {\n                return ActionGuardDecision::FailClosed(CLICK_URL_MOVED);",
+  "replace": "if false && current_url != pin.expected_url {\n                return ActionGuardDecision::FailClosed(CLICK_URL_MOVED);",
+  "why": "BeforeClickDispatch allows same-origin URL drift before mouse dispatch"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "if current_origin != pin.expected_origin {\n                return ActionGuardDecision::FailClosed(CLICK_ORIGIN_MOVED);",
+  "replace": "if false && current_origin != pin.expected_origin {\n                return ActionGuardDecision::FailClosed(CLICK_ORIGIN_MOVED);",
+  "why": "BeforeClickDispatch allows cross-origin drift before mouse dispatch"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "        ActionGuardStage::BeforeSubmitEnter => {\n            if current_origin == pin.expected_origin {\n                return ActionGuardDecision::Proceed;\n            }\n            ActionGuardDecision::FailClosed(TYPE_SUBMIT_ORIGIN_MOVED)\n        }",
+  "replace": "        ActionGuardStage::BeforeSubmitEnter => {\n            let _ = current_origin;\n            ActionGuardDecision::Proceed\n        }",
+  "why": "G4 BeforeSubmitEnter sends Enter after cross-origin navigation"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "    if caller_gone {\n        return WeighDecision::Cancelled;\n    }",
+  "replace": "    let _ = caller_gone;",
+  "why": "G5 decide_weigh ignores disconnected caller and still proceeds"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "        if yes.is_some_and(|prev| prev != &what) {\n            return WeighDecision::FailClosed(ELEMENT_CHANGED_HARMLESS.to_string());\n        }",
+  "replace": "        if false && yes.is_some_and(|prev| prev != &what) {\n            return WeighDecision::FailClosed(ELEMENT_CHANGED_HARMLESS.to_string());\n        }",
+  "why": "risky-to-harmless target mutation after approval proceeds instead of failing closed"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "if egress.revocations() == self.revocations {",
+  "replace": "if true {",
+  "why": "a link yes survives a newly sensitive read"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "            seen.confirm(&self.key);\n",
+  "replace": "",
+  "why": "a link yes is never honoured, so a risky link asks for ever"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "IpcRequest::Eval { .. } if is_task => Err(AGENT_EVAL_REFUSED),",
+  "replace": "IpcRequest::Eval { .. } if false => Err(AGENT_EVAL_REFUSED),",
+  "why": "a bar task runs its own script past every gate"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "PageRequest::Click { .. } | PageRequest::Type { .. } => true,",
+  "replace": "PageRequest::Click { .. } => true,",
+  "why": "a typed field's value reaches the agent without counting as a read"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "pending_url.is_some_and(|to| agent_egress::origin_of(to) != agent_egress::origin_of(current_url))",
+  "replace": "{ let _ = (current_url, pending_url); false }",
+  "why": "a navigation already under way to another origin is ignored"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "return WeighDecision::HoldEgress { hold, pin: type_context.map(|(pin, _)| pin.clone()) };",
+  "replace": "return WeighDecision::HoldEgress { hold, pin: None };",
+  "why": "a link hold drops a typing's origin pin"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "agent_egress::short_host(&host, 32) };",
+  "replace": "agent_text(&host, 32) };",
+  "why": "a long host is cut from the right in the press question, hiding who owns the site"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "PageRequest::Scroll { selector, .. } => selector.is_some(),",
+  "replace": "PageRequest::Scroll { .. } => false,",
+  "why": "a scroll to a selector tells what is on the page without counting as a read"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "Some(was) if was == again.dest_host => {",
+  "replace": "Some(was) if false && was == again.dest_host => {",
+  "why": "a move from http to https on one host names it twice"
+ }
+]

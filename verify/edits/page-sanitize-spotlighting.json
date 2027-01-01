@@ -31,9 +31,27 @@
  },
  {
   "file": "crates/core/src/page_sanitize.rs",
-  "find": "text.replace(nonce, \"\")",
-  "replace": "text.to_string()",
+  "find": "    while out.contains(nonce) {\n        out = out.replace(nonce, \"\");\n    }",
+  "replace": "    out = out.replace(nonce, \"\");",
+  "why": "G6 single-pass neutralize_nonce allows split/nested nonces to reassemble"
+ },
+ {
+  "file": "crates/core/src/page_sanitize.rs",
+  "find": "    if nonce.is_empty() || !text.contains(nonce) {",
+  "replace": "    if true || nonce.is_empty() || !text.contains(nonce) {",
   "why": "neutralize_nonce leaves a forged Spotlighting nonce intact"
+ },
+ {
+  "file": "crates/core/src/page_sanitize.rs",
+  "find": "            | '\\u{206a}'..='\\u{206f}'\n            | '\\u{3164}'",
+  "replace": "            | '\\u{206a}'..='\\u{206f}'",
+  "why": "G7 Hangul Filler U+3164 survives sanitization"
+ },
+ {
+  "file": "crates/core/src/page_sanitize.rs",
+  "find": "            | '\\u{1bca0}'..='\\u{1bca3}'\n            | '\\u{1d173}'..='\\u{1d17a}'",
+  "replace": "            | '\\u{1bca0}'..='\\u{1bca3}'",
+  "why": "G7 musical formatting control range U+1D173..=U+1D17A survives sanitization"
  },
  {
   "file": "crates/core/src/page_sanitize.rs",
