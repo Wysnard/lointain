@@ -1338,7 +1338,7 @@ fn drift_11_goto_tab_info_loading_order() {
 
 /// Drift 12 [unified]: `Close` deterministically selects close-neighbour (next, else previous) in both live and headless.
 #[test]
-fn drift_12_close_next_active_tab_deterministic_vs_hashmap() {
+fn drift_12_close_next_active_tab_deterministic_parity() {
     let (mut rt, _) = app(vec![]);
     let _t1 = open_live_tab(&mut rt, "https://one.example/");
     let t2 = open_live_tab(&mut rt, "https://two.example/");
@@ -1625,7 +1625,7 @@ fn drift_19_load_failed_crashed_and_closed_events_idle_and_mid_goto() {
 
 /// Drift 20 [unified]: `Open` returns synchronously (0 load turns) in both live and headless.
 #[test]
-fn drift_20_open_synchronous_live_vs_wait_load_headless() {
+fn drift_20_open_synchronous_parity() {
     let (mut rt, _) = app(vec![]);
     let (mut h_engine, _) = Replay::shared(vec![]);
     let mut world = HeadlessWorld::new("https://search.example/?q={}".into());

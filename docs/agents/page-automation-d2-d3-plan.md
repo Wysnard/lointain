@@ -67,14 +67,15 @@ Every row below has been unified in PR D2 (`crates/core/src/page_op.rs`, `crates
 ### Module placement
 Create `crates/core/src/page_op.rs` (pure state machine: zero Rune, zero Chromium, zero wall-clock `Instant::now()` — accepts explicit `now_ms: u64` and `next_id: &mut impl FnMut() -> u64`).
 
-### Core types
+### Core types (implemented in `crates/core/src/page_op.rs`)
 ```rust
 /// Subset of `IpcRequest` handled by the shared multi-step page automation state machine.
+/// `PageRequest::try_from_ipc` maps the 9 CDP/wait IPC variants in one place for both adapters.
 pub enum PageRequest {
     Click { target: String },
     Type { target: String, text: String, clear: bool, submit: bool },
     Press { key: String },
-    Goto { timeout_ms: u64 },
+    Goto { timeout_ms: u64, prev_url: Option<String>, target_url: Option<String> },
     Wait { spec: WaitSpec, timeout_ms: u64 },
     Eval { expr: String },
     Snapshot { interactive_only: bool },
@@ -84,7 +85,8 @@ pub enum PageRequest {
 }
 
 /// Pure in-flight page automation operation (shared by live `ipc.rs` and headless `cli.rs`).
-/// Every variant carries `tab: u64` so `OpEvent::Crashed` / `OpEvent::Closed` fail fast on any op.
+/// Every variant carries `tab: u64` so `OpEvent::Crashed` / `OpEvent::Closed` fail fast on any op
+/// (`tab == 0` for pure `WaitSpec::Ms` timers).
 pub enum PageOp {
     Eval { cdp_id: u64, tab: u64, kind: EvalKind, deadline_ms: u64 },
     Screenshot { cdp_id: u64, tab: u64, deadline_ms: u64 },
@@ -95,7 +97,15 @@ pub enum PageOp {
     StateReadback { cdp_id: u64, tab: u64, enter: bool, data: serde_json::Value, deadline_ms: u64 },
     TypeFinish { cdp_id: u64, tab: u64, data: serde_json::Value, deadline_ms: u64 },
     PressFinish { cdp_id: u64, tab: u64, key: String, deadline_ms: u64 },
-    GotoWait { tab: u64, saw_loading: bool, started_ms: u64, deadline_ms: u64 },
+    GotoWait {
+        tab: u64,
+        saw_loading: bool,
+        started_ms: u64,
+        deadline_ms: u64,
+        prev_url: Option<String>,
+        target_url: Option<String>,
+        pending_fail: Option<(String, u64)>,
+    },
     WaitPoll { tab: u64, spec: WaitSpec, pending_cdp: Option<u64>, next_check_ms: u64, deadline_ms: u64 },
 }
 
@@ -110,17 +120,18 @@ pub enum OpEffect {
 pub enum OpEvent<'a> {
     CdpResult { id: u64, ok: bool, result: &'a str },
     Loading { tab: u64, loading: bool },
-    LoadFailed { tab: u64, error: &'a str },
+    LoadFailed { tab: u64, url: &'a str },
+    LoadFailedDetail { tab: u64, url: &'a str, error: &'a str },
     Crashed { tab: u64 },
     Closed { tab: u64 },
-    Tick { now_ms: u64 },
+    Tick,
 }
 ```
 
 ### Shared helpers & adapter responsibilities
-- **Shared (`crates/core/src/page_op.rs`)**: `PageOp::start`, `PageOp::step`, CDP command builders, and response decoders (`extract_eval_value`, `decode_eval_response`, `decode_screenshot_response`, `resolved_target`, `target_point`, `finished`), plus shared `check_automatable_tab(url: &str) -> Result<(), String>` (Drift 17). On `OpEvent::LoadFailed`, `GotoWait` completes immediately with `IpcResponse::err(format!("page load failed: {error}"))`; on `OpEvent::Crashed` / `OpEvent::Closed`, **any** in-flight `PageOp` targeting that `tab` (including non-agent / person ops, replacing today's silent 15 s wait on closed tabs) fails fast with `"tab crashed"` / `"tab closed"`. Fixes Drifts 1–5, 10, 13 (wait side), 17, and 19.
-- **Headless adapter (`crates/app/src/cli.rs` `HeadlessWorld`)**: drives `PageOp` in a single `run_page_op` pump; maintains ordered `tab_order: Vec<u64>` (Drift 12); validates `tab: Some(id)` before nav/CDP (Drifts 6, 8); selects target tab on `Goto` (Drift 7); unifies no-active-tab errors (Drift 9); rejects unknown `space` on `Tabs`/`Open` (Drift 14); refuses `Open { private: true }` (Drift 15) and `lointain://` (Drifts 16, 17); handles `OpenTab`, `LoadFailed*`, `Crashed*`, `Closed` in `drain` and feeds them into `PageOp::step` (Drifts 18–19); makes `Open` synchronous (Drift 20).
-- **Live adapter (`crates/app/src/ipc.rs`)**: `ActiveOp` shrinks to `{ Page(PageOp), Weigh(..), Held(..), HeldEgress(..) }`; updates `tab.loading = false` before notifying `GotoWait` (Drift 11); completes `Goto lointain://settings` synchronously (Drift 16); forwards `LoadFailed`/`Crashed`/`Closed` into `PageOp::step` (Drift 19); keeps PDF `#navpanes=0` in live navigation (Intentional #5). Agent policy gates stay untouched until PR D3.
+- **Shared (`crates/core/src/page_op.rs`)**: `PageRequest::try_from_ipc`, `PageRequest::needs_tab`, `PageOp::start`, `PageOp::step`, CDP command builders, and response decoders (`extract_eval_value`, `decode_eval_response`, `decode_screenshot_response`, `resolved_target`, `target_point`, `finished`), plus shared `check_automatable_tab(url: &str) -> Result<(), String>` (Drift 17). On `OpEvent::LoadFailed` -> `OpEvent::LoadFailedDetail`, `GotoWait` filters stale failures for `prev_url`, waits briefly (`LOAD_FAIL_DETAIL_WAIT_MS = 50 ms`) for Chromium's paired `ERR_*` detail, and fails with `"page load failed: {error}"` (falling back to URL on `loading: false` or 50 ms tick); on `OpEvent::Crashed` / `OpEvent::Closed`, **any** in-flight person `PageOp` targeting that `tab` fails fast with `"tab crashed"` / `"tab closed"` while revoked agent ops fail fast with `agent_run::REFUSED` via `drop_lapsed_ops`. Fixes Drifts 1–5, 10, 13 (wait side), 17, and 19.
+- **Headless adapter (`crates/app/src/cli.rs` `HeadlessWorld`)**: drives `PageOp` through a single `run_page_op` pump without peeking into `PageOp` variants; maintains ordered `tab_order: Vec<u64>` (Drift 12); validates `tab: Some(id)` before nav/CDP (Drifts 6, 8); selects target tab on `Goto` (Drift 7); unifies no-active-tab errors (Drift 9); rejects unknown `space` on `Tabs`/`Open` (Drift 14); refuses `Open { private: true }` (Drift 15) and `lointain://` (Drifts 16, 17); handles `OpenTab`, `LoadFailed*`, `Crashed*`, `Closed` in `drain_into` and feeds them into `PageOp::step` (Drifts 18–19); makes `Open` synchronous (Drift 20).
+- **Live adapter (`crates/app/src/ipc.rs`, `crates/app/src/state/events.rs`, `crates/app/src/state/folders.rs`)**: `ActiveOp` shrinks to `{ Page { .. }, Weigh { .. }, Held { .. }, HeldEgress { .. } }`; updates `tab.loading = false` before notifying `GotoWait` (Drift 11); completes `Goto lointain://settings|history` synchronously (Drift 16); forwards `LoadFailed*`/`Crashed` from `events.rs` and `Closed` from `State::forget_tab` into `PageOp::step` (Drift 19); keeps PDF `#navpanes=0` in live navigation (Intentional #5). Agent policy gates stay untouched until PR D3.
 
 ---
 
