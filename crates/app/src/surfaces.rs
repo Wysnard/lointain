@@ -253,7 +253,8 @@ pub enum Reaction {
 ///    active is refused (`Reaction::Refuse`).
 /// 2. Same-surface requests (`active == next`) are left to the surface's own toggle/refresh entry.
 /// 3. `Confirm` refuses non-modal surfaces even from `WindowUi`; `Bar` and `Find` refuse
-///    `NavHistory` and `ZoomPopover`.
+///    `NavHistory` and `ZoomPopover`; inline editors refuse `NavHistory` so hovering Back/Forward
+///    while typing never steals focus or truncates a half-typed name.
 /// 4. Intentional coexistence: `SidebarKeys` pauses under `{Switcher, TabMenu, PageMenu, SiteInfo,
 ///    ZoomPopover, NavHistory}`; `DownloadsDrawer` coexists with everything except `SidebarKeys`
 ///    (and opening `DownloadsDrawer` leaves non-TabMenu modals and `LinkPreview` alone).
@@ -277,6 +278,10 @@ pub const fn policy(active: Surface, next: Surface, origin: OpenOrigin) -> React
     if matches!(active, Surface::Bar | Surface::Find)
         && matches!(next, Surface::NavHistory | Surface::ZoomPopover)
     {
+        return Reaction::Refuse;
+    }
+
+    if matches!(active.kind(), SurfaceKind::InlineEditor) && matches!(next, Surface::NavHistory) {
         return Reaction::Refuse;
     }
 
@@ -341,11 +346,31 @@ pub const fn would_refuse(active_mask: u16, next: Surface, origin: OpenOrigin) -
     matches!(decide_open(active_mask, next, origin), OpenPlan::Refused(_))
 }
 
-/// Whether `boundary` quietly dismisses `surface`.
-pub const fn boundary_dismisses(boundary: Boundary, surface: Surface) -> bool {
+/// Exact coordinator [`Reaction`] for `surface` when crossing `boundary`:
+/// - `Bar` and `DownloadsDrawer` survive every boundary (`Coexist`).
+/// - `Find` and `Confirm` survive `TabSwitch` (so Find re-searches the new tab and Confirm stays
+///   put), and dismiss quietly on `SpaceSwitch`, `OpenPrivate`, and `EndPrivate`.
+/// - In-place inline editors (`Renaming`, `FolderEditor`) commit valid non-empty edits on
+///   `TabSwitch` (same Space — never silently losing a typed folder or Space name) and cancel
+///   quietly on `SpaceSwitch` / `OpenPrivate` / `EndPrivate`.
+/// - `CreatingSpace` and all other transient surfaces dismiss quietly on every boundary.
+pub const fn boundary_reaction(boundary: Boundary, surface: Surface) -> Reaction {
     match surface {
-        Surface::Bar | Surface::Find | Surface::DownloadsDrawer => false,
-        Surface::Confirm => !matches!(boundary, Boundary::TabSwitch),
+        Surface::Bar | Surface::DownloadsDrawer => Reaction::Coexist,
+        Surface::Find | Surface::Confirm => {
+            if matches!(boundary, Boundary::TabSwitch) {
+                Reaction::Coexist
+            } else {
+                Reaction::DismissQuiet
+            }
+        }
+        Surface::Renaming | Surface::FolderEditor => {
+            if matches!(boundary, Boundary::TabSwitch) {
+                Reaction::CommitOrCancelInline
+            } else {
+                Reaction::DismissQuiet
+            }
+        }
         Surface::Switcher
         | Surface::TabMenu
         | Surface::PageMenu
@@ -354,10 +379,13 @@ pub const fn boundary_dismisses(boundary: Boundary, surface: Surface) -> bool {
         | Surface::NavHistory
         | Surface::LinkPreview
         | Surface::SidebarKeys
-        | Surface::Renaming
-        | Surface::CreatingSpace
-        | Surface::FolderEditor => true,
+        | Surface::CreatingSpace => Reaction::DismissQuiet,
     }
+}
+
+/// Whether `boundary` tears down (dismisses or commits) `surface`.
+pub const fn boundary_dismisses(boundary: Boundary, surface: Surface) -> bool {
+    !matches!(boundary_reaction(boundary, surface), Reaction::Coexist)
 }
 
 /// Whether `boundary` hides the peeking sidebar (`SpaceSwitch` and `OpenPrivate` preserve peek).
@@ -584,7 +612,8 @@ impl State {
             self.hover_preview.dismiss_hard();
         }
         for s in Surface::ALL {
-            if !boundary_dismisses(boundary, s) || !self.is_surface_active(s) {
+            let reaction = boundary_reaction(boundary, s);
+            if matches!(reaction, Reaction::Coexist) || !self.is_surface_active(s) {
                 continue;
             }
             if boundary == Boundary::EndPrivate && s == Surface::LinkPreview {
@@ -593,7 +622,11 @@ impl State {
                 }
                 continue;
             }
-            self.dismiss_surface_quiet(s, None);
+            match reaction {
+                Reaction::CommitOrCancelInline => self.commit_or_cancel_inline_quiet(s),
+                Reaction::DismissQuiet => self.dismiss_surface_quiet(s, None),
+                Reaction::Refuse | Reaction::Coexist => {}
+            }
         }
         self.close_appearance_picker();
         self.copy_hint.on_private_ended();
@@ -697,11 +730,15 @@ mod tests {
                         assert_eq!(r, Reaction::Refuse, "Confirm must refuse non-modal {next:?}");
                         continue;
                     }
-                    // 4. Bar/Find refuse NavHistory and ZoomPopover even on WindowUi.
+                    // 4. Bar/Find refuse NavHistory and ZoomPopover; inline editors refuse NavHistory.
                     if matches!(active, Surface::Bar | Surface::Find)
                         && matches!(next, Surface::NavHistory | Surface::ZoomPopover)
                     {
                         assert_eq!(r, Reaction::Refuse, "{active:?} must refuse {next:?}");
+                        continue;
+                    }
+                    if active.kind() == SurfaceKind::InlineEditor && next == Surface::NavHistory {
+                        assert_eq!(r, Reaction::Refuse, "inline editor {active:?} must refuse NavHistory");
                         continue;
                     }
                     // 5. Intentional coexistence is strictly limited to sidebar_keys pause and downloads_drawer.
@@ -765,7 +802,7 @@ mod tests {
 
     #[test]
     fn boundary_rules_match_session_and_peek_invariants() {
-        // All 4 boundaries dismiss inline editors, popovers, context menus, switcher, sidebar_keys, link_preview.
+        // All 4 boundaries dismiss/commit inline editors, popovers, context menus, switcher, sidebar_keys, link_preview.
         for b in [Boundary::TabSwitch, Boundary::SpaceSwitch, Boundary::OpenPrivate, Boundary::EndPrivate] {
             for s in [
                 Surface::Switcher,
@@ -780,17 +817,27 @@ mod tests {
                 Surface::CreatingSpace,
                 Surface::FolderEditor,
             ] {
-                assert!(boundary_dismisses(b, s), "{b:?} must dismiss {s:?}");
+                assert!(boundary_dismisses(b, s), "{b:?} must dismiss/commit {s:?}");
             }
             assert!(!boundary_dismisses(b, Surface::Bar));
-            assert!(!boundary_dismisses(b, Surface::Find));
             assert!(!boundary_dismisses(b, Surface::DownloadsDrawer));
         }
-        // Confirm survives TabSwitch, dismissed on SpaceSwitch/OpenPrivate/EndPrivate.
+        // TabSwitch commits in-place inline editors (`Renaming`, `FolderEditor`) and cancels `CreatingSpace`.
+        assert_eq!(boundary_reaction(Boundary::TabSwitch, Surface::Renaming), Reaction::CommitOrCancelInline);
+        assert_eq!(boundary_reaction(Boundary::TabSwitch, Surface::FolderEditor), Reaction::CommitOrCancelInline);
+        assert_eq!(boundary_reaction(Boundary::TabSwitch, Surface::CreatingSpace), Reaction::DismissQuiet);
+        for b in [Boundary::SpaceSwitch, Boundary::OpenPrivate, Boundary::EndPrivate] {
+            assert_eq!(boundary_reaction(b, Surface::Renaming), Reaction::DismissQuiet);
+            assert_eq!(boundary_reaction(b, Surface::FolderEditor), Reaction::DismissQuiet);
+            assert_eq!(boundary_reaction(b, Surface::CreatingSpace), Reaction::DismissQuiet);
+        }
+        // Confirm and Find survive TabSwitch, dismissed on SpaceSwitch/OpenPrivate/EndPrivate.
         assert!(!boundary_dismisses(Boundary::TabSwitch, Surface::Confirm));
-        assert!(boundary_dismisses(Boundary::SpaceSwitch, Surface::Confirm));
-        assert!(boundary_dismisses(Boundary::OpenPrivate, Surface::Confirm));
-        assert!(boundary_dismisses(Boundary::EndPrivate, Surface::Confirm));
+        assert!(!boundary_dismisses(Boundary::TabSwitch, Surface::Find));
+        for b in [Boundary::SpaceSwitch, Boundary::OpenPrivate, Boundary::EndPrivate] {
+            assert!(boundary_dismisses(b, Surface::Confirm));
+            assert!(boundary_dismisses(b, Surface::Find));
+        }
 
         // Peek preserved on SpaceSwitch & OpenPrivate, hidden on TabSwitch & EndPrivate.
         assert!(boundary_hides_peek(Boundary::TabSwitch));

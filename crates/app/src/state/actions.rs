@@ -12,7 +12,14 @@ impl State {
         let active = self.b.current().active;
         match a {
             Action::NewSpace => {
-                self.close_appearance_picker();
+                self.dismiss_for_boundary(crate::surfaces::Boundary::SpaceSwitch);
+                self.focused_tab = None;
+                self.focused_folder = None;
+                self.hovered_folder = None;
+                self.drag_folder_hover = None;
+                self.tab_selection.reset_all();
+                self.interrupt_drag(crate::drag::DragInterrupt::SwitchSpace);
+                self.end_armed = None;
                 let n = self.b.spaces.iter().filter(|s| !s.private).count() + 1;
                 self.b.new_space(&format!("Space {n}"));
                 crate::spaces_footer::reveal_active(self);

@@ -1194,6 +1194,142 @@ fn app_quit_and_non_surface_page_shortcuts_work_under_modals_while_surface_opens
 }
 
 #[test]
+fn hovering_back_arrow_while_typing_in_inline_editors_keeps_editor_and_full_name() {
+    let setup = || {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut s = State::demo();
+        s.bar_inline = true;
+        s.engine = engine;
+        let sp = s.b.active_space;
+        let active = s.b.current().active.unwrap();
+        s.nav.entry(active).or_default().back = true;
+        let rt = runtime_for(s, STANDARD);
+        (rt, replay, sp, active)
+    };
+
+    // 1. New Space: type "Dra", rest pointer on Back >350ms, type "ft", press Enter -> creates "Draft".
+    {
+        let (mut rt, _replay, _sp, active) = setup();
+        let spaces_before = rt.state.b.spaces.len();
+        rt.update(|s, tx| s.start_new_space(tx));
+        rt.frame(1.0 / 60.0);
+        type_text(&mut rt, "Dra");
+        let back = rect_of(&rt, "nav-back").expect("nav-back");
+        rt.pointer_move(back[0] + back[2] * 0.5, back[1] + back[3] * 0.5);
+        rt.frame(1.0 / 60.0);
+        rt.frame(0.45);
+        assert!(rt.state.creating_space.is_some(), "hovering Back must not close creating_space");
+        assert!(!rt.state.nav_history.is_open() && rt.state.nav_history.pending_open.is_none());
+        type_text(&mut rt, "ft");
+        press(&mut rt, Key::Enter);
+        assert!(rt.state.creating_space.is_none());
+        assert_eq!(rt.state.b.spaces.len(), spaces_before + 1);
+        assert_eq!(rt.state.b.current().name, "Draft");
+        assert_ne!(rt.state.b.current().active, Some(active));
+    }
+
+    // 2. New Folder: type "Recip", rest pointer on Back >350ms, type "es", press Enter -> saves "Recipes".
+    {
+        let (mut rt, _replay, sp, _active) = setup();
+        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
+        rt.frame(1.0 / 60.0);
+        type_text(&mut rt, "Recip");
+        let back = rect_of(&rt, "nav-back").expect("nav-back");
+        rt.pointer_move(back[0] + back[2] * 0.5, back[1] + back[3] * 0.5);
+        rt.frame(1.0 / 60.0);
+        rt.frame(0.45);
+        assert!(rt.state.folder_editor.is_some(), "hovering Back must not close folder_editor");
+        assert!(!rt.state.nav_history.is_open() && rt.state.nav_history.pending_open.is_none());
+        type_text(&mut rt, "es");
+        press(&mut rt, Key::Enter);
+        assert!(rt.state.folder_editor.is_none());
+        assert!(rt.state.b.space(sp).unwrap().folders.iter().any(|f| f.name == "Recipes"));
+    }
+
+    // 3. Space Rename: type "PersonalX", rest pointer on Back >350ms, type "Y", press Enter -> saves "PersonalXY".
+    {
+        let (mut rt, _replay, sp, _active) = setup();
+        rt.update(|s, tx| s.start_space_rename(sp, tx));
+        rt.frame(1.0 / 60.0);
+        type_text(&mut rt, "PersonalX");
+        let back = rect_of(&rt, "nav-back").expect("nav-back");
+        rt.pointer_move(back[0] + back[2] * 0.5, back[1] + back[3] * 0.5);
+        rt.frame(1.0 / 60.0);
+        rt.frame(0.45);
+        assert!(rt.state.renaming.is_some(), "hovering Back must not close renaming");
+        assert!(!rt.state.nav_history.is_open() && rt.state.nav_history.pending_open.is_none());
+        type_text(&mut rt, "Y");
+        press(&mut rt, Key::Enter);
+        assert!(rt.state.renaming.is_none());
+        assert_eq!(rt.state.b.space(sp).unwrap().name, "PersonalXY");
+    }
+}
+
+#[test]
+fn clicking_tab_commits_typed_folder_and_new_space_shortcut_obeys_space_switch_boundary() {
+    // 1. Clicking another tab while typing a folder name commits the folder (never lost silently),
+    //    and cancels a typed New Space draft cleanly with zero phantom Spaces.
+    {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        let sp = rt.state.b.active_space;
+        let active = rt.state.b.current().active.unwrap();
+        let other = rt.state.b.current().tabs.iter().copied().find(|&t| t != active).unwrap();
+
+        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
+        rt.frame(1.0 / 60.0);
+        type_text(&mut rt, "Recip");
+        let other_rect = rect_of(&rt, &format!("tab-{}", other.0)).expect("other tab rect");
+        click_point(&mut rt, other_rect[0] + other_rect[2] * 0.5, other_rect[1] + other_rect[3] * 0.5);
+        assert!(rt.state.folder_editor.is_none());
+        assert_eq!(rt.state.b.current().active, Some(other));
+        assert!(
+            rt.state.b.space(sp).unwrap().folders.iter().any(|f| f.name == "Recip"),
+            "clicking another tab must save valid typed folder name"
+        );
+
+        let spaces_before = rt.state.b.spaces.len();
+        rt.update(|s, tx| s.start_new_space(tx));
+        rt.frame(1.0 / 60.0);
+        type_text(&mut rt, "Draft");
+        let active_rect = rect_of(&rt, &format!("tab-{}", active.0)).expect("active tab rect");
+        click_point(&mut rt, active_rect[0] + active_rect[2] * 0.5, active_rect[1] + active_rect[3] * 0.5);
+        assert!(rt.state.creating_space.is_none());
+        assert_eq!(rt.state.b.spaces.len(), spaces_before, "clicking tab cancels creating_space with zero phantom Spaces");
+        assert_eq!(rt.state.b.current().active, Some(active));
+    }
+
+    // 2. `⌘N` (`Action::NewSpace`) obeys `Boundary::SpaceSwitch`: closes Confirm and Find (with StopFinding).
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let sp = rt.state.b.active_space;
+        let spaces_before = rt.state.b.spaces.len();
+        rt.update(|s, tx| {
+            assert!(s.open_archive_space_popup(sp, None, tx));
+        });
+        assert!(rt.state.confirm.is_some());
+        rt.update(|s, tx| s.run(lointain_core::commands::Action::NewSpace, tx));
+        assert!(rt.state.confirm.is_none(), "NewSpace must dismiss open Confirm via Boundary::SpaceSwitch");
+        assert_eq!(rt.state.b.spaces.len(), spaces_before + 1);
+        assert_ne!(rt.state.b.active_space, sp);
+
+        // With Find open, Action::NewSpace dismisses Find and sends StopFinding for the old tab.
+        rt.state.switch_space(sp);
+        let tab = rt.state.b.current().active.unwrap();
+        rt.update(|s, tx| lointain::find::open(s, tx));
+        type_text(&mut rt, "abc");
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.bar.open && rt.state.bar.mode == BarMode::Find);
+        rt.update(|s, tx| s.run(lointain_core::commands::Action::NewSpace, tx));
+        assert!(!rt.state.bar.open, "NewSpace must dismiss open Find via Boundary::SpaceSwitch");
+        assert!(
+            replay.borrow().sent.iter().any(|c| matches!(c, Command::StopFinding(t) if *t == tab.0)),
+            "NewSpace closing Find must emit StopFinding for the previous tab"
+        );
+    }
+}
+
+#[test]
 fn focus_returns_after_escape_sidebar_keys() {
     let (engine, replay) = Replay::shared(vec![]);
     let mut rt = main_runtime(|s| {
@@ -1439,7 +1575,11 @@ fn space_tab_switch_and_private_boundary_teardown() {
 
         rt.state.select(other);
         assert!(rt.state.link_preview.is_none() && rt.state.page_menu.is_none() && rt.state.zoom_popover.is_none() && rt.state.renaming.is_none());
-        assert!(rt.state.folder_editor.is_none(), "Boundary::TabSwitch cleanly dismisses folder_editor");
+        assert!(rt.state.folder_editor.is_none(), "Boundary::TabSwitch cleanly closes folder_editor");
+        assert!(
+            rt.state.b.space(sp).unwrap().folders.iter().any(|f| f.name == "Draft"),
+            "Boundary::TabSwitch commits valid non-empty folder name instead of silently discarding it"
+        );
         let r = replay.borrow();
         assert!(r.sent.iter().any(|c| matches!(c, Command::CloseTab(k) if *k == lp_key)));
         assert!(r.sent.iter().any(|c| matches!(c, Command::PageMenuCancel { req: 41 })));

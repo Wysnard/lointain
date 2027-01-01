@@ -21,7 +21,7 @@
 //! - `ok`   exclusive: a real window key/click (or visible-page event for `page_menu`/`link_preview`) replaces A cleanly
 //! - `ok!`  exclusive via Chromium event only: every window key/click is blocked or dismissed-only (or A covers the page so only a late event replaces A — e.g. `confirm -> bar` must become **refuse** in B2)
 //! - `ok-`  exclusive on direct call only: real clicks hit A's backdrop/guard (`DismissedOnly`/`Blocked`)
-//! - `ok*`  shortcut replaces: real `⌥⌘S` closes A and opens B (raw direct toggle ends on poll)
+//! - `ok*`  explicit focus/shortcut replaces: direct/hover refused (`renaming -> nav_history` refuses hover/direct; moving focus to Back blurs/commits rename first, then ArrowDown opens `nav_history`)
 //! - `ref`  refused: both direct and real routes keep A open and ignore B
 //! - `int`  intended coexistence: `sidebar_keys` pauses under A so closing A returns row focus
 //! - `unr`  unreachable in real UI: direct call overlaps, but every real route has zero overlap
@@ -33,7 +33,7 @@
 //!
 //! | Overlap group | What hurts today | Wanted B2 result |
 //! |---|---|---|
-//! | Inline editors (`renaming`, `creating_space`, `folder_editor`) <-> sidebar popovers/menus (`site_info`, `zoom_popover`, `nav_history`, `tab_menu`) & page events (`page_menu`, `switcher`, `bar`, `find`) | Popover/menu drops onto the sidebar and collides with the open text field, splitting keyboard focus. Before B2, clicking `site_info`/`new_space`/`folder` committed a half-typed Space name while right-clicking a tab or a page shortcut discarded it. | **In-place editors commit, New Space cancels**: opening any popover, menu, or modal commits a non-empty `renaming`/`folder_editor` edit (cancelling if empty, notifying on duplicate folder name) and cancels `creating_space` quietly (leaving zero phantom Spaces and preserving the current Space/tab so the requested surface opens cleanly). |
+//! | Inline editors (`renaming`, `creating_space`, `folder_editor`) <-> sidebar popovers/menus (`site_info`, `zoom_popover`, `nav_history`, `tab_menu`) & page events (`page_menu`, `switcher`, `bar`, `find`) | Popover/menu drops onto the sidebar and collides with the open text field, splitting keyboard focus. Before B2, clicking `site_info`/`new_space`/`folder` committed a half-typed Space name while right-clicking a tab or a page shortcut discarded it. | **In-place editors commit, New Space cancels, Back/Forward hover refuses**: opening a menu/modal/other popover commits a non-empty `renaming`/`folder_editor` edit (cancelling if empty, notifying on duplicate folder name) and cancels `creating_space` quietly (zero phantom Spaces); `nav_history` is refused while any inline editor is active so resting the pointer on Back/Forward never steals typing focus. |
 //! | Sidebar popovers (`zoom_popover`, `nav_history`, `site_info`) <-> other popovers & menus (`tab_menu`, `page_menu`, `site_info`) | Two popovers or a popover plus a context menu stay open together with competing Escape/focus targets. | **Replace**: at most one sidebar popover or context menu at a time; opening a new one closes the previous quietly with its cleanup (`Host::*`, `PageMenuCancel`). |
 //! | `link_preview` <-> sidebar menus, popovers, and inline editors (`tab_menu`, `site_info`, `zoom_popover`, `nav_history`, `renaming`, `creating_space`, `folder_editor`) | Settled explicitly as **accidental**: even when side-by-side visually, `link_preview` sits above all of them in `crate::on_key` (#4), so pressing Escape closes the preview instead of the sidebar menu/popover/editor just opened. | **Replace**: opening a sidebar menu, popover, or inline editor closes `link_preview` quietly (`Command::CloseTab`), matching `open_bar` and `open_page_menu`; opening `link_preview` closes open popovers/editors. |
 //! | Late/in-flight Chromium events (`ZoomMenu`, `LinkPreview`, `Shortcut`) while a page-covering modal (`bar`, `find`, `confirm`, `switcher`, `page_menu`) is open (`LATE` and `confirm` `ok!` rows) | A late event from the page can pop `zoom_popover`/`link_preview`/`folder_editor` beside a full-window modal or discard an active `confirm` prompt (`confirm -> bar/find/switcher/link_preview`). | **Refuse**: drop late Chromium events while any page-covering modal (`bar`, `find`, `confirm`, `switcher`, `page_menu`) owns the window. Explicit `PageMenu -> ZoomControls` already closes `page_menu` before opening zoom. |
@@ -110,9 +110,9 @@ zoom_popover      ok   ok   ok   ok   ok   ok   ok    .   ok   ok   ok   ok   ok
 nav_history       ok   ok   ok   ok   ok   ok   ok   ok    .   ok   ok   ok   ok   ok
 link_preview      ok   ok   ok   ok   ok   ok   ok   ok   ok    .   ok   ok   ok   ok
 sidebar_keys      ok   ok   ok  int  int  int  int  int  int   ok    .   ok  ok-   ok
-renaming         ok!  ok!  ok!  ok!   ok   ok   ok   ok   ok   ok  ok!    .   ok   ok
-creating_space   ok!  ok!  ok!  ok!   ok   ok   ok   ok   ok   ok  ok!  ok!    .   ok
-folder_editor    ok!  ok!  ok!  ok!   ok   ok   ok   ok   ok   ok  ok!   ok   ok    .
+renaming         ok!  ok!  ok!  ok!   ok   ok   ok   ok  ok*   ok  ok!    .   ok   ok
+creating_space   ok!  ok!  ok!  ok!   ok   ok   ok   ok  ref   ok  ok!  ok!    .   ok
+folder_editor    ok!  ok!  ok!  ok!   ok   ok   ok   ok  ref   ok  ok!   ok   ok    .
 ";
 
 // ---- Surface enum, Outcome tokens & grid parser -------------------------------------------------

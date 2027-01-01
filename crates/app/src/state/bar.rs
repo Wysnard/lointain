@@ -473,6 +473,9 @@ impl State {
                 self.open_tab(&u);
             }
             FollowupTarget::CreateSpace(name) => {
+                self.dismiss_for_boundary(crate::surfaces::Boundary::SpaceSwitch);
+                self.tab_selection.reset_all();
+                self.end_armed = None;
                 self.b.new_space(&name);
                 crate::spaces_footer::reveal_active(self);
                 self.engine.send(Command::FocusUi);
