@@ -23,16 +23,18 @@
 //!    risky-to-harmless fail-closed, `Type { submit: true }` double gate, one-shot link confirmation).
 //!
 //! ## Honest limits
-//! - **In-page JS timing after dispatch**: Same-origin JavaScript DOM mutations, `CLICK_JS`
-//!   synthetic `.click()` fallbacks, or cross-origin navigations triggered synchronously inside
-//!   Chromium *after* `Input.insertText` or `Input.dispatchMouseEvent` has been dispatched cannot
-//!   be recalled from the browser main thread; origin pinning and caller liveness stop every
-//!   transition *before* `Input.dispatchMouseEvent`, *before* `Input.insertText`, and *before*
-//!   `Enter`.
+//! - **In-page JS timing & `CLICK_JS` synthetic fallback**: `CLICK_JS` runs before mouse-event
+//!   dispatch and may synchronously invoke `.click()` (`done: true`) on certain labelled/dropdown
+//!   controls (replacing mouse events); same-origin DOM mutations or navigations triggered inside
+//!   Chromium *after* `CLICK_JS` (`done: true`), `Input.dispatchMouseEvent`, or `Input.insertText`
+//!   has executed cannot be recalled from the browser main thread. Pinning and caller liveness stop
+//!   every URL/origin transition *before* `Input.dispatchMouseEvent` (exact URL for `Click`),
+//!   *before* `Input.insertText` (origin for `Type`), and *before* `Enter`.
 //! - **Raw IPC `AsAgent + Eval`**: Never exposed through `lointain mcp` (which has no `eval` tool).
-//!   Over raw dev IPC on bar tasks, `Eval` taints `EgressGuard` on both dispatch and completion
-//!   (closing G2), but arbitrary JS expressions inside `Eval` (e.g. `fetch()` or `form.submit()`)
-//!   are not statically sandboxed.
+//!   Over raw dev IPC on bar tasks, `Eval` taints `EgressGuard` on dispatch and re-taints on
+//!   completion if the tab navigated to another origin (even on thrown JS exceptions, closing G2),
+//!   but arbitrary JS expressions inside `Eval` (e.g. `fetch()` or `form.submit()`) are not
+//!   statically sandboxed.
 //! - **Unread pre-existing tab titles**: `folders tabs` redacts unread pre-existing tab URLs to
 //!   their origin (M4) while intentionally keeping tab titles so an agent can identify which tab
 //!   the person asked about before reading it.
@@ -43,7 +45,7 @@ use crate::agent_row::{MAX_QUESTION, Verb, agent_text};
 use crate::agent_run::{self, Runs};
 use crate::cli::{FolderCmd, IpcRequest, WaitSpec};
 use crate::model::{Browser, FolderId, TabId};
-use crate::page_op::ActionGuardStage;
+use crate::page_op::{ActionGuardStage, PageRequest};
 use crate::url::{self, Typed};
 
 /// Error returned when a bar task attempts a raw IPC `Press` (closing G3; matches MCP, which
@@ -53,15 +55,19 @@ pub const AGENT_PRESS_REFUSED: &str = "raw key presses are not permitted for bro
 
 /// Error returned when a tab navigates to another origin mid-flight during `Click` before mouse
 /// events are dispatched.
-pub const CLICK_ORIGIN_MOVED: &str = "not clicked: the page moved to another origin";
+pub const CLICK_ORIGIN_MOVED: &str = "not clicked: the page moved to another origin; take a new snapshot before trying again";
+
+/// Error returned when a tab navigates to another URL on the same origin mid-flight during `Click`
+/// before mouse events are dispatched (matching `HeldPress`'s exact-URL guarantee).
+pub const CLICK_URL_MOVED: &str = "not clicked: the page navigated to another address; take a new snapshot before trying again";
 
 /// Error returned when a tab navigates to another origin mid-flight during `Type` before
 /// `Input.insertText` is sent (closing G4).
-pub const TYPE_ORIGIN_MOVED: &str = "not typed: the page moved to another origin";
+pub const TYPE_ORIGIN_MOVED: &str = "not typed: the page moved to another origin; take a new snapshot before trying again";
 
 /// Error returned when a tab navigates to another origin *after* `Input.insertText` was already
 /// sent, stopping `Enter` submission without misleading the agent into typing a second time.
-pub const TYPE_SUBMIT_ORIGIN_MOVED: &str = "typed, but not submitted: the page moved to another origin";
+pub const TYPE_SUBMIT_ORIGIN_MOVED: &str = "typed, but not submitted: the page moved to another origin; take a new snapshot before trying again";
 
 /// Error returned when a held risky target mutates into a non-risky element while awaiting approval.
 pub const ELEMENT_CHANGED_HARMLESS: &str = "not pressed: the element changed while waiting for your answer";
@@ -282,7 +288,7 @@ pub fn resolve_agent_url_normalized(raw: &str, search_template: &str) -> Result<
 
 /// True for every agent page-read operation that exposes page content to the agent and must taint
 /// [`EgressGuard`] (and probe `HttpOnly` cookies): `Text`, `Snapshot`, `Screenshot`, and raw IPC
-/// `Eval` (closing G2 — matches `verb_of(req) == Some(Verb::Read)`).
+/// `Eval` (closing G2 — matches `verb_of(req) == Some(Verb::Read)` and [`is_page_request_read`]).
 pub fn is_agent_read(req: &IpcRequest) -> bool {
     matches!(
         req,
@@ -291,6 +297,28 @@ pub fn is_agent_read(req: &IpcRequest) -> bool {
             | IpcRequest::Screenshot { .. }
             | IpcRequest::Eval { .. }
     )
+}
+
+/// Same read classification as [`is_agent_read`] for lowered [`PageRequest`] values (single source
+/// of truth so `ipc.rs` never keeps a separate hand-written list).
+pub fn is_page_request_read(req: &PageRequest) -> bool {
+    matches!(
+        req,
+        PageRequest::Text { .. }
+            | PageRequest::Snapshot { .. }
+            | PageRequest::Screenshot { .. }
+            | PageRequest::Eval { .. }
+    )
+}
+
+/// True when a read operation completed on a different web origin than the one already noted at
+/// dispatch, so `EgressGuard` must be re-tainted without re-probing unchanged origins (nor wiping
+/// unrelated confirmations on parallel reads).
+pub fn should_retaint_on_read_complete(dispatch_origin: Option<&str>, current_url: &str) -> bool {
+    let Some(current) = agent_egress::origin_of(current_url) else {
+        return false;
+    };
+    dispatch_origin != Some(current.as_str())
 }
 
 /// For bar tasks, redacts path/query/fragment from the person's unread pre-existing tabs in
@@ -315,16 +343,18 @@ pub struct HeldPress {
     pub url: String,
 }
 
-/// Origin pinned at the moment a bar-task `Type` request passed or received egress approval.
-/// Carried across `HeldEgress`, `Weigh`, `TypeFocus`, `TypeInsert`, and `StateReadback` (closing G4).
+/// Origin and exact URL pinned at the moment a bar-task `Type` or `Click` passed or received
+/// approval. Carried across `HeldEgress`, `Weigh`, `ClickResolve`, `TypeFocus`, `TypeInsert`, and
+/// `StateReadback` (closing G4 and post-weigh `Click` drift).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TypeOriginPin {
     pub expected_origin: Option<String>,
+    pub expected_url: String,
 }
 
 impl TypeOriginPin {
     pub fn from_url(url: &str) -> Self {
-        Self { expected_origin: agent_egress::origin_of(url) }
+        Self { expected_origin: agent_egress::origin_of(url), expected_url: url.to_string() }
     }
 }
 
@@ -364,7 +394,7 @@ pub fn check_type_origin_drift(
         again.question = agent_text(&format!("It moved. {}", again.question), MAX_QUESTION);
         return OriginDrift::Rehold {
             hold: again,
-            new_pin: TypeOriginPin { expected_origin: current_origin },
+            new_pin: TypeOriginPin::from_url(current_url),
         };
     }
     OriginDrift::FailClosed(TYPE_ORIGIN_MOVED)
@@ -402,31 +432,62 @@ pub enum ActionGuardDecision {
 
 /// Pure policy check executed before emitting `Input.dispatchMouseEvent` (`BeforeClickDispatch`),
 /// `Input.insertText` (`BeforeInsertText`), or `Enter` (`BeforeSubmitEnter`).
+///
+/// For `BeforeClickDispatch`, enforces exact URL matching (`pin.expected_url`), matching
+/// [`HeldPress`]'s per-URL approval guarantee unless `CLICK_JS` already performed the click
+/// synchronously (`click_already_done == true`, in which case no mouse event will be emitted and
+/// reporting `"not clicked"` would mislead the agent).
 pub fn check_action_guard(
     stage: ActionGuardStage,
     pin: &TypeOriginPin,
     current_url: &str,
     text: Option<&str>,
     caller_gone: bool,
+    click_already_done: bool,
     egress: Option<&EgressGuard>,
 ) -> ActionGuardDecision {
     if caller_gone {
         return ActionGuardDecision::Cancelled;
     }
     let current_origin = agent_egress::origin_of(current_url);
-    if current_origin == pin.expected_origin {
-        return ActionGuardDecision::Proceed;
-    }
     match stage {
-        ActionGuardStage::BeforeClickDispatch => ActionGuardDecision::FailClosed(CLICK_ORIGIN_MOVED),
+        ActionGuardStage::BeforeClickDispatch => {
+            if click_already_done {
+                return ActionGuardDecision::Proceed;
+            }
+            if current_origin != pin.expected_origin {
+                return ActionGuardDecision::FailClosed(CLICK_ORIGIN_MOVED);
+            }
+            if current_url != pin.expected_url {
+                return ActionGuardDecision::FailClosed(CLICK_URL_MOVED);
+            }
+            ActionGuardDecision::Proceed
+        }
         ActionGuardStage::BeforeInsertText => {
+            if current_origin == pin.expected_origin {
+                return ActionGuardDecision::Proceed;
+            }
             match check_type_origin_drift(pin, current_url, text.unwrap_or(""), egress) {
                 OriginDrift::Unchanged => ActionGuardDecision::Proceed,
                 OriginDrift::Rehold { hold, new_pin } => ActionGuardDecision::Rehold { hold, new_pin },
                 OriginDrift::FailClosed(msg) => ActionGuardDecision::FailClosed(msg),
             }
         }
-        ActionGuardStage::BeforeSubmitEnter => ActionGuardDecision::FailClosed(TYPE_SUBMIT_ORIGIN_MOVED),
+        ActionGuardStage::BeforeSubmitEnter => {
+            if current_origin == pin.expected_origin {
+                return ActionGuardDecision::Proceed;
+            }
+            ActionGuardDecision::FailClosed(TYPE_SUBMIT_ORIGIN_MOVED)
+        }
+    }
+}
+
+/// Returns any previously-approved `link|...` confirmation key that must be consumed immediately
+/// because the weighed op did not transfer that exact key into a continuing `Held` state.
+pub fn stale_link_key<'a>(prev: Option<&'a str>, retained: Option<&str>) -> Option<&'a str> {
+    match prev {
+        Some(k) if retained != Some(k) => Some(k),
+        _ => None,
     }
 }
 
@@ -748,6 +809,8 @@ mod tests {
         ] {
             assert!(is_agent_read(&read_req), "must taint egress: {read_req:?}");
             assert_eq!(verb_of(&read_req), Some(Verb::Read));
+            let (_, page_req) = PageRequest::try_from_ipc(read_req).unwrap();
+            assert!(is_page_request_read(&page_req));
         }
         for non_read in [
             IpcRequest::Click { tab: Some(1), target: "@e1".into() },
@@ -757,7 +820,15 @@ mod tests {
             IpcRequest::Press { tab: Some(1), key: "Enter".into() },
         ] {
             assert!(!is_agent_read(&non_read));
+            if let Ok((_, page_req)) = PageRequest::try_from_ipc(non_read) {
+                assert!(!is_page_request_read(&page_req));
+            }
         }
+        // Completion re-taint triggers ONLY on origin change (avoids redundant cookie probes on same origin).
+        assert!(!should_retaint_on_read_complete(Some("https://bank.example"), "https://bank.example/other"));
+        assert!(should_retaint_on_read_complete(Some("https://public.example"), "https://bank.example/account"));
+        assert!(should_retaint_on_read_complete(None, "https://bank.example/account"));
+        assert!(!should_retaint_on_read_complete(Some("https://public.example"), "about:blank"));
 
         // Unread pre-existing tab redaction (M4).
         let mut g = EgressGuard::default();
@@ -910,19 +981,31 @@ mod tests {
             other => panic!("expected Proceed on matching post-approval re-weigh, got {other:?}"),
         }
 
-        // `check_action_guard` covers BeforeClickDispatch, BeforeInsertText, BeforeSubmitEnter, and caller disconnect.
+        // `check_action_guard` covers BeforeClickDispatch (origin + same-origin URL + done:true),
+        // BeforeInsertText, BeforeSubmitEnter, and caller disconnect.
         assert_eq!(
-            check_action_guard(ActionGuardStage::BeforeClickDispatch, &pin, "https://attacker2.test/", None, false, Some(&tainted)),
+            check_action_guard(ActionGuardStage::BeforeClickDispatch, &pin, "https://attacker2.test/", None, false, false, Some(&tainted)),
             ActionGuardDecision::FailClosed(CLICK_ORIGIN_MOVED)
         );
         assert_eq!(
-            check_action_guard(ActionGuardStage::BeforeClickDispatch, &pin, "https://evil.test/form", None, true, Some(&tainted)),
+            check_action_guard(ActionGuardStage::BeforeClickDispatch, &pin, "https://evil.test/other", None, false, false, Some(&tainted)),
+            ActionGuardDecision::FailClosed(CLICK_URL_MOVED)
+        );
+        assert_eq!(
+            check_action_guard(ActionGuardStage::BeforeClickDispatch, &pin, "https://attacker2.test/", None, false, true, Some(&tainted)),
+            ActionGuardDecision::Proceed
+        );
+        assert_eq!(
+            check_action_guard(ActionGuardStage::BeforeClickDispatch, &pin, "https://evil.test/form", None, true, false, Some(&tainted)),
             ActionGuardDecision::Cancelled
         );
         assert_eq!(
-            check_action_guard(ActionGuardStage::BeforeSubmitEnter, &pin, "https://attacker2.test/", Some("SECRET"), false, Some(&tainted)),
+            check_action_guard(ActionGuardStage::BeforeSubmitEnter, &pin, "https://attacker2.test/", Some("SECRET"), false, false, Some(&tainted)),
             ActionGuardDecision::FailClosed(TYPE_SUBMIT_ORIGIN_MOVED)
         );
+        assert_eq!(stale_link_key(Some("link|a"), Some("link|a")), None);
+        assert_eq!(stale_link_key(Some("link|a"), None), Some("link|a"));
+        assert_eq!(stale_link_key(Some("link|a"), Some("link|b")), Some("link|a"));
         assert_eq!(egress_resume_policy(&IpcRequest::Click { tab: Some(1), target: "@e1".into() }), EgressResumePolicy::DeferToWeighProceed);
         assert_eq!(egress_resume_policy(&IpcRequest::Goto { tab: Some(1), url: "https://a.example".into(), timeout_ms: 1000 }), EgressResumePolicy::ConsumeNow);
     }

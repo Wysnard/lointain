@@ -290,18 +290,8 @@ impl PageOp {
         matches!(self, PageOp::Eval { kind: EvalKind::Snapshot, .. })
     }
 
-    /// True when this operation reads untrusted page content back to the caller (`Eval`, `Snapshot`,
-    /// `Text`, `Screenshot`) so completion can re-taint `EgressGuard` on mid-read navigation.
-    pub fn is_read_op(&self) -> bool {
-        matches!(
-            self,
-            PageOp::Eval { kind: EvalKind::Raw | EvalKind::Snapshot | EvalKind::Text(_), .. }
-                | PageOp::Screenshot { .. }
-        )
-    }
-
     /// Classifies an incoming `CdpResult` on a `Click` or `Type` state machine step so the live
-    /// agent policy layer can enforce origin pinning and caller liveness immediately before
+    /// agent policy layer can enforce origin/URL pinning and caller liveness immediately before
     /// `Input.dispatchMouseEvent` (`ClickResolve`), `Input.insertText` (`TypeFocus`), and `Enter`
     /// (`TypeInsert { submit: true }` / `StateReadback { enter: true }`).
     pub fn action_guard_stage(&self, cdp_id: u64) -> Option<ActionGuardStage> {
@@ -860,6 +850,12 @@ pub fn resolved_target(ok: bool, raw: &str) -> Result<serde_json::Value, String>
     } else {
         Err(v.get("error").and_then(|e| e.as_str()).unwrap_or("element not found").to_string())
     }
+}
+
+/// True when a `ClickResolve` CDP result indicates `CLICK_JS` already performed the click
+/// synchronously inside Chromium (`done: true`) and will not emit `Input.dispatchMouseEvent`.
+pub fn click_resolve_already_done(ok: bool, raw: &str) -> bool {
+    resolved_target(ok, raw).is_ok_and(|v| v["done"] == true)
 }
 
 /// Viewport coordinates from a resolved target payload (`(0.0, 0.0)` when absent).

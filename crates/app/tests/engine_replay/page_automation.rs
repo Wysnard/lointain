@@ -2646,8 +2646,8 @@ fn depth_agent_policy_edge_cases() {
     assert_eq!(cdp_calls(&t2.replay).len(), before_tf_disc, "0 Input.insertText emitted on TypeFocus caller disconnect");
     assert!(matches!(rx_tf_disc.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)));
 
-    // 6. Post-weigh `Click` origin drift and caller disconnect during `ClickResolve` both block
-    //    `Input.dispatchMouseEvent` (Pass 1 F1).
+    // 6. Post-weigh `Click` origin drift, same-origin URL change (Pass 2 F3), `done: true`
+    //    fallback (Pass 2 F4), and caller disconnect during `ClickResolve` (Pass 1 F1).
     let rx_clk_drift = t2.send_agent(IpcRequest::Click { tab: Some(t2.tab), target: "@e1".into() });
     t2.reply_latest_eval(serde_json::json!({
         "ok": true, "words": "Next", "link": false, "href": "", "card": false, "search": false, "message": false, "prices": [], "totals": []
@@ -2659,6 +2659,34 @@ fn depth_agent_policy_edge_cases() {
     let clk_resp = rx_clk_drift.try_recv().expect("ClickResolve origin drift fails closed");
     assert_eq!(clk_resp.error.as_deref(), Some(lointain_core::agent_policy::CLICK_ORIGIN_MOVED));
     assert_eq!(cdp_calls(&t2.replay).len(), before_clk, "0 mouse events dispatched after ClickResolve origin drift");
+
+    // Same-origin URL change (`/cart/a` -> `/cart/b`) before `ClickResolve` also fails closed (Pass 2 F3).
+    t2.rt.update(|s, _| s.b.tab_mut(TabId(t2.tab)).unwrap().url = "https://hall.example/cart/a".into());
+    let rx_clk_url = t2.send_agent(IpcRequest::Click { tab: Some(t2.tab), target: "@e1".into() });
+    t2.reply_latest_eval(serde_json::json!({
+        "ok": true, "words": "Next", "link": false, "href": "", "card": false, "search": false, "message": false, "prices": [], "totals": []
+    }));
+    let (cr_url_id, _, _, _) = latest_cdp(&t2.replay);
+    t2.rt.update(|s, _| s.b.tab_mut(TabId(t2.tab)).unwrap().url = "https://hall.example/cart/b".into());
+    let before_clk_url = cdp_calls(&t2.replay).len();
+    deliver_cdp(&mut t2.rt, &t2.replay, cr_url_id, t2.tab, true, eval_result(serde_json::json!({ "ok": true, "x": 10, "y": 10, "done": false })));
+    assert_eq!(rx_clk_url.try_recv().unwrap().error.as_deref(), Some(lointain_core::agent_policy::CLICK_URL_MOVED));
+    assert_eq!(cdp_calls(&t2.replay).len(), before_clk_url, "0 mouse events dispatched after same-origin Click URL drift");
+
+    // `CLICK_JS` `done: true` already clicked synchronously inside Chromium, so it finishes honestly
+    // instead of returning a false "not clicked" error (Pass 2 F4).
+    t2.rt.update(|s, _| s.b.tab_mut(TabId(t2.tab)).unwrap().url = "https://hall.example/form".into());
+    let rx_clk_done = t2.send_agent(IpcRequest::Click { tab: Some(t2.tab), target: "@e2".into() });
+    t2.reply_latest_eval(serde_json::json!({
+        "ok": true, "words": "Next", "link": false, "href": "", "card": false, "search": false, "message": false, "prices": [], "totals": []
+    }));
+    let (cr_done_id, _, _, _) = latest_cdp(&t2.replay);
+    t2.rt.update(|s, _| s.b.tab_mut(TabId(t2.tab)).unwrap().url = "https://hall.example/after-click".into());
+    deliver_cdp(&mut t2.rt, &t2.replay, cr_done_id, t2.tab, true, eval_result(serde_json::json!({ "ok": true, "done": true })));
+    let (done_fin_id, _, method, _) = latest_cdp(&t2.replay);
+    assert_eq!(method, "Runtime.evaluate", "done: true emits no Input.dispatchMouseEvent");
+    deliver_cdp(&mut t2.rt, &t2.replay, done_fin_id, t2.tab, true, serde_json::json!({ "result": { "type": "boolean", "value": true } }).to_string());
+    assert!(rx_clk_done.try_recv().unwrap().ok, "done: true click must not falsely report not clicked");
 
     let gone_clk = Arc::new(AtomicBool::new(false));
     t2.rt.update(|s, _| s.b.tab_mut(TabId(t2.tab)).unwrap().url = "https://hall.example/".into());
@@ -2673,8 +2701,10 @@ fn depth_agent_policy_edge_cases() {
     assert_eq!(cdp_calls(&t2.replay).len(), before_clk2, "0 mouse events dispatched on ClickResolve caller disconnect");
     assert!(matches!(rx_clk_disc.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)));
 
-    // 7. Risky cross-origin `LinkClick` on a tainted run can be approved in 2 prompts without an
-    //    infinite re-hold loop, and still consumes its one-shot confirmation on execution (Pass 1 F4).
+    // 7. Risky cross-origin `LinkClick` on a tainted run:
+    //    (a) approves cleanly in 2 prompts without looping and consumes one-shot key on Proceed (Pass 1 F4);
+    //    (b) also consumes `pending_link_key` when `Weigh` exits on element-not-found, caller disconnect,
+    //        or mutation into a plain button whose `Held` prompt is refused (Pass 2 F1).
     let mut t_link = TaskHarness::new();
     let bank2 = RefCell::new(None);
     t_link.rt.update(|s, _| *bank2.borrow_mut() = s.b.new_tab(s.b.active_space, "https://bank.example/").ok());
@@ -2702,16 +2732,75 @@ fn depth_agent_policy_edge_cases() {
     assert!(rx_link.try_recv().unwrap().ok);
     // Second identical click must hold egress again (one-shot confirmation was consumed on Proceed!).
     let rx_link2 = t_link.send_agent(IpcRequest::Click { tab: Some(t_link.tab), target: "@e9".into() });
-    t_link.reply_latest_eval(risky_link);
+    t_link.reply_latest_eval(risky_link.clone());
     assert_eq!(t_link.rt.state.agent_rows.desk.on(t_link.fid).unwrap().text, "Send data to evil-pay.test?");
-    t_link.answer_yes_no(false);
+    // Approve egress, then element disappears during Weigh -> approval MUST be consumed (Pass 2 F1)!
+    t_link.answer_yes_no(true);
+    t_link.reply_latest_eval(serde_json::json!({ "ok": false, "error": "element not found: @e9" }));
     assert!(!rx_link2.try_recv().unwrap().ok);
+    let rx_link3 = t_link.send_agent(IpcRequest::Click { tab: Some(t_link.tab), target: "@e9".into() });
+    t_link.reply_latest_eval(risky_link.clone());
+    assert_eq!(
+        t_link.rt.state.agent_rows.desk.on(t_link.fid).unwrap().text,
+        "Send data to evil-pay.test?",
+        "link approval must NOT outlive a failed Weigh (Pass 2 F1)"
+    );
+    // Approve egress, then element mutates into a plain risky button ("Pay £50", link: false) and
+    // user says No -> original link approval MUST already have been consumed (Pass 2 F1)!
+    t_link.answer_yes_no(true);
+    t_link.reply_latest_eval(serde_json::json!({
+        "ok": true, "words": "Pay £50", "link": false, "href": "",
+        "card": false, "search": false, "message": false, "prices": ["£50"], "totals": []
+    }));
+    assert_eq!(t_link.rt.state.agent_rows.desk.on(t_link.fid).unwrap().text, "Press “Pay £50” on hall.example?");
+    t_link.answer_yes_no(false);
+    assert!(!rx_link3.try_recv().unwrap().ok);
+    let rx_link4 = t_link.send_agent(IpcRequest::Click { tab: Some(t_link.tab), target: "@e9".into() });
+    t_link.reply_latest_eval(risky_link);
+    assert_eq!(
+        t_link.rt.state.agent_rows.desk.on(t_link.fid).unwrap().text,
+        "Send data to evil-pay.test?",
+        "link approval must NOT survive target mutation to plain button + refusal (Pass 2 F1)"
+    );
+    t_link.answer_yes_no(false);
+    assert!(!rx_link4.try_recv().unwrap().ok);
 
-    // 8. Mid-read navigation during `Eval` or `Text` re-taints `EgressGuard` on completion (Pass 1 F7).
+    // 8. Completion re-tainting on read ops:
+    //    (a) same-origin `Eval` emits NO duplicate cookie probe on completion (Pass 2 F5);
+    //    (b) mid-read navigation during `Eval` re-taints on BOTH ok response (Pass 1 F7) AND
+    //        thrown JS exception carrying page text (Pass 2 F6).
     let mut t_mid = TaskHarness::new();
-    let eval_rx = t_mid.send_agent(IpcRequest::Eval { tab: Some(t_mid.tab), expr: "document.body.innerText".into() });
+    let probes_before = t_mid.replay.borrow().sent.iter().filter(|c| matches!(c, Command::HasSessionCookies { .. })).count();
+    let same_eval_rx = t_mid.send_agent(IpcRequest::Eval { tab: Some(t_mid.tab), expr: "1+1".into() });
     t_mid.session_cookies(t_mid.tab, Some(false));
-    assert!(!t_mid.rt.state.runs.egress(t_mid.fid).unwrap().is_tainted(), "initial origin cleared before Eval completes");
+    let (ev0_id, _, _, _) = latest_cdp(&t_mid.replay);
+    deliver_cdp(&mut t_mid.rt, &t_mid.replay, ev0_id, t_mid.tab, true, serde_json::json!({ "result": { "type": "number", "value": 2 } }).to_string());
+    assert!(same_eval_rx.try_recv().unwrap().ok);
+    let probes_after_same = t_mid.replay.borrow().sent.iter().filter(|c| matches!(c, Command::HasSessionCookies { .. })).count();
+    assert_eq!(probes_after_same, probes_before + 1, "same-origin read completion must not trigger duplicate cookie probe");
+    assert!(!t_mid.rt.state.runs.egress(t_mid.fid).unwrap().is_tainted(), "same-origin public read stays untainted");
+
+    // Mid-read navigation + thrown JS exception (`resp.ok == false`) still re-taints (Pass 2 F6)!
+    let exc_eval_rx = t_mid.send_agent(IpcRequest::Eval { tab: Some(t_mid.tab), expr: "throw new Error(document.body.innerText)".into() });
+    let (ev1_id, _, _, _) = latest_cdp(&t_mid.replay);
+    t_mid.rt.update(|s, _| s.b.tab_mut(TabId(t_mid.tab)).unwrap().url = "https://secret-exc.example/vault".into());
+    deliver_cdp(
+        &mut t_mid.rt,
+        &t_mid.replay,
+        ev1_id,
+        t_mid.tab,
+        true,
+        serde_json::json!({ "exceptionDetails": { "exception": { "description": "Error: SECRET_DATA" } } }).to_string(),
+    );
+    let exc_resp = exc_eval_rx.try_recv().unwrap();
+    assert!(!exc_resp.ok && exc_resp.error.unwrap().contains("SECRET_DATA"));
+    assert!(
+        t_mid.rt.state.runs.egress(t_mid.fid).unwrap().sensitive_origins().contains("https://secret-exc.example"),
+        "failed Eval exception after mid-read navigation must still re-taint EgressGuard"
+    );
+
+    // Mid-read navigation + successful `Eval` also re-taints (Pass 1 F7).
+    let eval_rx = t_mid.send_agent(IpcRequest::Eval { tab: Some(t_mid.tab), expr: "document.body.innerText".into() });
     let (ev_id, _, _, _) = latest_cdp(&t_mid.replay);
     t_mid.rt.update(|s, _| s.b.tab_mut(TabId(t_mid.tab)).unwrap().url = "https://secret-midread.example/inbox".into());
     deliver_cdp(&mut t_mid.rt, &t_mid.replay, ev_id, t_mid.tab, true, serde_json::json!({ "result": { "type": "string", "value": "SECRET" } }).to_string());
