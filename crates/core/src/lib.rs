@@ -4,6 +4,7 @@
 pub mod agent_egress;
 pub mod agent_pill;
 pub mod agent_place;
+pub mod agent_policy;
 pub mod agent_program;
 pub mod agent_risk;
 pub mod agent_row;

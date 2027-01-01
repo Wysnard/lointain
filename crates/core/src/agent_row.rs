@@ -216,7 +216,10 @@ pub struct Question {
     pub deadline_ms: u64,
     /// Lointain asks, about a press it holds: its own words, drawn unquoted.
     pub ours: bool,
-    /// What the agent says there is to decide on.
+    /// Ours, and what it holds would send something out, where the others would press something.
+    pub sends: bool,
+    /// What there is to decide on: the agent's words, or for a question of ours the price on the
+    /// page, or exactly what would be sent.
     pub details: Option<String>,
 }
 
@@ -282,7 +285,7 @@ impl Desk {
         self.issued += 1;
         let (yes, no) = (answer_label(yes, "Yes"), answer_label(no, "No"));
         let deadline_ms = now_ms.saturating_add(wait_ms.min(MAX_WAIT_SECS * 1000));
-        self.open.insert(fid, Question { id: self.issued, text, yes, no, asked_ms: now_ms, seen_ms: None, deadline_ms, ours: false, details: None });
+        self.open.insert(fid, Question { id: self.issued, text, yes, no, asked_ms: now_ms, seen_ms: None, deadline_ms, ours: false, sends: false, details: None });
         Ok(self.issued)
     }
 
@@ -294,11 +297,12 @@ impl Desk {
         }
     }
 
-    /// Lointain's own question on the run over `fid`, about a press it holds. `None` while the
-    /// run has another open.
-    pub fn hold(&mut self, fid: FolderId, text: &str, yes: &str, no: &str, now_ms: u64) -> Option<u64> {
+    /// Lointain's own question on the run over `fid`, about a press it holds, or with `sends` about
+    /// something that would be sent out. `None` while the run has another open.
+    pub fn hold(&mut self, fid: FolderId, text: &str, yes: &str, no: &str, sends: bool, now_ms: u64) -> Option<u64> {
         let id = self.ask(fid, text, Some(yes), Some(no), now_ms, MAX_WAIT_SECS * 1000).ok()?;
-        self.open.get_mut(&fid)?.ours = true;
+        let q = self.open.get_mut(&fid)?;
+        (q.ours, q.sends) = (true, sends);
         Some(id)
     }
 

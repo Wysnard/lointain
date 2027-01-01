@@ -10,6 +10,8 @@ use crate::cli::{
     wait_condition_js,
 };
 
+// ---- Constants and operation types -----------------------------------------------------------
+
 /// Maximum lifetime of any page automation operation (60 s, matching the IPC socket timeout).
 pub const MAX_OP_MS: u64 = 60_000;
 
@@ -53,6 +55,18 @@ pub const NO_ACTIVE_TAB: &str = "no active tab; run `goto <url>` first";
 /// interstitials (`chrome-error://chromewebdata/` from TLS/certificate or blocked-port errors
 /// where the engine suppresses `LoadFailed`) without modifying `crates/engine`.
 pub const GOTO_VERIFY_JS: &str = "(() => { const h = String(location.href || ''); if (!h.startsWith('chrome-error://')) return { ok: true }; const c = (document.querySelector('.error-code') || document.querySelector('#main-message'))?.textContent?.trim() || 'chrome-error'; return { ok: false, error: c }; })()";
+
+/// Guard point in a `Click` or `Type` [`PageOp`] where the live agent policy layer must re-verify
+/// origin pinning and caller liveness before emitting action CDP commands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActionGuardStage {
+    /// Immediately after `resolve_target_js` (`ClickResolve`) and before `Input.dispatchMouseEvent`.
+    BeforeClickDispatch,
+    /// Immediately after `focus_target_js` (`TypeFocus`) and before `Input.insertText`.
+    BeforeInsertText,
+    /// After `Input.insertText` (`TypeInsert` / `StateReadback`) and before `Enter` (`submit: true`).
+    BeforeSubmitEnter,
+}
 
 /// How a `Runtime.evaluate` answer becomes an [`IpcResponse`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -274,6 +288,24 @@ impl PageOp {
     /// True when this operation is an in-flight `Snapshot` evaluation.
     pub fn is_snapshot(&self) -> bool {
         matches!(self, PageOp::Eval { kind: EvalKind::Snapshot, .. })
+    }
+
+    /// Classifies an incoming `CdpResult` on a `Click` or `Type` state machine step so the live
+    /// agent policy layer can enforce origin/URL pinning and caller liveness immediately before
+    /// `Input.dispatchMouseEvent` (`ClickResolve`), `Input.insertText` (`TypeFocus`), and `Enter`
+    /// (`TypeInsert { submit: true }` / `StateReadback { enter: true }`).
+    pub fn action_guard_stage(&self, cdp_id: u64) -> Option<ActionGuardStage> {
+        match self {
+            PageOp::ClickResolve { cdp_id: id, .. } if *id == cdp_id => Some(ActionGuardStage::BeforeClickDispatch),
+            PageOp::TypeFocus { cdp_id: id, .. } if *id == cdp_id => Some(ActionGuardStage::BeforeInsertText),
+            PageOp::TypeInsert { cdp_id: id, submit: true, .. }
+            | PageOp::StateReadback { cdp_id: id, enter: true, .. }
+                if *id == cdp_id =>
+            {
+                Some(ActionGuardStage::BeforeSubmitEnter)
+            }
+            _ => None,
+        }
     }
 
     /// Starts a [`PageOp`] for `req` on `tab` at monotonic timestamp `now_ms` using default budgets.
@@ -820,6 +852,12 @@ pub fn resolved_target(ok: bool, raw: &str) -> Result<serde_json::Value, String>
     }
 }
 
+/// True when a `ClickResolve` CDP result indicates `CLICK_JS` already performed the click
+/// synchronously inside Chromium (`done: true`) and will not emit `Input.dispatchMouseEvent`.
+pub fn click_resolve_already_done(ok: bool, raw: &str) -> bool {
+    resolved_target(ok, raw).is_ok_and(|v| v["done"] == true)
+}
+
 /// Viewport coordinates from a resolved target payload (`(0.0, 0.0)` when absent).
 pub fn target_point(v: &serde_json::Value) -> (f64, f64) {
     (v.get("x").and_then(|n| n.as_f64()).unwrap_or(0.0), v.get("y").and_then(|n| n.as_f64()).unwrap_or(0.0))
@@ -869,6 +907,8 @@ pub fn decode_screenshot_response(ok: bool, raw: &str) -> IpcResponse {
     };
     IpcResponse::ok(serde_json::json!({ "data_base64": data }))
 }
+
+// ---- Unit tests ------------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {

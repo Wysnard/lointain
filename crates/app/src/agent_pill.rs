@@ -1277,6 +1277,11 @@ fn asked(s: &State, fid: FolderId) -> Option<(String, String)> {
         Some(format!("The page is “{page}”.{said} Nothing is pressed until you say so."))
     };
     Some(match (q.ours, &q.details) {
+        // What would go is the agent's doing, never the page's words: it is shown as it would be sent.
+        (true, sent) if q.sends => {
+            let sent = sent.as_ref().map(|d| format!("This would be sent: {d}\n")).unwrap_or_default();
+            (q.text.clone(), sent + "It may hold something your agent read on another page. Nothing is sent until you say so.")
+        }
         (true, price) => {
             let price = price.as_ref().map(|p| format!("The page says {p}. ")).unwrap_or_default();
             (q.text.clone(), price + &known().unwrap_or_else(|| "Nothing is pressed until you say so.".into()))
@@ -1616,7 +1621,7 @@ fn card_scroll_hash(s: &State, l: &Look, f: &Folder, phase: Phase, w: f32, room:
             front(s).map(|k| k.sel).hash(&mut h);
             if let Some(q) = s.agent_rows.desk.on(fid) {
                 q.id.hash(&mut h);
-                q.ours.hash(&mut h);
+                (q.ours, q.sends).hash(&mut h);
                 q.text.hash(&mut h);
                 q.details.as_deref().hash(&mut h);
                 q.yes.hash(&mut h);

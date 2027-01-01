@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain-core --lib page_sanitize::
 mutate page-sanitize-spotlighting
 files crates/core/src/page_sanitize.rs
-planted 7 edits from the list you wrote.
-killed    7. The check failed on a planted defect.
+planted 10 edits from the list you wrote.
+killed    10. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     7 of 7 caught of the defects that ran, 100%.
+score     10 of 10 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,10 +13,13 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/core/src/page_sanitize.rs:83  edit: Unicode tag smuggling chars survive sanitization. exit 101
-  killed    crates/core/src/page_sanitize.rs:87  edit: bidi spoofing overrides survive sanitization. exit 101
-  killed    crates/core/src/page_sanitize.rs:91  edit: zero-width invisible chars survive sanitization. exit 101
-  killed    crates/core/src/page_sanitize.rs:95  edit: control chars survive sanitization. exit 101
-  killed    crates/core/src/page_sanitize.rs:107  edit: sanitize_inline leaves newlines and tabs in single-line fields. exit 101
-  killed    crates/core/src/page_sanitize.rs:140  edit: neutralize_nonce leaves a forged Spotlighting nonce intact. exit 101
-  killed    crates/core/src/page_sanitize.rs:79  edit: Unicode line/paragraph separators are not normalized to LF. exit 101
+  killed    crates/core/src/page_sanitize.rs:93  edit: Unicode tag smuggling chars survive sanitization. exit 101
+  killed    crates/core/src/page_sanitize.rs:97  edit: bidi spoofing overrides survive sanitization. exit 101
+  killed    crates/core/src/page_sanitize.rs:101  edit: zero-width invisible chars survive sanitization. exit 101
+  killed    crates/core/src/page_sanitize.rs:105  edit: control chars survive sanitization. exit 101
+  killed    crates/core/src/page_sanitize.rs:117  edit: sanitize_inline leaves newlines and tabs in single-line fields. exit 101
+  killed    crates/core/src/page_sanitize.rs:151  edit: G6 single-pass neutralize_nonce allows split/nested nonces to reassemble. exit 101
+  killed    crates/core/src/page_sanitize.rs:147  edit: neutralize_nonce leaves a forged Spotlighting nonce intact. exit 101
+  killed    crates/core/src/page_sanitize.rs:57  edit: G7 Hangul Filler U+3164 survives sanitization. exit 101
+  killed    crates/core/src/page_sanitize.rs:63  edit: G7 musical formatting control range U+1D173..=U+1D17A survives sanitization. exit 101
+  killed    crates/core/src/page_sanitize.rs:89  edit: Unicode line/paragraph separators are not normalized to LF. exit 101

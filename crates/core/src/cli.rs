@@ -358,7 +358,7 @@ pub fn runs(cmd: &Cmd, dev: bool) -> bool {
 /// Whether a build's socket answers `req`. The released app answers only a run it started, by its
 /// token, so no other program drives the browser through it.
 pub fn answers(req: &IpcRequest, dev: bool) -> bool {
-    dev || matches!(req, IpcRequest::AsAgent { .. })
+    crate::agent_policy::allows_envelope(req, dev)
 }
 
 /// Parses CLI arguments (excluding argv[0]).

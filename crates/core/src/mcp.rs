@@ -526,7 +526,9 @@ impl<B: Browser> Run<B> {
                         }
                     }
                     None => {
-                        let what = data["text"].as_str().filter(|t| !t.is_empty()).map(|t| format!(" \"{}\"", cut(&t.replace('\n', " "), 60))).unwrap_or_default();
+                        // The element's words are the page's own: cleaned like everything else of the page.
+                        let words = data["text"].as_str().map(crate::page_sanitize::sanitize_inline).filter(|t| !t.is_empty());
+                        let what = words.map(|t| format!(" \"{}\"", cut(&t, 60))).unwrap_or_default();
                         format!("Clicked {target}{what}.{marked} Use read to see the page now.")
                     }
                 })
