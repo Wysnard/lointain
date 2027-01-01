@@ -322,8 +322,7 @@ impl State {
         }
 
         if mods.shift {
-            self.dismiss_tab_menu_quiet();
-            self.hover_preview.dismiss_hard();
+            self.dismiss_for_teardown(crate::surfaces::Teardown::SelectionClick);
             let anchor = self
                 .tab_selection
                 .anchor
@@ -350,8 +349,7 @@ impl State {
             self.tab_selection.space = Some(self.b.active_space);
             tx.instant();
         } else if mods.cmd {
-            self.dismiss_tab_menu_quiet();
-            self.hover_preview.dismiss_hard();
+            self.dismiss_for_teardown(crate::surfaces::Teardown::SelectionClick);
             if !self.tab_selection.tabs.remove(&id) {
                 self.tab_selection.tabs.insert(id);
             }

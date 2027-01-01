@@ -819,7 +819,7 @@ impl State {
 
     /// Opens a menu for the element at `at`, in the points of the window it is in.
     fn open_menu_beside(&mut self, mut target: MenuTarget, tab: TabId, at: [f32; 4], keyboard: bool, return_key: String, tx: &mut Tx) {
-        if !self.prepare_open(crate::surfaces::Surface::TabMenu, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::TabMenu) {
             return;
         }
         if target == MenuTarget::Selection && self.ordered_selected_tabs().is_empty() {
@@ -869,7 +869,7 @@ impl State {
         if self.ordered_selected_tabs().is_empty() {
             return;
         }
-        if !self.prepare_open(crate::surfaces::Surface::TabMenu, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::TabMenu) {
             return;
         }
         let mut menu = TabMenu::new(MenuTarget::Selection, TabId(0), section, anchor, return_key.into(), keyboard);
@@ -952,7 +952,7 @@ impl State {
         if self.b.current().folder(fid).is_none() {
             return;
         }
-        if !self.prepare_open(crate::surfaces::Surface::TabMenu, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::TabMenu) {
             return;
         }
         let anchor = crate::sidebar_peek::to_main_rect(self, [10.0, 120.0, 232.0, 34.0]);
@@ -965,7 +965,7 @@ impl State {
 
     /// Opens a blank-sidebar / section creation context menu (`New kept folder` / `New regular folder`).
     pub fn open_sidebar_menu(&mut self, section: FolderSection, p: PointerEvent, tx: &mut Tx) {
-        if !self.prepare_open(crate::surfaces::Surface::TabMenu, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::TabMenu) {
             return;
         }
         let anchor = crate::sidebar_peek::to_main_rect(self, [p.window_x.max(0.0), p.window_y.max(0.0), 1.0, 1.0]);
@@ -1039,15 +1039,12 @@ impl State {
             // The ring comes back only when the keyboard was driving (as a web menu's trigger):
             // a click outside the menu dismisses it too, and must not leave a ring on the tab row.
             let ring = menu.keyboard || tx.focus_visible();
-            self.restore_focus = Some((menu.return_key.clone(), ring));
-            if self.bar_inline {
-                tx.focus(menu.return_key, ring);
-            }
+            self.give_keys(crate::surfaces::Keys::Element(menu.return_key, ring), tx);
             if !self.bar_inline {
                 self.engine.send(Command::FocusUi);
             }
         } else if !self.bar_inline {
-            self.focus_active_target();
+            self.give_keys(crate::surfaces::Keys::Page(None), tx);
         }
         tx.animated();
     }
@@ -1060,16 +1057,6 @@ impl State {
             let menu_tab = (matches!(menu.target, MenuTarget::Tab(_)) && menu.pointer_over_anchor()).then_some(menu.tab);
             self.hover_preview.on_menu_closed(menu_tab, self.hovered);
             crate::sync_bar_overlay_no_tx(self);
-        }
-    }
-
-    fn focus_active_target(&mut self) {
-        if let Some(t) = self.b.current().active
-            && !self.is_native_tab(t)
-        {
-            self.engine.send(Command::FocusPage(t.0));
-        } else {
-            self.engine.send(Command::FocusUi);
         }
     }
 
@@ -1203,12 +1190,9 @@ impl State {
                         self.notify_undo(if was_pinned { "Tab unpinned" } else { "Tab pinned" });
                         if menu.keyboard {
                             let next_key = if was_pinned { format!("tab-{}", target.0) } else { format!("pin-{}", target.0) };
-                            self.restore_focus = Some((next_key.clone(), true));
-                            if self.bar_inline {
-                                tx.focus(next_key, true);
-                            }
+                            self.give_keys(crate::surfaces::Keys::Element(next_key, true), tx);
                         } else if !self.bar_inline {
-                            self.focus_active_target();
+                            self.give_keys(crate::surfaces::Keys::Page(None), tx);
                         }
                     }
                 }
@@ -1300,13 +1284,13 @@ impl State {
             Action::CloseTab => {
                 self.close(target);
                 if !self.bar_inline {
-                    self.focus_active_target();
+                    self.give_keys(crate::surfaces::Keys::Page(None), tx);
                 }
             }
             Action::RemoveFromSpace => {
                 self.remove_tab(target);
                 if !self.bar_inline {
-                    self.focus_active_target();
+                    self.give_keys(crate::surfaces::Keys::Page(None), tx);
                 }
             }
             Action::RenameFolder => {
@@ -1436,15 +1420,12 @@ impl State {
     fn restore_menu_focus(&mut self, menu: &TabMenu, tx: &mut Tx) {
         if menu.keyboard && !menu.return_key.is_empty() {
             if self.can_return(menu) {
-                self.restore_focus = Some((menu.return_key.clone(), true));
-                if self.bar_inline {
-                    tx.focus(menu.return_key.clone(), true);
-                }
+                self.give_keys(crate::surfaces::Keys::Element(menu.return_key.clone(), true), tx);
                 return;
             }
         }
         if !self.bar_inline {
-            self.focus_active_target();
+            self.give_keys(crate::surfaces::Keys::Page(None), tx);
         }
     }
 
@@ -1477,7 +1458,7 @@ impl State {
         if was_active_here || self.link_preview.is_some() {
             self.keys_to_page(had_page);
         } else if !self.bar_inline {
-            self.focus_active_target();
+            self.focus_page_or_ui(None);
         }
     }
 }

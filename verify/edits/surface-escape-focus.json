@@ -1,0 +1,200 @@
+[
+  {
+    "file": "crates/app/src/lib.rs",
+    "find": "return s.bar.query.preedit().is_none() && bar::on_key(s, ev, tx);",
+    "replace": "return bar::on_key(s, ev, tx);",
+    "why": "window Escape closes Find while an input method composes"
+  },
+  {
+    "file": "crates/app/src/lib.rs",
+    "find": "&& agent_pill::composing(s) {",
+    "replace": "&& false && agent_pill::composing(s) {",
+    "why": "window Escape passes a composing agent card and closes what is under it"
+  },
+  {
+    "file": "crates/app/src/lib.rs",
+    "find": "if ev.key != rune::Key::Escape || field.preedit().is_some() {",
+    "replace": "if ev.key != rune::Key::Escape {",
+    "why": "window Escape cancels a name field mid-composition"
+  },
+  {
+    "file": "crates/app/src/lib.rs",
+    "find": "        if s.downloads_drawer.query.preedit().is_some() {\n            return false;\n        }\n",
+    "replace": "",
+    "why": "window Escape closes Downloads mid-composition"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "T::Drag => &[TabMenu, Renaming, CreatingSpace],",
+    "replace": "T::Drag => &[Renaming, CreatingSpace],",
+    "why": "a drag leaves the tab menu open"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "T::PeekDismiss => &[TabMenu, SiteInfo, ZoomPopover, NavHistory, Renaming, CreatingSpace, FolderEditor],",
+    "replace": "T::PeekDismiss => &[TabMenu, SiteInfo, ZoomPopover, NavHistory, Renaming, CreatingSpace],",
+    "why": "a dismissed peek leaves the folder editor"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "T::BackgroundPress => &[SiteInfo, ZoomPopover, NavHistory],",
+    "replace": "T::BackgroundPress => &[ZoomPopover, NavHistory],",
+    "why": "a background press leaves the site panel"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "T::SpaceReorder => &[TabMenu, SiteInfo, ZoomPopover, NavHistory],",
+    "replace": "T::SpaceReorder => &[SiteInfo, ZoomPopover, NavHistory],",
+    "why": "a Space reorder leaves the tab menu"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "T::SelectionClick => &[TabMenu],",
+    "replace": "T::SelectionClick => &[],",
+    "why": "a selection click leaves the tab menu"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "T::PageFocused | T::PagePopovers => &[SiteInfo, ZoomPopover],",
+    "replace": "T::PageFocused | T::PagePopovers => &[SiteInfo],",
+    "why": "a press in the page leaves the zoom popover"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "T::TabNavigate => &[SiteInfo, NavHistory],",
+    "replace": "T::TabNavigate => &[SiteInfo],",
+    "why": "navigating leaves the Back and Forward list open"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "T::NativePage => &[SiteInfo, TabMenu, Find],",
+    "replace": "T::NativePage => &[SiteInfo, TabMenu],",
+    "why": "Settings opens with Find still up"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "T::SidebarHide => &[SiteInfo, Renaming, CreatingSpace],",
+    "replace": "T::SidebarHide => &[SiteInfo, CreatingSpace],",
+    "why": "hiding the sidebar keeps the Space rename"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "            closed |= self.hover_preview.dismiss_hard();\n",
+    "replace": "",
+    "why": "a teardown leaves the hover preview"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "            self.close_appearance_picker();\n        }\n        if matches!(why, T::SpaceReorder",
+    "replace": "        }\n        if matches!(why, T::SpaceReorder",
+    "why": "a teardown leaves the colour picker"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "            closed |= self.copy_hint.dismiss_clear_interaction();\n",
+    "replace": "",
+    "why": "a teardown leaves the copy hint"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "            closed |= self.clear_tab_selection();\n",
+    "replace": "",
+    "why": "a dismissed peek keeps the tab selection"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "                self.restore_focus = Some((key.clone(), ring));\n",
+    "replace": "",
+    "why": "closing a menu or confirmation queues no element for the main window"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "Keys::Page(tab) => self.focus_page_or_ui(tab),",
+    "replace": "Keys::Page(tab) => { let t = tab.or(self.b.current().active); if let Some(t) = t { self.engine.send(lointain_engine::Command::FocusPage(t.0)) } }",
+    "why": "keys go to a named tab that is no longer open, or nowhere on an empty Space"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "            self.dismiss_tab_menu_quiet();\n        }\n    }\n\n    /// Gives the keys back",
+    "replace": "        }\n    }\n\n    /// Gives the keys back",
+    "why": "letting a folder go leaves its menu open"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "T::NativePage => &[SiteInfo, TabMenu, Find],",
+    "replace": "T::NativePage => &[Find],",
+    "why": "Settings comes up under the tab menu and the site panel"
+  },
+  {
+    "file": "crates/app/src/settings/mod.rs",
+    "find": "        self.dismiss_for_teardown(crate::surfaces::Teardown::NativePage);\n        self.settings.colour_space = None;\n        let existing",
+    "replace": "        self.settings.colour_space = None;\n        let existing",
+    "why": "Settings opens with whatever was over it"
+  },
+  {
+    "file": "crates/app/src/settings/mod.rs",
+    "find": "        self.dismiss_for_teardown(crate::surfaces::Teardown::NativePage);\n        self.settings.colour_space = None;\n        self.settings.section = section;",
+    "replace": "        self.settings.colour_space = None;\n        self.settings.section = section;",
+    "why": "a Settings section opens with whatever was over it"
+  },
+  {
+    "file": "crates/app/src/state/tabs.rs",
+    "find": "        self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);\n        self.private_info_open = false;",
+    "replace": "        self.close_site_info();\n        self.private_info_open = false;",
+    "why": "a new tab leaves the old page's history list"
+  },
+  {
+    "file": "crates/app/src/state/folders.rs",
+    "find": "        self.leave_failed_load(id);\n        self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);",
+    "replace": "        self.leave_failed_load(id);\n        self.close_site_info();",
+    "why": "going back to a kept tab's address leaves the history list"
+  },
+  {
+    "file": "crates/app/src/welcome/mod.rs",
+    "find": "        self.dismiss_for_teardown(crate::surfaces::Teardown::NativePage);\n        self.welcome.open = true;",
+    "replace": "        self.welcome.open = true;",
+    "why": "Welcome comes up with whatever was over the page"
+  },
+  {
+    "file": "crates/app/src/history/mod.rs",
+    "find": "        self.dismiss_for_teardown(crate::surfaces::Teardown::NativePage);\n",
+    "replace": "",
+    "why": "History comes up with whatever was over the page"
+  },
+  {
+    "file": "crates/app/src/state/mod.rs",
+    "find": "        self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);\n        if let Some(t) = self.b.tab_mut(id) {",
+    "replace": "        self.close_site_info();\n        if let Some(t) = self.b.tab_mut(id) {",
+    "why": "a retried page keeps the history list"
+  },
+  {
+    "file": "crates/app/src/split.rs",
+    "find": "                self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);\n                self.ensure_engine_tab(id);",
+    "replace": "                self.close_site_info();\n                self.ensure_engine_tab(id);",
+    "why": "a replaced split pane keeps the history list"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "        self.bar.open = false;\n        crate::agent_pill::uncovered(self);\n",
+    "replace": "        self.bar.open = false;\n",
+    "why": "a quiet close of the bar or Find lets the card under it take a press at once"
+  },
+  {
+    "file": "crates/app/src/agent_pill.rs",
+    "find": "if until.is_nan() { clock + SETTLE_SECS } else { until };",
+    "replace": "if until.is_nan() { clock } else { until };",
+    "why": "the wait after the bar goes is over before it begins"
+  },
+  {
+    "file": "crates/app/src/agent_pill.rs",
+    "find": "if !s.pills.by_space.is_empty() {\n        s.pills.settles = Some(f64::NAN);",
+    "replace": "if here(s).is_some() {\n        s.pills.settles = Some(f64::NAN);",
+    "why": "only a card already in front waits, not one the close brings up"
+  },
+  {
+    "file": "crates/app/src/state/tabs.rs",
+    "find": "            self.bar.open = false;\n            crate::agent_pill::uncovered(self);\n",
+    "replace": "            self.bar.open = false;\n",
+    "why": "ending private browsing over the bar lets the card take a press at once"
+  }
+]

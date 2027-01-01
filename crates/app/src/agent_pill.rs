@@ -67,7 +67,6 @@ use lointain_core::agent_program::{next_step, what_happened};
 use lointain_core::claude_code::NAME;
 use lointain_core::keys::AgentKey;
 use lointain_core::{Folder, FolderId, SpaceId, TabId, url};
-use lointain_engine::Command;
 use lointain_engine::seam::Host;
 use lointain_ui::agent_pill::{self as ui_pill, AgentCard, AgentPill, CARD_W, HEAD_H, PILL_W};
 use lointain_ui::button::{Button, IconButton};
@@ -220,7 +219,8 @@ pub struct Pills {
     away: bool,
     /// The shape changes by a key: nothing is under the pointer that a press was meant for.
     by_key: bool,
-    /// Until when a press on it does nothing (`SETTLE_SECS`), and since when it has this shape.
+    /// Until when a press on it does nothing (`SETTLE_SECS`; NaN until the first poll after the bar
+    /// went), and since when it has this shape.
     settles: Option<f64>,
     changed: Option<f64>,
     /// Where the person put it. It is at the page's foot until they have.
@@ -480,6 +480,11 @@ pub fn has_keys(s: &State) -> bool {
     s.pills.keys && card_open(s)
 }
 
+/// An input method is composing on the card that has the keys.
+pub(crate) fn composing(s: &State) -> bool {
+    has_keys(s) && !s.bar.open && front(s).is_some_and(|k| k.typed.preedit().is_some())
+}
+
 /// What is typed on the card on screen, and the row chosen there.
 pub fn typed(s: &State) -> &str {
     front(s).map_or("", |k| &k.typed.text)
@@ -634,11 +639,12 @@ fn ready(s: &mut State, tx: &mut Tx) -> bool {
 }
 
 /// The bar or Find has gone from over it: the second press of a double click on theirs is not one on
-/// what was under them.
-pub fn uncovered(s: &mut State, tx: &mut Tx) {
-    if here(s).is_some() {
-        s.pills.settles = Some(now(s, tx) + SETTLE_SECS);
-        tx.wake_after(std::time::Duration::from_secs_f64(SETTLE_SECS));
+/// what was under them. A close may have no frame to hand, so the wait is counted from the next
+/// poll: a handler that changes the state wakes the main window, which polls every frame. Any
+/// Space's card may be the one the close brings up.
+pub fn uncovered(s: &mut State) {
+    if !s.pills.by_space.is_empty() {
+        s.pills.settles = Some(f64::NAN);
     }
 }
 
@@ -702,10 +708,7 @@ fn give_back(s: &mut State, tx: &mut Tx) {
         // Given back on purpose: the pointer resting on it does not hold them.
         s.pills.under = false;
     }
-    match s.b.current().active {
-        Some(t) if !s.is_native_tab(t) => s.engine.send(Command::FocusPage(t.0)),
-        _ => s.engine.send(Command::FocusUi),
-    }
+    s.give_keys(crate::surfaces::Keys::Page(None), tx);
 }
 
 fn lost_keys(s: &mut State) {
@@ -1201,10 +1204,12 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     s.pills.by_key = false;
     if let Some(until) = s.pills.settles {
+        let until = if until.is_nan() { clock + SETTLE_SECS } else { until };
         if clock >= until {
             s.pills.settles = None;
             changed = true;
         } else {
+            s.pills.settles = Some(until);
             tx.wake_after(std::time::Duration::from_secs_f64(until - clock));
         }
     }

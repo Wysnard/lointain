@@ -1,8 +1,8 @@
 [
  {
   "file": "crates/app/src/agent_pill.rs",
-  "find": "    match s.b.current().active {\n        Some(t) if !s.is_native_tab(t) => s.engine",
-  "replace": "    shrink_now(s);\n    match s.b.current().active {\n        Some(t) if !s.is_native_tab(t) => s.engine",
+  "find": "    s.give_keys(crate::surfaces::Keys::Page(None), tx);\n}",
+  "replace": "    shrink_now(s);\n    s.give_keys(crate::surfaces::Keys::Page(None), tx);\n}",
   "why": "going back to the page makes the card small"
  },
  {
@@ -97,7 +97,7 @@
  },
  {
   "file": "crates/app/src/agent_pill.rs",
-  "find": "        s.pills.settles = Some(now(s, tx) + SETTLE_SECS);\n",
+  "find": "        s.pills.settles = Some(f64::NAN);\n",
   "replace": "",
   "why": "a double click on the cross of Find closes the answer under it"
  },

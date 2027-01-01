@@ -325,8 +325,7 @@ impl State {
                     self.ensure_engine_tab(id);
                     self.pages.mark_transient_download(id);
                     if foreground && space == self.b.active_space {
-                        self.close_site_info();
-                        self.close_zoom_popover();
+                        self.dismiss_for_teardown(crate::surfaces::Teardown::PagePopovers);
                     } else if !foreground && let Some(b) = before {
                         let _ = self.b.select_tab(b);
                     }
@@ -392,21 +391,14 @@ impl State {
                     // `FocusPage` calls from sidebar controls (e.g. clicking a Space dot or closing
                     // a tab) must keep peek open while the pointer remains on the sidebar.
                     let dismissed_peek = !self.peek.in_card && self.peek.hide_now();
-                    let dismissed_hover = self.hover_preview.dismiss_hard();
-                    let dismissed_copy_hint = self.copy_hint.dismiss_clear_interaction();
                     let cleared_focus = self.focused_tab.take().is_some();
-                    self.close_appearance_picker();
-                    let closed_site = self.close_site_info();
-                    let closed_zoom = self.close_zoom_popover();
+                    let closed = self.dismiss_for_teardown(crate::surfaces::Teardown::PageFocused);
                     // A click in the other page of a split: it takes the keys and the sidebar.
                     // Only when its window has them: Chromium also focuses a page it has just
                     // made (a restored split's second page), which must not take them.
                     return self.page_focused(TabId(k))
-                        || closed_site
-                        || closed_zoom
+                        || closed
                         || cleared_focus
-                        || dismissed_hover
-                        || dismissed_copy_hint
                         || dismissed_peek;
                 } else {
                     // Chromium's focus news alone changes nothing on screen: no redraw.

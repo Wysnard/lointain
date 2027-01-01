@@ -337,7 +337,7 @@ impl State {
             self.notify("The last Space stays: make another one first");
             return false;
         }
-        if !self.prepare_for_confirm(tx) {
+        if !self.prepare_for_confirm() {
             return false;
         }
         self.confirm = Some(SpaceConfirm::Archive { space, return_focus });
@@ -356,7 +356,7 @@ impl State {
             self.end_private();
             return false;
         }
-        if !self.prepare_for_confirm(tx) {
+        if !self.prepare_for_confirm() {
             return false;
         }
         self.confirm = Some(SpaceConfirm::EndPrivate { return_focus });
@@ -370,7 +370,7 @@ impl State {
         if self.b.in_private() || self.shelf_name(item).is_none() {
             return false;
         }
-        if !self.prepare_for_confirm(tx) {
+        if !self.prepare_for_confirm() {
             return false;
         }
         self.confirm = Some(SpaceConfirm::DeleteShelved { item, return_filter, return_focus });
@@ -391,7 +391,7 @@ impl State {
             self.notify("The last Space stays: make another one first");
             return false;
         }
-        if !self.prepare_for_confirm(tx) {
+        if !self.prepare_for_confirm() {
             return false;
         }
         self.confirm = Some(SpaceConfirm::DeleteSpace { space, return_focus });
@@ -405,7 +405,7 @@ impl State {
         if !self.b.space(space).is_some_and(|s| !s.private) {
             return false;
         }
-        if !self.prepare_for_confirm(tx) {
+        if !self.prepare_for_confirm() {
             return false;
         }
         self.confirm = Some(SpaceConfirm::SignOut { space, return_focus });
@@ -422,7 +422,7 @@ impl State {
             self.notify("No unused logins: every set belongs to a Space");
             return;
         }
-        if !self.prepare_for_confirm(tx) {
+        if !self.prepare_for_confirm() {
             return;
         }
         self.confirm = Some(SpaceConfirm::ForgetJars { jars, return_focus });
@@ -432,7 +432,7 @@ impl State {
     /// Asks before a move between Spaces reloads a busy page (see `jars.rs`).
     /// Answers our own `Command::AskBusy` (app-initiated), so explicitly uses `WindowUi`.
     pub(crate) fn open_move_busy_popup(&mut self, op: crate::jars::MoveOp, title: String, why: String, dst: String, others: usize, tx: &mut Tx) {
-        if !self.prepare_open_with_origin(crate::surfaces::Surface::Confirm, crate::surfaces::OpenOrigin::WindowUi, tx) {
+        if !self.prepare_open_with_origin(crate::surfaces::Surface::Confirm, crate::surfaces::OpenOrigin::WindowUi) {
             return;
         }
         self.confirm = Some(SpaceConfirm::MoveBusy { op, title, why, dst, others });
@@ -441,7 +441,7 @@ impl State {
 
     /// Opens the answer of the task on `fid` over the page.
     pub(crate) fn open_answer_popup(&mut self, fid: lointain_core::FolderId, tx: &mut Tx) {
-        if !self.prepare_for_confirm(tx) {
+        if !self.prepare_for_confirm() {
             return;
         }
         self.confirm = Some(SpaceConfirm::Answer { folder: fid });
@@ -459,8 +459,8 @@ impl State {
         self.notify_success("Answer copied");
     }
 
-    fn prepare_for_confirm(&mut self, tx: &mut Tx) -> bool {
-        self.prepare_open(crate::surfaces::Surface::Confirm, tx)
+    fn prepare_for_confirm(&mut self) -> bool {
+        self.prepare_open(crate::surfaces::Surface::Confirm)
     }
 
     fn show_confirm_overlay(&mut self, tx: &mut Tx) {
@@ -490,8 +490,7 @@ impl State {
             | SpaceConfirm::SignOut { return_focus, .. }
             | SpaceConfirm::ForgetJars { return_focus, .. } => {
                 if let Some(key) = return_focus {
-                    self.restore_focus = Some((key.clone(), false));
-                    tx.focus(key, false);
+                    self.give_keys(crate::surfaces::Keys::Element(key, false), tx);
                 } else {
                     self.keys_to_page(self.b.current().active.is_some());
                 }
@@ -540,16 +539,14 @@ impl State {
                 let ids: Vec<u64> = jars.iter().map(|(_, j)| *j).collect();
                 self.forget_jars(&ids);
                 if let Some(key) = return_focus {
-                    self.restore_focus = Some((key.clone(), false));
-                    tx.focus(key, false);
+                    self.give_keys(crate::surfaces::Keys::Element(key, false), tx);
                 }
             }
             SpaceConfirm::SignOut { space, return_focus } => {
                 self.clear_space_logins(space);
                 // The keys go back where Cancel would put them, never to the next button down.
                 if let Some(key) = return_focus {
-                    self.restore_focus = Some((key.clone(), false));
-                    tx.focus(key, false);
+                    self.give_keys(crate::surfaces::Keys::Element(key, false), tx);
                 }
             }
             SpaceConfirm::DeleteSpace { space, .. } => self.delete_confirmed_space(space),

@@ -1400,9 +1400,13 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if s.switcher.is_active() && switcher::on_key(s, ev, tx) {
         return true;
     }
+    // The bar's or Find's own Escape, also when its field lost the keys.
     if ev.key == rune::Key::Escape && s.bar.open {
-        s.close_bar(tx); // sweep: allow, Escape reaches the window only when the bar field lost the keys; the field's own Escape is tested
-        return true;
+        return s.bar.query.preedit().is_none() && bar::on_key(s, ev, tx);
+    }
+    // An input method composing on the agent's card keeps Escape: nothing under it closes.
+    if ev.key == rune::Key::Escape && s.tab_menu.is_none() && s.page_menu.is_none() && agent_pill::composing(s) {
+        return false;
     }
     if ev.key == rune::Key::Escape && s.link_preview.is_some() {
         s.dismiss_link_preview(tx);
@@ -1417,33 +1421,23 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if s.page_menu.is_some() && page_menu::on_key(s, ev, tx) {
         return true;
     }
-    if s.renaming.is_some() {
-        if s.renaming.as_ref().is_some_and(|(_, ed)| ed.preedit().is_some()) {
+    // An inline name field: Escape cancels it, and nothing else passes while it is open.
+    let name_field = (s.renaming.as_ref().map(|(_, ed)| ed))
+        .or(s.creating_space.as_ref())
+        .or(s.folder_editor.as_ref().map(|ed| &ed.input));
+    if let Some(field) = name_field {
+        if ev.key != rune::Key::Escape || field.preedit().is_some() {
             return false;
         }
-        if ev.key == rune::Key::Escape {
+        if s.renaming.is_some() {
             s.cancel_space_rename(tx);
-            return true;
-        }
-        return false;
-    }
-    if s.creating_space.is_some() {
-        if s.creating_space.as_ref().is_some_and(|ed| ed.preedit().is_some()) {
-            return false;
-        }
-        if ev.key == rune::Key::Escape {
+        } else if s.creating_space.is_some() {
             s.cancel_new_space(tx);
-            return true;
-        }
-        return false;
-    }
-    if s.folder_editor.is_some() {
-        if ev.key == rune::Key::Escape {
+        } else {
             s.cancel_folder_editor();
             tx.animated();
-            return true;
         }
-        return false;
+        return true;
     }
     if welcome::on_key(s, ev, tx) {
         return true;
@@ -1465,6 +1459,9 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     if ev.key == rune::Key::Escape && s.downloads_drawer.open {
+        if s.downloads_drawer.query.preedit().is_some() {
+            return false;
+        }
         s.close_downloads_drawer(tx);
         return true;
     }

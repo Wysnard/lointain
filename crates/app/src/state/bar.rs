@@ -871,7 +871,7 @@ impl State {
 
     pub(crate) fn try_open_bar(&mut self, mode: BarMode, tx: &mut Tx) -> bool {
         let surface = if mode == BarMode::Find { crate::surfaces::Surface::Find } else { crate::surfaces::Surface::Bar };
-        if !self.prepare_open(surface, tx) {
+        if !self.prepare_open(surface) {
             return false;
         }
         let start = match mode {
@@ -927,7 +927,7 @@ impl State {
             return;
         }
         self.bar.open = false;
-        crate::agent_pill::uncovered(self, tx);
+        crate::agent_pill::uncovered(self);
         self.bar.card_rect = None;
         crate::bar::sync_card_rect(self);
         self.bar.scope = None;
@@ -940,12 +940,8 @@ impl State {
         if focus_header {
             self.engine.send(Command::FocusUi);
             tx.focus_when_shown("show-all-spaces", false);
-        } else if let Some(t) = self.b.current().active
-            && !self.is_native_tab(t)
-        {
-            self.engine.send(Command::FocusPage(t.0));
         } else {
-            self.engine.send(Command::FocusUi);
+            self.give_keys(crate::surfaces::Keys::Page(None), tx);
         }
         tx.animated();
     }

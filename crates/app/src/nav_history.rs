@@ -409,7 +409,7 @@ pub fn open(s: &mut State, dir: NavDirection, anchor: [f32; 4], strip: bool, key
         s.close_nav_history();
         return;
     }
-    if !s.prepare_open(crate::surfaces::Surface::NavHistory, tx) {
+    if !s.prepare_open(crate::surfaces::Surface::NavHistory) {
         s.close_nav_history();
         return;
     }
@@ -558,8 +558,7 @@ pub fn select_entry(s: &mut State, index: usize, tx: &mut Tx) {
         return;
     }
     s.hover_preview.on_tab_navigated(tab);
-    s.close_site_info();
-    s.close_zoom_popover();
+    s.dismiss_for_teardown(crate::surfaces::Teardown::PagePopovers);
     s.engine.send(Command::NavHistoryJump { tab: tab.0, entry_id });
     tx.animated();
 }

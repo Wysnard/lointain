@@ -179,7 +179,7 @@ impl State {
             return;
         };
         if self.b.split(base, other, side).is_ok() {
-            self.close_site_info();
+            self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);
             self.ensure_engine_tab(base);
             self.ensure_engine_tab(other);
             self.keys_to_pane(other);
@@ -225,7 +225,7 @@ impl State {
             // On a split, it takes the place of the page it lands on.
             let keep = if side.first() { sp.b } else { sp.a };
             if self.b.replace_in_split(keep, id).is_ok() {
-                self.close_site_info();
+                self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);
                 self.ensure_engine_tab(id);
                 self.keys_to_pane(id);
                 self.dirty = true;
@@ -242,8 +242,7 @@ impl State {
             return false;
         }
         let _ = self.b.select_tab(id);
-        self.close_site_info();
-        self.close_nav_history();
+        self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);
         self.dirty = true;
         true
     }

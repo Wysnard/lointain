@@ -59,7 +59,7 @@ impl State {
         let Ok(orig) = self.b.return_to_original(id) else { return };
         self.hover_preview.on_tab_navigated(id);
         self.leave_failed_load(id);
-        self.close_site_info();
+        self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);
         if self.pages.is_live(id) {
             let engine_url = url::with_pdf_navpanes_hidden(&orig);
             self.engine.send(Command::Navigate { tab: id.0, url: engine_url });
@@ -101,7 +101,7 @@ impl State {
     /// Re-triggering the exact same open editor keeps its draft intact; opening a different folder
     /// editor commits any non-empty open draft first so nothing is lost silently.
     pub fn start_folder_editor(&mut self, folder: Option<FolderId>, section: Section, initial_tabs: Vec<TabId>, tx: &mut Tx) {
-        if !self.prepare_open(crate::surfaces::Surface::FolderEditor, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::FolderEditor) {
             return;
         }
         if let Some(cur) = &self.folder_editor {
@@ -299,7 +299,7 @@ impl State {
         if self.b.in_private() || sid != self.b.active_space || !self.b.space(sid).is_some_and(|s| !s.private) {
             return;
         }
-        if !self.prepare_open(crate::surfaces::Surface::Renaming, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::Renaming) {
             return;
         }
         if self.renaming.as_ref().is_some_and(|(id, _)| *id == sid) {
@@ -425,7 +425,7 @@ impl State {
     /// Starts inline New Space creation in the sidebar header (opened by footer `+`).
     /// Creates no Space until committed so Escape or blur leaves zero phantom Spaces.
     pub fn start_new_space(&mut self, tx: &mut Tx) {
-        if !self.prepare_open(crate::surfaces::Surface::CreatingSpace, tx) {
+        if !self.prepare_open(crate::surfaces::Surface::CreatingSpace) {
             return;
         }
         if !self.sidebar && !self.peek.is_visible() {
@@ -697,9 +697,7 @@ impl State {
         let Ok((archive, removed)) = self.b.archive_folder(sp, fid, now) else { return };
         self.drop_tab_pages(&removed, &pages, Went::Folder);
         self.held.went_with(archive);
-        if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {
-            self.dismiss_tab_menu_quiet();
-        }
+        self.dismiss_surfaces_for_folder(fid);
         let note = format!("Let go of “{name}”");
         self.undo = Some(crate::drag::Undo { kind: crate::drag::UndoKind::ShelveFolder { archive, tabs, splits, was_active }, note: note.clone(), landed: None });
         self.notify_undo(note);
@@ -712,9 +710,7 @@ impl State {
         let pages = self.folder_pages(sp, fid);
         let Ok(removed) = self.b.remove_folder_and_tabs(sp, fid) else { return };
         self.drop_tab_pages(&removed, &pages, Went::Tabs);
-        if self.tab_menu.as_ref().is_some_and(|m| m.targets_folder(fid)) {
-            self.dismiss_tab_menu_quiet();
-        }
+        self.dismiss_surfaces_for_folder(fid);
         if self.b.space(sp).is_some_and(|p| p.is_empty()) {
             self.end_private();
             return;
@@ -761,7 +757,7 @@ impl State {
         let Some(sp) = self.b.folder_space(fid) else { return };
         match self.b.split_in_folder(sp, fid) {
             Ok((a, b)) => {
-                self.close_site_info();
+                self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);
                 self.ensure_engine_tab(a);
                 self.ensure_engine_tab(b);
                 self.engine.send(Command::FocusPage(b.0));

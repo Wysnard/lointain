@@ -756,7 +756,7 @@ impl State {
         rec.retrying = true;
         let failed_url = rec.url.clone();
         self.hover_preview.on_tab_navigated(id);
-        self.close_site_info();
+        self.dismiss_for_teardown(crate::surfaces::Teardown::TabNavigate);
         if let Some(t) = self.b.tab_mut(id) {
             t.loading = true;
         }
