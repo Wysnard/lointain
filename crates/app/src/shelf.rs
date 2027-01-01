@@ -196,6 +196,7 @@ impl State {
 
     /// Brings back the `i`th closed tab, with its live page when one waits.
     pub(crate) fn reopen_closed(&mut self, i: usize) {
+        self.close_link_preview_quiet();
         let c = self.closed.remove(i);
         self.landed = None;
         self.undo_no_longer_covers(&c);

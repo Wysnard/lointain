@@ -1,59 +1,9 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --test engine_replay --test ui_flows
-# defect: crates/app/src/state/events.rs:15 edit: crates/app/src/state/events.rs:15 if page == engine::MANAGER turned round
+# defect: crates/app/src/state/events.rs:17 edit: crates/app/src/state/events.rs:17 if page == engine::MANAGER turned round
 # exit: 101
-# digest: dab48da7e6f7ab62
-FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/state/events.rs:15: edit: crates/app/src/state/events.rs:15 if page == engine::MANAGER turned round (exit 101)
-    arguments_and_aftermath::a_download_from_start_to_finish
-    arguments_and_aftermath::a_failed_load_takes_only_its_own_visit
-    arguments_and_aftermath::a_focus_event_from_a_page_without_the_keys_leaves_the_bar
-    arguments_and_aftermath::a_link_opens_in_its_tabs_space
-    arguments_and_aftermath::a_new_site_gets_its_own_icon
-    arguments_and_aftermath::a_page_reached_by_a_link_goes_into_history
-    arguments_and_aftermath::a_page_that_loads_after_failing_is_no_longer_marked
-    arguments_and_aftermath::a_saved_config_file_reaches_chromium
-    arguments_and_aftermath::a_tab_opened_before_chromium_is_ready_waits
-    arguments_and_aftermath::an_opened_page_is_saved_for_next_time
-    arguments_and_aftermath::arrow_keys_in_the_bar_pick_the_row
-    arguments_and_aftermath::dismissing_a_finished_download_cancels_nothing
-    arguments_and_aftermath::downloads_can_stay_out_of_the_sidebar
-    arguments_and_aftermath::extension_buttons_can_be_turned_off
-    arguments_and_aftermath::find_enter_on_nothing_and_a_new_search_waits
-    arguments_and_aftermath::find_ignores_counts_for_another_tab
-    arguments_and_aftermath::find_previous_no_matches_close_and_reopen
-    arguments_and_aftermath::new_tab_edit_and_cmd_enter
-    arguments_and_aftermath::nothing_is_said_before_chromium_reports
-    arguments_and_aftermath::picking_colour_and_transparency_from_the_bar_applies_and_saves
-    arguments_and_aftermath::reopen_brings_back_the_last_closed_first
-    arguments_and_aftermath::reopen_goes_to_the_tabs_space_and_deleted_spaces_reopen
-    arguments_and_aftermath::tab_rows_never_go_stale
-    arguments_and_aftermath::the_address_pill_through_a_load
-    arguments_and_aftermath::the_bar_key_from_the_page_closes_the_bar
-    arguments_and_aftermath::the_hidden_sidebar_title_shows_the_lock_only_when_secure
-    arguments_and_aftermath::the_keychain_hint_waits_for_the_first_load
-    arguments_and_aftermath::the_typed_address_waits_for_chromium
-    arguments_and_aftermath::three_tabs_next_previous_and_last
-    arguments_and_aftermath::transparency_changed_on_disk_is_applied
-    arguments_and_aftermath::two_tabs_against_chromium
-    core_flows::a_command_the_trace_does_not_expect_is_caught
-    core_flows::a_different_title_in_the_trace_shows_that_title
-    core_flows::a_download_shows_and_cancels
-    core_flows::a_failed_load_and_a_crash_are_marked
-    core_flows::a_link_from_another_app_opens_and_comes_forward
-    core_flows::a_link_from_another_app_to_a_file_opens_a_tab_and_comes_forward
-    core_flows::a_link_opens_a_tab_in_front_or_behind
-    core_flows::a_named_favicon_is_fetched
-    core_flows::a_page_closed_by_quitting_keeps_its_tab
-    core_flows::a_page_that_closes_itself_closes_its_tab
-    core_flows::a_shortcut_from_the_page_runs
-    core_flows::an_extension_popup_opens_over_the_page
-    core_flows::an_extension_popup_picked_again_closes
-    core_flows::deleting_a_space_closes_its_pages
-    core_flows::find_closed_from_outside_clears_the_highlights
-    core_flows::find_in_page_shows_chromiums_count_and_steps
-    core_flows::navigate_back_forward_reload_close
-    core_flows::open_a_page_against_a_trace_from_the_real_app
-    core_flows::open_a_page_and_get_its_title
+# digest: dd92590767b77b70
+FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/state/events.rs:17: edit: crates/app/src/state/events.rs:17 if page == engine::MANAGER turned round (exit 101)
     core_flows::print_and_dev_tools_reach_the_page
     core_flows::stop_a_loading_page
     core_flows::switching_tabs_makes_a_page_once_and_focuses_it
@@ -72,18 +22,34 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
     held_pages::a_muted_tab_comes_back_muted
     held_pages::a_private_page_never_shows_on_the_shelf
     held_pages::a_restored_folder_or_space_gets_its_page_back
+    held_pages::a_space_coming_back_closes_the_link_preview
+    held_pages::a_split_keeps_a_link_preview_while_its_page_stays_in_view
     held_pages::an_archived_spaces_undo_brings_back_its_page_with_text
+    held_pages::an_undo_elsewhere_leaves_the_link_preview_open_with_the_keys
+    held_pages::an_undo_that_changes_the_view_closes_the_link_preview_first
     held_pages::closing_one_tab_after_another_loses_neither_page
     held_pages::closing_selected_tabs_keeps_the_page_with_text
+    held_pages::download_survives_held_page_closure_and_preserves_retry_jar
+    held_pages::held_page_edge_cases_error_answer_load_failed_and_answer_grace_reaping
+    held_pages::held_page_preserves_metadata_and_absorbs_live_updates_across_promote
+    held_pages::kept_link_swap_clears_nav_on_undo
+    held_pages::kept_link_swap_clears_newer_zoom_secure_and_pending
+    held_pages::kept_link_swap_closes_link_preview_opened_from_replaced_page
+    held_pages::kept_link_swap_closes_stale_site_info_zoom_and_nav_history_popovers
+    held_pages::moving_the_page_under_a_link_preview_away_closes_it
     held_pages::nothing_kept_outlives_private_browsing
     held_pages::only_a_page_holding_something_is_kept
     held_pages::only_the_last_few_pages_wait_but_all_of_an_undo_on_offer_do
     held_pages::reopening_a_kept_tab_uses_its_row
     held_pages::reopening_a_tab_takes_its_kept_page
+    held_pages::restoring_shelved_folder_or_reopening_tab_into_different_jar_closes_held_page_and_opens_afresh
     held_pages::shelf_auto_expiry_releases_held_pages_and_drops_jar
     held_pages::the_folder_keys_a_page_left_keep_and_let_go_of_the_folder_on_screen
     held_pages::the_shelf_says_when_text_is_still_there
+    held_pages::undo_and_reopen_close_link_preview_opened_from_neighbor_tab
     held_pages::undo_brings_back_the_page_with_its_text
+    held_pages::undo_cancels_pending_sleep_on_replaced_kept_link
+    held_pages::undo_clears_error_screen_over_a_restored_kept_link
     history_sweep::a_cleared_history_goes_from_every_profile_once_undo_is_gone
     history_sweep::a_page_opened_too_early_is_loaded_again
     history_sweep::a_profile_that_fails_is_said_and_kept_for_the_next_start
@@ -93,11 +59,40 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
     incognito::closing_last_private_tabs_via_folder_or_multi_select_ends_private_browsing
     incognito::cmd_n_makes_a_new_space
     incognito::end_asks_with_several_tabs_and_an_empty_session_does_not_linger
+    incognito::end_private_tears_down_live_held_and_preview_pages_before_end_private_while_preserving_normal_state
     incognito::every_way_in_and_out_of_private_browsing
+    incognito::known_bug_reopening_private_session_leaks_prior_sessions_download
     incognito::open_privately_from_the_bar_and_outside_links_stay_normal
     incognito::private_browsing_forgets_everything
     incognito::quick_new_tab_search_completion_and_suggestions
     incognito::tab_followups_for_query_and_commands
+    page_automation::depth_agent_added_instructions_whatwg_open_and_midrun_signin_invalidation
+    page_automation::depth_mcp_read_spotlighting_sanitization_and_egress_taint_end_to_end
+    page_automation::depth_shared_goto_verify_already_loading_timeout_override_and_pending_url_parity
+    page_automation::depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases
+    page_automation::drift_01_click_metadata_and_missing_coords
+    page_automation::drift_02_click_checkbox_state_readback
+    page_automation::drift_03_type_state_readback_and_tag_fallback
+    page_automation::drift_04_type_submit_failed_insert_text
+    page_automation::drift_05_text_fallback_error_wording
+    page_automation::drift_07_goto_existing_non_active_tab_focus
+    page_automation::drift_11_goto_tab_info_loading_order
+    page_automation::drift_13_premature_loading_false_clock_independent
+    page_automation::drift_18_event_open_tab_tracked_parity
+    page_automation::drift_19_load_failed_crashed_and_closed_events_idle_and_mid_goto
+    page_automation::intentional_live_vs_headless_environment_differences
+    page_automation::live_click_resolves_dispatches_mouse_events_and_reads_back_checkbox_state
+    page_automation::live_eval_snapshot_text_scroll_screenshot_and_target_tab_guards
+    page_automation::live_goto_url_resolution_loading_gating_and_errors
+    page_automation::live_inflight_agent_ops_cancel_on_run_end_and_tab_close_without_affecting_person_ops
+    page_automation::live_operation_deadlines_and_shared_step_budgets
+    page_automation::live_press_dispatches_key_down_and_up_and_rejects_invalid_combos
+    page_automation::live_type_focuses_inserts_reads_back_value_before_optional_enter
+    page_automation::live_wait_polls_conditions_handles_ms_and_times_out_with_page_timeout
+    page_automation::security_agent_press_and_eval_current_gate_boundaries
+    page_automation::security_authorization_before_execution_and_boundaries
+    page_automation::security_egress_goto_type_submit_risky_link_screenshot_and_cookie_probes
+    page_automation::security_weigh_revalidation_type_submit_url_mutation_and_non_risky_mutation
     prefs_notices_pdfs::clicking_finished_pdf_download_previews_in_tab
     prefs_notices_pdfs::collapsed_strip_find_trigger_and_compact_prev_next_close_buttons
     prefs_notices_pdfs::collapsed_strip_nav_controls_and_find_toggle
@@ -159,12 +154,17 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
     space_jars::a_waiting_move_lets_go_of_what_is_gone_and_does_not_block_others
     space_jars::cancelling_the_sign_out_changes_nothing
     space_jars::deleting_an_archived_space_drops_its_jar
+    space_jars::dropping_one_spaces_jar_spares_other_spaces_live_and_held_pages
     space_jars::enter_on_the_busy_question_cancels
     space_jars::every_move_entry_point_asks_the_page_first
     space_jars::every_save_keeps_jars_json_up_to_date
+    space_jars::moving_searched_tab_to_another_jar_clears_stale_find_count_and_searches_active_tab
     space_jars::no_note_without_cookies_elsewhere_or_for_a_stale_answer
     space_jars::only_a_normal_sign_in_page_asks_about_other_spaces
+    space_jars::quick_preview_promoted_into_space_with_different_jar_closes_preview_and_opens_afresh
     space_jars::quitting_writes_every_jars_cookies
+    space_jars::rehome_pages_detaches_stale_popovers_on_visible_rehomed_tab
+    space_jars::rehome_pages_recreates_only_in_view_and_split_pages_while_background_tabs_stay_asleep
     space_jars::resetting_a_space_reopens_its_page_in_a_fresh_jar
     space_jars::resetting_the_original_profiles_space_empties_it_in_place
     two_pages::a_restored_split_makes_both_pages
@@ -201,6 +201,6 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
     ui_entry::the_new_space_button
     ui_entry::the_toolbar_buttons_in_both_layouts
 
-test result: FAILED. 32 passed; 208 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.42s
+test result: FAILED. 48 passed; 263 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.61s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

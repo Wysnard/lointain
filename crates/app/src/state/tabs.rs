@@ -34,14 +34,7 @@ impl State {
             self.notify("The last Space stays: make another one first");
             return;
         };
-        for (slot, page) in pages.iter().enumerate() {
-            let t = &page.id;
-            self.toast.clear_source(lointain_core::toast::ToastSource::Tab(t.0));
-            if self.pages.is_live(*t) {
-                self.hold_or_close(page, slot); // its key goes with the Space (`went_with`)
-            }
-            self.forget_tab(*t, false);
-        }
+        self.shelve_space_tabs(&pages);
         self.held.went_with(archive_id);
         // Tabs closed in it before wait with it: ⇧⌘T never opens one in another Space.
         self.closed_wait_with_space(id, archive_id);
@@ -359,9 +352,6 @@ impl State {
     }
 
     fn close_page_of(&mut self, id: TabId, hold: bool) {
-        if self.link_preview.as_ref().is_some_and(|p| p.source_tab == Some(id)) {
-            self.close_link_preview_quiet();
-        }
         let was_private = self.b.is_private(id);
         let was_settings = self.is_settings_tab(id);
         let was_native = self.is_native_tab(id);
@@ -369,9 +359,8 @@ impl State {
         let Some((before, kind)) = self.b.tab(id).cloned().zip(self.kind_of(id)) else { return };
         match self.b.close_page(id) {
             Ok(CloseOutcome::Removed) => {
-                self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
                 self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
-                let page = self.close_or_hold(&before, hold && !was_native, !was_native);
+                let page = self.close_or_hold_page(&before, hold && !was_native, !was_native);
                 self.note_closed(&before, kind, false, page);
                 if was_settings {
                     self.settings.recording_key = None;
@@ -394,10 +383,9 @@ impl State {
                 self.dirty = true;
             }
             Ok(CloseOutcome::KeptClosed) => {
-                self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
                 self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
                 let had_page = !was_native && (self.pages.is_live(id) || !self.engine_live);
-                let page = self.close_or_hold(&before, hold && had_page, had_page);
+                let page = self.close_or_hold_page(&before, hold && had_page, had_page);
                 self.note_closed(&before, kind, true, page);
                 self.forget_tab(id, true);
                 if let Some(cap) = capture {
@@ -410,17 +398,6 @@ impl State {
             }
             Err(_) => {}
         }
-    }
-
-    /// Closes the page of `before`: held for its text with `hold`, else gone, when it `had_page`.
-    fn close_or_hold(&mut self, before: &lointain_core::Tab, hold: bool, had_page: bool) -> Option<engine::TabKey> {
-        if hold {
-            return self.hold_or_close(before, 0);
-        }
-        if had_page {
-            self.engine.send(Command::CloseTab(before.id.0));
-        }
-        None
     }
 
     /// Explicitly removes any tab (regular, kept, or pinned — open or closed) from its Space,
@@ -443,10 +420,9 @@ impl State {
         let Some((before, kind)) = self.b.tab(id).cloned().zip(self.kind_of(id)) else { return };
         let snap = self.snapshot_undo(note.clone(), Some(id));
         if self.b.close_tab(id).is_ok() {
-            self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
             self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
             let had_page = !was_native && (self.pages.is_live(id) || (before.open && !self.engine_live));
-            let page = self.close_or_hold(&before, had_page, had_page);
+            let page = self.close_or_hold_page(&before, had_page, had_page);
             self.note_closed(&before, kind, false, page);
             self.forget_tab(id, false);
             self.prune_tab_selection();
@@ -554,7 +530,6 @@ impl State {
     /// Ends the private session: closes its pages, lets Chromium drop its cookie jar, forgets
     /// its closed tabs, and goes back to the space it was opened from.
     pub fn end_private(&mut self) {
-        self.nav_history.clear_private_icons();
         self.dismiss_for_boundary(crate::surfaces::Boundary::EndPrivate);
         self.focused_tab = None;
         self.focused_folder = None;
@@ -568,18 +543,8 @@ impl State {
         let Some(pid) = self.b.private_space() else { return };
         let Ok(closed) = self.b.end_private() else { return };
         crate::spaces_footer::reveal_active(self);
-        self.hover_preview.on_private_ended(&closed);
-        self.audio.on_private_ended(&closed);
         self.interrupt_drag(crate::drag::DragInterrupt::Cancel);
-        for t in &closed {
-            if self.pages.is_live(*t) {
-                self.engine.send(Command::CloseTab(t.0));
-            }
-            self.forget_tab(*t, false);
-        }
-        // Nothing of the session waits to come back either.
-        self.release_held_private();
-        self.engine.send(Command::EndPrivate);
+        self.teardown_private_pages(&closed);
         self.closed.retain(|c| c.tab.space != pid);
         // Words typed into find on a private page are not kept for the next ⌘F.
         self.find = Default::default();
@@ -630,9 +595,7 @@ impl State {
         // A page whose tab now belongs to a space with another cookie jar (a move that did not
         // reopen it, such as a whole folder's) is let go here and made again in its own jar:
         // a page shown is always in its space's jar.
-        if self.pages.jar(id).is_some_and(|jar| jar != self.b.tab_jar(id)) {
-            crate::sleep::let_page_go(self, id);
-        }
+        self.rehome_tab_if_mismatched(id);
         if !self.engine_live || self.pages.is_live(id) || self.is_native_tab(id) {
             return;
         }

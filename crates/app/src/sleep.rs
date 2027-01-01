@@ -192,6 +192,23 @@ impl Sleep {
         self.stale = true;
     }
 
+    /// Updates sleep bookkeeping when `id`'s live Chromium page goes to sleep: records `last_seen`,
+    /// clears pending timers/questions/snapshots, and marks sleep rules stale for next poll.
+    pub(crate) fn on_tab_slept(&mut self, id: TabId, clock: f64) {
+        let seen = self.away.remove(&id).unwrap_or(clock);
+        self.last_seen.insert(id, seen);
+        self.retry.remove(&id);
+        self.asked.remove(&id);
+        self.cap_asked.remove(&id);
+        self.snapping.remove(&id);
+        if self.snapping.is_empty() {
+            self.snap_armed = f64::INFINITY;
+        }
+        self.now = clock;
+        // One tab fewer to wait for: the earliest deadline is worked out again at the next poll.
+        self.stale = true;
+    }
+
     /// The tab is gone.
     pub fn forget(&mut self, id: TabId) {
         self.away.remove(&id);
@@ -203,6 +220,9 @@ impl Sleep {
         self.slept_by_cap.remove(&id);
         self.last_seen.remove(&id);
         self.snapping.remove(&id);
+        if self.snapping.is_empty() {
+            self.snap_armed = f64::INFINITY;
+        }
     }
 
     /// The tab is waiting for its last Snapshot before it sleeps (for tests).
@@ -317,42 +337,11 @@ pub fn ago(secs: f64) -> String {
     }
 }
 
-/// Lets `id`'s page go now and keeps its row, as sleeping does (a tab whose page must be made
-/// again in another cookie jar, `jars.rs`). False when the tab has no page.
+/// Lets `id`'s page go now and keeps its row, as sleeping does ([`State::sleep_live_page`]).
+/// The way in for `poke.rs` and the replay tests. False when the tab has no page.
 pub fn let_page_go(s: &mut State, id: TabId) -> bool {
     let now = s.sleep.now();
-    put_to_sleep(s, id, now)
-}
-
-/// Lets `id`'s page go and keeps its row: closes the page, and forgets what belonged to the
-/// page (back and forward, a failed load, a typed address). The title, the icon and a cached
-/// Snapshot stay. False when the tab has no page.
-fn put_to_sleep(s: &mut State, id: TabId, clock: f64) -> bool {
-    if s.pages.take_live(id).is_none() {
-        return false;
-    }
-    s.engine.send(Command::CloseTab(id.0));
-    let z = &mut s.sleep;
-    let seen = z.away.remove(&id).unwrap_or(clock);
-    z.last_seen.insert(id, seen);
-    z.retry.remove(&id);
-    z.asked.remove(&id);
-    z.cap_asked.remove(&id);
-    z.now = clock;
-    // One tab fewer to wait for: the earliest deadline is worked out again at the next poll.
-    z.stale = true;
-    s.link_status.clear_tab(id);
-    crate::find::on_page_gone(s, id);
-    s.forget_tab_visits(id);
-    s.audio.on_tab_slept(id);
-    crate::ipc::on_slept(s, id.0);
-    if let Some(t) = s.b.tab_mut(id) {
-        t.loading = false;
-    }
-    if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
-        eprintln!("[sleep] tab={} asleep", id.0);
-    }
-    true
+    s.sleep_live_page(id, now)
 }
 
 /// What came of sending a tab to sleep.
@@ -381,7 +370,7 @@ fn send_to_sleep(s: &mut State, id: TabId, clock: f64) -> Sent {
             s.sleep.snapping.insert(id, (request, clock + SNAPSHOT_WAIT_SECS));
             Sent::Snapping
         }
-        None if put_to_sleep(s, id, clock) => Sent::Asleep,
+        None if s.sleep_live_page(id, clock) => Sent::Asleep,
         None => Sent::No,
     }
 }
@@ -394,7 +383,7 @@ pub fn on_snapshot(s: &mut State, request: u64, ok: bool, bytes: usize, clock: f
     if std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty()) {
         eprintln!("[sleep] tab={} snapshot ok={ok} bytes={bytes}", id.0);
     }
-    can_sleep(s, id) && put_to_sleep(s, id, clock)
+    can_sleep(s, id) && s.sleep_live_page(id, clock)
 }
 
 /// Tabs whose last Snapshot did not come in time sleep without it; the others get a wake at
@@ -404,7 +393,7 @@ fn finish_snapping(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let mut slept = false;
     for id in late {
         s.sleep.snapping.remove(&id);
-        slept |= can_sleep(s, id) && put_to_sleep(s, id, clock);
+        slept |= can_sleep(s, id) && s.sleep_live_page(id, clock);
     }
     let next = s.sleep.snapping.values().map(|(_, by)| *by).fold(f64::INFINITY, f64::min);
     if next.is_finite() && s.sleep.snap_armed != next {

@@ -510,12 +510,8 @@ impl State {
             let was_settings = self.is_settings_tab(id);
             let Some(kind) = self.kind_of(id) else { continue };
             let Some(&(placement, index, fallback_section)) = origins.get(&id) else { continue };
-            if self.link_preview.as_ref().is_some_and(|p| p.source_tab == Some(id)) {
-                self.close_link_preview_quiet();
-            }
             match self.b.close_page(id) {
                 Ok(CloseOutcome::Removed) => {
-                    self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
                     self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
                     let page = if was_native { None } else { self.hold_or_close(&tab_before, entries.len()) };
                     self.note_closed(&tab_before, kind, false, page);
@@ -534,7 +530,6 @@ impl State {
                 }
                 Ok(CloseOutcome::KeptClosed) => {
                     kept_closed_any = true;
-                    self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
                     self.interrupt_drag(crate::drag::DragInterrupt::TabClosed(id));
                     if !was_native && (self.pages.is_live(id) || !self.engine_live) {
                         let page = self.hold_or_close(&tab_before, entries.len());

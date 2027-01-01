@@ -847,7 +847,7 @@ fn dropping_one_spaces_jar_spares_other_spaces_live_and_held_pages() {
 }
 
 /// Regression (PR A2 Pass 1): moving the tab currently searched by an open Find pill into a Space
-/// with another cookie jar (which calls `rehome_pages` -> `sleep::let_page_go` -> `put_to_sleep`)
+/// with another cookie jar (which calls `rehome_pages` -> `sleep_live_page`)
 /// must immediately clear stale `find.found` counts and trigger a fresh `Command::Find` on the
 /// newly active tab — both on a direct move and after a delayed `AskBusy` move answer.
 #[test]
@@ -968,4 +968,86 @@ fn moving_searched_tab_to_another_jar_clears_stale_find_count_and_searches_activ
         sent.contains(&Command::Find { tab: work_stay.0, text: "needle".into(), forward: true, next: false }),
         "Event::Closed while Find is open must immediately search surviving neighbor tab: {sent:?}"
     );
+}
+
+/// Regression (PR A3): resetting a Space's logins (`clear_space_logins` -> `rehome_pages`) on a
+/// visible tab with open tab-bound popovers (`site_info`, `zoom_popover`, `nav_history`,
+/// `link_status`) detaches every stale popover from the old jar's page while recreating the tab in
+/// its fresh jar, and clears any pending `sleep.snapping` on background tabs rehomed asleep.
+#[test]
+fn rehome_pages_detaches_stale_popovers_on_visible_rehomed_tab() {
+    let (mut rt, replay) = app_with(vec![Step::Got(Event::Ready)], World::default(), |_| {});
+    settle(&mut rt);
+    let work = rt.state.b.spaces[1].id;
+    rt.state.switch_space(work);
+    let bg = rt.state.open_new_tab("https://work-bg.example/").unwrap();
+    let vis = rt.state.open_new_tab("https://work-vis.example/").unwrap();
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Loading { tab: bg.0, loading: false, back: false, forward: false, secure: true });
+    deliver(&mut rt, &replay, Event::Loaded(bg.0));
+    deliver(&mut rt, &replay, Event::Loading { tab: vis.0, loading: false, back: true, forward: false, secure: true });
+    deliver(&mut rt, &replay, Event::Zoom { tab: vis.0, percent: 125, can_in: true, can_out: true });
+
+    // Start sleeping `bg` so it waits in `sleep.snapping`, and open all popovers on visible `vis`.
+    let now = rt.clock();
+    assert!(rt.state.sleep_tab(bg, now));
+    assert!(rt.state.sleep.is_snapping(bg));
+    rt.update(|s, tx| {
+        s.open_zoom_popover(vis, false, tx);
+        s.nav_history.seed_open(
+            vis,
+            lointain::nav_history::NavDirection::Back,
+            [0.0, 0.0, 20.0, 20.0],
+            false,
+            vec![
+                lointain_engine::NavHistoryEntry { id: 1, url: "https://work-vis.example/prev".into(), title: "Prev".into() },
+                lointain_engine::NavHistoryEntry { id: 2, url: "https://work-vis.example/".into(), title: "Now".into() },
+            ],
+            1,
+        );
+        s.sync_nav_history_host();
+        s.site_info = Some(lointain::site_info::SiteInfo {
+            tab: vis,
+            origin: "https://work-vis.example".into(),
+            url: "https://work-vis.example/".into(),
+            host: "work-vis.example".into(),
+            private: false,
+            secure: true,
+            req: 1,
+            step: lointain::site_info::Step::Overview,
+            open_perm: None,
+            options: Default::default(),
+            permissions: None,
+            cookies: None,
+            storage_bytes: None,
+            clearing: false,
+            cleared: false,
+            error: None,
+            space: None,
+        });
+    });
+    settle(&mut rt);
+    // Set link_status right before clear_space_logins (after settle, since reconcile hides link
+    // status while popovers are open) so we prove rehome_pages itself clears link_status synchronously.
+    rt.state.link_status.active = Some(lointain::link_status::ActiveStatus {
+        tab: vis,
+        raw_url: "https://old-jar-hover.example/".into(),
+        formatted: lointain_core::link_status::format_link_url("https://old-jar-hover.example/").unwrap(),
+        dodge_right: false,
+    });
+    assert!(rt.state.site_info.is_some() && rt.state.zoom_popover.is_some() && rt.state.nav_history.open.is_some());
+    assert!(rt.state.link_status.active.is_some());
+
+    assert!(rt.state.clear_space_logins(work));
+    // Check synchronous detachment immediately before settle too!
+    assert!(rt.state.site_info.is_none(), "rehome must synchronously detach stale site_info");
+    assert!(rt.state.zoom_popover.is_none(), "rehome must synchronously detach stale zoom_popover");
+    assert!(rt.state.nav_history.open.is_none(), "rehome must synchronously detach stale nav_history");
+    assert!(rt.state.link_status.active.is_none(), "rehome must synchronously detach stale link_status");
+    settle(&mut rt);
+    let new_jar = rt.state.b.space_jar(work).unwrap();
+    assert_eq!(rt.state.pages.jar(vis), Some(Some(new_jar)), "visible tab recreated in new jar");
+    assert!(!rt.state.pages.is_live(bg), "background tab stays asleep");
+    assert!(!rt.state.sleep.is_snapping(bg), "rehome clears pending sleep snapshot on background tab");
+    assert!(replay.borrow().host.contains(&Host::NavHistoryOpen(false)), "nav_history host synced closed on rehome");
 }

@@ -13,8 +13,8 @@
  },
  {
   "file": "crates/app/src/state/events.rs",
-  "find": "            E::Favicon(k, u) => self.engine.send(Command::FetchFavicon { tab: k, url: u }),",
-  "replace": "            E::Favicon(..) => {}",
+  "find": "                self.engine.send(Command::FetchFavicon { tab: k, url: u });",
+  "replace": "                let _ = (k, u);",
   "why": "a named favicon is never fetched"
  },
  {
@@ -25,8 +25,8 @@
  },
  {
   "file": "crates/app/src/state/actions.rs",
-  "find": "                closed.iter().for_each(|t| self.engine.send(Command::CloseTab(t.0)));\n",
-  "replace": "",
+  "find": "                for &t in &closed {\n                    self.close_and_forget_tab(t, false);\n                }",
+  "replace": "                for &t in &closed {\n                    self.forget_tab(t, false);\n                }",
   "why": "a deleted space's pages stay open in Chromium"
  },
  {

@@ -91,15 +91,45 @@ pub struct QuickPreview {
     pub demo: Option<DemoPreviewContent>,
 }
 
+/// Mutable view over the shared page-state fields of an active ephemeral preview
+/// (`LinkPreview` inside the main window, or `QuickPreview` in its own lightweight window).
+pub(crate) struct PreviewPageMut<'a> {
+    pub url: &'a mut String,
+    pub title: &'a mut String,
+    pub loading: &'a mut bool,
+    pub secure: &'a mut bool,
+    pub failed: &'a mut bool,
+}
+
 impl LinkPreview {
     pub fn host_label(&self) -> String {
         display_host(&self.url)
+    }
+
+    pub(crate) fn page_mut(&mut self) -> PreviewPageMut<'_> {
+        PreviewPageMut {
+            url: &mut self.url,
+            title: &mut self.title,
+            loading: &mut self.loading,
+            secure: &mut self.secure,
+            failed: &mut self.failed,
+        }
     }
 }
 
 impl QuickPreview {
     pub fn host_label(&self) -> String {
         display_host(&self.url)
+    }
+
+    pub(crate) fn page_mut(&mut self) -> PreviewPageMut<'_> {
+        PreviewPageMut {
+            url: &mut self.url,
+            title: &mut self.title,
+            loading: &mut self.loading,
+            secure: &mut self.secure,
+            failed: &mut self.failed,
+        }
     }
 }
 

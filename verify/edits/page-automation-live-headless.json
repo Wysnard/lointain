@@ -48,7 +48,7 @@
   "why": "live State::on_engine stops forwarding Crashed to ipc"
  },
  {
-  "file": "crates/app/src/state/folders.rs",
+  "file": "crates/app/src/page_lifecycle.rs",
   "find": "crate::ipc::on_closed(self, id.0);",
   "replace": "let _ = id.0;",
   "why": "live State::forget_tab stops failing person ops on tab close"
@@ -120,10 +120,10 @@
   "why": "HeadlessWorld page_tab stops rejecting native lointain:// tabs (Drift 17)"
  },
  {
-  "file": "crates/app/src/sleep.rs",
-  "find": "crate::ipc::on_slept(s, id.0);",
+  "file": "crates/app/src/page_lifecycle.rs",
+  "find": "crate::ipc::on_slept(self, id.0);",
   "replace": "let _ = id.0;",
-  "why": "live sleep::put_to_sleep stops failing in-flight ops with retry hint (F4)"
+  "why": "live State::sleep_live_page stops failing in-flight ops with retry hint (F4)"
  },
  {
   "file": "crates/app/src/ipc.rs",

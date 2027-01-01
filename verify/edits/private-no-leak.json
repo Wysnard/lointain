@@ -1,8 +1,8 @@
 [
  {
   "file": "crates/app/src/state/events.rs",
-  "find": "                    if self.b.is_private(TabId(k)) {\n                        let clean",
-  "replace": "                    if false {\n                        let clean",
+  "find": "                let private = self.b.is_private(id);",
+  "replace": "                let private = false;",
   "why": "a private site's icon is kept"
  },
  {
@@ -12,7 +12,7 @@
   "why": "a private page that loads after a failure is recorded as a visit"
  },
  {
-  "file": "crates/app/src/state/tabs.rs",
+  "file": "crates/app/src/page_lifecycle.rs",
   "find": "        self.release_held_private();\n",
   "replace": "",
   "why": "closed private pages kept for their text outlive the session"
@@ -24,7 +24,7 @@
   "why": "⇧⌘T can bring a private page back after the session"
  },
  {
-  "file": "crates/app/src/state/tabs.rs",
+  "file": "crates/app/src/page_lifecycle.rs",
   "find": "        self.engine.send(Command::EndPrivate);\n",
   "replace": "",
   "why": "Chromium is never told to drop the private jar"

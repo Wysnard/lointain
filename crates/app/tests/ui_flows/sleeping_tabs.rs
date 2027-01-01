@@ -1447,7 +1447,7 @@ fn leaked_page_maps(s: &State, id: TabId) -> Vec<&'static str> {
     leaked
 }
 
-/// Cleanup parity for `put_to_sleep` (`sleep_tab`): clears all page-lifetime state in `Pages`
+/// Cleanup parity for `sleep_live_page` (`sleep_tab`): clears all page-lifetime state in `Pages`
 /// (`live`/`jar`, `nav`, `secure`, `recovery`, `pending`, `zoom`, `transient_download`,
 /// `hint_questions`), `find.tab`/`find.found`, `link_status`, and audio playing while keeping tab
 /// identity, favicon, `hinted`, mute, hover thumbnail, and keep-awake pin. (Immediate cleanup of
@@ -1491,8 +1491,8 @@ fn cleanup_parity_put_to_sleep_clears_all_page_state_and_preserves_tab_state() {
     });
     settle(&mut rt);
 
-    assert_eq!(leaked_page_maps(&rt.state, sleep_id), Vec::<&str>::new(), "put_to_sleep leaked page-lifetime maps");
-    assert!(!rt.state.pages.has_any_state(sleep_id), "put_to_sleep clears every page record and hint question");
+    assert_eq!(leaked_page_maps(&rt.state, sleep_id), Vec::<&str>::new(), "sleep_live_page leaked page-lifetime maps");
+    assert!(!rt.state.pages.has_any_state(sleep_id), "sleep_live_page clears every page record and hint question");
     assert!(!rt.state.audio.is_playing(sleep_id), "sleep clears playing state");
     assert!(rt.state.audio.is_tab_muted(sleep_id), "sleep preserves tab mute");
     assert!(rt.state.favicons.contains_key(&sleep_id) && rt.state.favicon_origin.contains_key(&sleep_id), "sleep preserves favicon");
@@ -1505,7 +1505,7 @@ fn cleanup_parity_put_to_sleep_clears_all_page_state_and_preserves_tab_state() {
     assert_eq!(rt.state.link_status.active, None, "sleep clears link_status");
 
     // Waking `sleep_id` and delivering `Loaded` again sends no second `CookiesElsewhere`, proving
-    // `hinted` survived `put_to_sleep` so sign-in hints do not repeat on wake.
+    // `hinted` survived `sleep_live_page` so sign-in hints do not repeat on wake.
     select(&mut rt, sleep_id.0);
     let after_wake = mark(&replay);
     deliver(&mut rt, &replay, Event::Loaded(sleep_id.0));
@@ -1516,7 +1516,7 @@ fn cleanup_parity_put_to_sleep_clears_all_page_state_and_preserves_tab_state() {
     assert_state_invariants(&rt.state, "cleanup-parity-put-to-sleep");
 }
 
-/// Regression (PR A2): `put_to_sleep` atomically drops the per-page record (clearing
+/// Regression (PR A2): `sleep_live_page` atomically drops the per-page record (clearing
 /// `transient_download` and `hint_questions`) and immediately clears `find.tab` and `link_status`
 /// without waiting for next-frame `poll`.
 #[test]
@@ -1565,7 +1565,7 @@ fn put_to_sleep_clears_transient_download_hint_questions_find_and_link_status() 
     assert_eq!(
         (immediate_leftovers, persistent_leftovers),
         (Vec::<&str>::new(), Vec::<&str>::new()),
-        "put_to_sleep must immediately clear find.tab, link_status, transient_download, and hint_questions"
+        "sleep_live_page must immediately clear find.tab, link_status, transient_download, and hint_questions"
     );
     assert!(!rt.state.pages.has_any_state(sleep_id));
 }
@@ -1755,7 +1755,7 @@ fn late_events_for_slept_tab_ignore_url_cookies_elsewhere_find_and_link_status()
     rt.update(|s, tx| assert!(s.sleep_tab(slept_id, tx.clock())));
     settle(&mut rt);
     assert!(asleep(&rt, slept_id.0));
-    assert!(!rt.state.pages.has_hint_question_req(hint_req), "put_to_sleep purges pending hint_questions immediately");
+    assert!(!rt.state.pages.has_hint_question_req(hint_req), "sleep_live_page purges pending hint_questions immediately");
 
     let slept_url = rt.state.b.tab(slept_id).unwrap().url.clone();
     let before_cmds = mark(&replay);

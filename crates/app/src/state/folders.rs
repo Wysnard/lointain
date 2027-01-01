@@ -656,7 +656,6 @@ impl State {
     /// went to the shelf, else as a closed tab of its own.
     fn drop_tab_pages(&mut self, ids: &[TabId], pages: &[lointain_core::Tab], went: Went) {
         for &id in ids {
-            self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
             if let Some((slot, tab)) = pages.iter().enumerate().find(|(_, t)| t.id == id) {
                 let had_page = !url::is_native(&tab.url) && (self.pages.is_live(id) || !self.engine_live);
                 let page = if had_page { self.hold_or_close(tab, slot) } else { None };
@@ -829,40 +828,5 @@ impl State {
         self.colour_folder = Some(fid);
         self.enter_command_scope(CommandScope::FolderColour);
         tx.instant();
-    }
-
-    /// Drops all per-tab runtime state for `id`. Pass `keep_icon = true` when a kept or pinned
-    /// tab's page closed while its link remains in the sidebar.
-    pub(crate) fn forget_tab(&mut self, id: TabId, keep_icon: bool) {
-        self.pages.remove(id);
-        if !keep_icon {
-            self.favicons.remove(&id);
-            self.favicon_origin.remove(&id);
-        }
-        self.hinted.retain(|(t, _)| *t != id);
-        self.link_status.clear_tab(id);
-        crate::find::on_page_gone(self, id);
-        self.forget_tab_visits(id);
-        if self.hovered == Some(id) {
-            self.hovered = None;
-        }
-        if self.focused_tab == Some(id) {
-            self.focused_tab = None;
-        }
-        if self.tab_menu.as_ref().is_some_and(|m| m.targets_tab(id)) {
-            self.dismiss_tab_menu_quiet();
-        }
-        if self.site_info.as_ref().is_some_and(|i| i.tab == id) {
-            self.close_site_info();
-        }
-        if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) {
-            self.close_zoom_popover();
-        }
-        self.nav_history.forget_tab(id);
-        self.sync_nav_history_host();
-        self.hover_preview.on_tab_closed(id);
-        self.sleep.forget(id);
-        self.audio.forget_tab(id);
-        crate::ipc::on_closed(self, id.0);
     }
 }
