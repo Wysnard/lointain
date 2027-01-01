@@ -10326,3 +10326,10 @@ ts	id	event	commit	hash	note	result
 2027-01-01T21:20:04Z	folder-app-flows	run	b7d2167f	fcc01dc2326f5e94	exit 0, 3.8 s	holds
 2027-01-01T21:20:08Z	settings-parity	sync	b7d2167f	f5b03c8cc900e76c	Read: an approved press keeps the exact page, and a yes to the agent's own question keeps the page it was asked on. This row's part of the covered files is unchanged	holds
 2027-01-01T21:20:08Z	settings-parity	run	b7d2167f	f5b03c8cc900e76c	exit 0, 2 s	holds
+2027-01-01T21:26:13Z	task-run-tabs	run	b90ebe7d	adc3a2031a0e6af9	exit 0, 96.8 s	holds
+2027-01-01T21:27:52Z	agent-held-press	run	b90ebe7d	d7aa2069f26bc716	exit 0, 4.3 s	holds
+2027-01-01T21:27:57Z	agent-words-kept	run	b90ebe7d	05ba62fc21b6cc9c	exit 0, 30.8 s	holds
+2027-01-01T21:28:28Z	agent-run-tokens	sync	b90ebe7d	a12a63f16ac5283f	Read both sides of the merge: an approval keeps its page, and a double click in the bar no longer stops a task. What this row promises holds with both	holds
+2027-01-01T21:28:28Z	agent-run-tokens	run	b90ebe7d	a12a63f16ac5283f	exit 0, 23.3 s	holds
+2027-01-01T21:28:52Z	ui-idle-no-work	run	b90ebe7d	02f2f867988f9ff9	exit 0, 9.3 s	holds
+2027-01-01T21:29:02Z	page-lifecycle-app	run	b90ebe7d	ec17f2ba4709e6a5	exit 0, 1.9 s	holds
