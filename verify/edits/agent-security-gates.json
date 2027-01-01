@@ -328,5 +328,11 @@
   "find": "        ActiveOp::Weigh { fid: on, agreed: true, req, reply, .. } if on == fid => {\n            note_refused_press(s, fid, &req);\n",
   "replace": "        ActiveOp::Weigh { fid: on, agreed: true, req, reply, .. } if on == fid => {\n",
   "why": "a press stopped by words does not count as a read"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "let _serving = Serving::start(tag);\n                    // G1: Reject dangerous explicit schemes before `resolve_url`.\n                    let nav_url = match agent_policy::resolve_agent_url_normalized(&url, &s.config().search.url) {",
+  "replace": "let _serving = Serving::start(tag);\n                    // G1: Reject dangerous explicit schemes before `resolve_url`.\n                    let nav_url = match Ok::<String, &str>(resolve_url(&url, &s.config().search.url)) {",
+  "why": "goto takes an agent to any address"
  }
 ]

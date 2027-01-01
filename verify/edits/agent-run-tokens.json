@@ -72,12 +72,6 @@
   "why": "the run's tag stays for the person's next command"
  },
  {
-  "file": "crates/app/src/ipc.rs",
-  "find": "let _serving = Serving::start(tag);\n                    // G1: Reject dangerous explicit schemes before `resolve_url`.\n                    let nav_url = match agent_policy::resolve_agent_url_normalized(&url, &s.config().search.url) {",
-  "replace": "let _serving = Serving::start(tag);\n                    // G1: Reject dangerous explicit schemes before `resolve_url`.\n                    let nav_url = match Ok::<String, &str>(resolve_url(&url, &s.config().search.url)) {",
-  "why": "goto takes an agent to any address"
- },
- {
   "file": "crates/core/src/agent_policy.rs",
   "find": "    if !agent_run::may_visit(&resolved) {\n        return Err(agent_run::AGENT_ADDRESSES);",
   "replace": "    if false {\n        return Err(agent_run::AGENT_ADDRESSES);",

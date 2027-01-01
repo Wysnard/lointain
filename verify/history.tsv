@@ -10344,3 +10344,9 @@ ts	id	event	commit	hash	note	result
 2027-01-01T21:29:36Z	page-lifecycle-app	sync	6588e75f	ec17f2ba4709e6a5	Read both sides of the merge: an approval keeps its page, and a double click in the bar no longer stops a task. What this row promises holds with both	holds
 2027-01-01T21:29:36Z	page-lifecycle-app	run	6588e75f	ec17f2ba4709e6a5	exit 0, 1.7 s	holds
 2027-01-01T21:52:19Z	agent-policy-core	mutate	8b74958c	d5fb3bc1d5974f40	killed 37, survived 0, invalid 0. 37 planted. Report in verify/mutation/agent-policy-core.txt	killed 37 of 37
+2027-01-01T23:07:43Z	agent-security-gates	mutate	afff3e55	f9f237b95dad3c92	killed 55, survived 0, invalid 0. 55 planted. Report in verify/mutation/agent-security-gates.txt	killed 55 of 55
+2027-01-01T23:09:46Z	agent-held-press	mutate	afff3e55	767e18e57e16400c	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/agent-held-press.txt	killed 8 of 8
+2027-01-01T23:18:16Z	agent-run-tokens	mutate	afff3e55	888921cfc4730ce5	killed 26, survived 1, invalid 0. 27 planted. Report in verify/mutation/agent-run-tokens.txt	killed 26 of 27
+2027-01-01T23:21:02Z	agent-policy-core	mutate	afff3e55	7aa4cfda5b935ce7	killed 40, survived 0, invalid 0. 40 planted. Report in verify/mutation/agent-policy-core.txt	killed 40 of 40
+2027-01-01T23:22:32Z	page-op-state-machine	mutate	afff3e55	aa2f847107eecf8d	killed 26, survived 0, invalid 0. 26 planted. Report in verify/mutation/page-op-state-machine.txt	killed 26 of 26
+2027-01-01T23:24:52Z	agent-security-gates	mutate	afff3e55	f9f237b95dad3c92	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/agent-security-gates.txt	killed 1 of 1
