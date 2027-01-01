@@ -2623,39 +2623,45 @@
  },
  {
   "file": "crates/app/src/report.rs",
+  "find": "    s.folder_editor_lost_keys();",
+  "replace": "    {};",
+  "why": "crates/app/src/report.rs:1027 s.folder_editor_lost_keys() does nothing"
+ },
+ {
+  "file": "crates/app/src/report.rs",
   "find": "            give_back(s, tx);",
   "replace": "            { let _ = (&(s), &(tx),); };",
-  "why": "crates/app/src/report.rs:1064 give_back(s, tx) does nothing"
+  "why": "crates/app/src/report.rs:1065 give_back(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/report.rs",
   "find": "    let since = s.reports.took_keys;\n    take_keys(s, tx);\n    // Not a new start: a page that goes on taking them gets them in the end.",
   "replace": "    let since = s.reports.took_keys;\n    { let _ = (&(s), &(tx),); };\n    // Not a new start: a page that goes on taking them gets them in the end.",
-  "why": "crates/app/src/report.rs:1082 take_keys(s, tx) does nothing"
+  "why": "crates/app/src/report.rs:1083 take_keys(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/report.rs",
   "find": "        Key::Escape if c.written() || c.sending => give_back(s, tx),",
   "replace": "        Key::Escape if c.written() || c.sending => { let _ = (&(s), &(tx),); },",
-  "why": "crates/app/src/report.rs:1093 give_back(s, tx) does nothing"
+  "why": "crates/app/src/report.rs:1094 give_back(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/report.rs",
   "find": "        Key::Escape => close(s, tx),",
   "replace": "        Key::Escape => { let _ = (&(s), &(tx),); },",
-  "why": "crates/app/src/report.rs:1094 close(s, tx) does nothing"
+  "why": "crates/app/src/report.rs:1095 close(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/report.rs",
   "find": "        Key::Enter if ev.mods.cmd => submit(s, tx),",
   "replace": "        Key::Enter if ev.mods.cmd => { let _ = (&(s), &(tx),); },",
-  "why": "crates/app/src/report.rs:1095 submit(s, tx) does nothing"
+  "why": "crates/app/src/report.rs:1096 submit(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/report.rs",
   "find": "                return back_to_crash(s, tx);",
   "replace": "                return { let _ = (&(s), &(tx),); };",
-  "why": "crates/app/src/report.rs:1290 back_to_crash(s, tx) does nothing"
+  "why": "crates/app/src/report.rs:1291 back_to_crash(s, tx) does nothing"
  },
  {
   "file": "crates/app/src/scenes.rs",
@@ -6289,33 +6295,27 @@
  },
  {
   "file": "crates/app/src/view/sidebar.rs",
-  "find": "                s.folder_editor_took_keys();",
-  "replace": "                {};",
+  "find": "            s.folder_editor_took_keys();",
+  "replace": "            {};",
   "why": "crates/app/src/view/sidebar.rs:878 s.folder_editor_took_keys() does nothing"
- },
- {
-  "file": "crates/app/src/view/sidebar.rs",
-  "find": "        .on_input_change(|s: &mut State, tx| {\n            s.folder_editor_took_keys();\n            if let Some(ed) = &mut s.folder_editor {",
-  "replace": "        .on_input_change(|s: &mut State, tx| {\n            {};\n            if let Some(ed) = &mut s.folder_editor {",
-  "why": "crates/app/src/view/sidebar.rs:883 s.folder_editor_took_keys() does nothing"
  },
  {
   "file": "crates/app/src/view/sidebar.rs",
   "find": "                s.cancel_folder_editor();",
   "replace": "                {};",
-  "why": "crates/app/src/view/sidebar.rs:902 s.cancel_folder_editor() does nothing"
+  "why": "crates/app/src/view/sidebar.rs:897 s.cancel_folder_editor() does nothing"
  },
  {
   "file": "crates/app/src/view/sidebar.rs",
   "find": "                s.toggle_folder(fid);",
   "replace": "                { let _ = (&(fid),); };",
-  "why": "crates/app/src/view/sidebar.rs:1213 s.toggle_folder(fid) does nothing"
+  "why": "crates/app/src/view/sidebar.rs:1208 s.toggle_folder(fid) does nothing"
  },
  {
   "file": "crates/app/src/view/sidebar.rs",
   "find": "            .on_double_press(move |s: &mut State, tx: &mut Tx| s.double_click_rename_folder(fid, tx))",
   "replace": "            .on_double_press(move |s: &mut State, tx: &mut Tx| { let _ = (&(fid), &(tx),); })",
-  "why": "crates/app/src/view/sidebar.rs:1216 s.double_click_rename_folder(fid, tx) does nothing"
+  "why": "crates/app/src/view/sidebar.rs:1211 s.double_click_rename_folder(fid, tx) does nothing"
  },
  {
   "file": "crates/app/src/welcome/view.rs",

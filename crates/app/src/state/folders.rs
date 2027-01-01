@@ -141,7 +141,7 @@ impl State {
         tx.animated();
     }
 
-    /// The folder field got the keys (focused, or typed in).
+    /// The folder field got the keys (asked for, or typed in).
     pub(crate) fn folder_editor_took_keys(&mut self) {
         if let Some(ed) = &mut self.folder_editor {
             ed.holds_keys = true;

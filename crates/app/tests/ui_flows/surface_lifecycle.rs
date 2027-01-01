@@ -2979,6 +2979,17 @@ fn a_kept_folder_draft_asks_for_the_keys_back_only_while_its_field_had_them_last
         draft(&mut rt);
         leave(&mut rt);
         assert!(rt.state.folder_editor.is_some(), "{case}: the draft stays");
+        // The field is drawn again (and focuses itself) while the page still has the keys.
+        for _ in 0..2 {
+            rt.update(|s, tx| s.run(lointain_core::commands::Action::ToggleSidebar, tx));
+            rt.frame(1.0 / 60.0);
+            rt.frame(1.0 / 60.0);
+        }
+        rt.update(|s, tx| s.open_downloads_drawer(tx));
+        rt.frame(1.0 / 60.0);
+        rt.update(|s, tx| s.close_downloads_drawer(tx));
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
         let active = rt.state.b.current().active.unwrap();
         rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
         rt.state.restore_focus = None;
@@ -2991,17 +3002,10 @@ fn a_kept_folder_draft_asks_for_the_keys_back_only_while_its_field_had_them_last
             "{case}: the page gets them back"
         );
 
-        // Going back to the field gives it the claim again: by focusing it,
-        rt.update(|_, tx| tx.blur());
-        rt.frame(1.0 / 60.0);
+        // Typing in the field gives it the claim again.
         rt.update(|_, tx| tx.focus("folder-editor-input", false));
         rt.frame(1.0 / 60.0);
         rt.frame(1.0 / 60.0);
-        assert!(rt.state.has_kept_folder_editor_in_active_space(), "{case}: focused again, so it has the keys");
-        // or by typing in it, when Rune never saw it lose focus (the page is another window).
-        rt.update(|s, _| {
-            s.dismiss_for_teardown(lointain::surfaces::Teardown::PageFocused);
-        });
         press(&mut rt, Key::Text("s".into()));
         assert!(rt.state.has_kept_folder_editor_in_active_space(), "{case}: typed in, so it has the keys");
         // Asking for the same editor again also gives it the claim, without a focus change.
@@ -3051,7 +3055,8 @@ fn giving_the_keys_back_to_a_kept_folder_draft_scrolls_its_field_into_view() {
     assert!(field_y(&rt).is_some_and(|y| y >= 0.0 && y < size.1), "field has the keys on screen, at {:?}", field_y(&rt));
 }
 
-/// The agent's card is another place the keys go: once it has had them, the draft stops asking.
+/// The agent's and the feedback cards are other places the keys go: once one has had them, the
+/// draft stops asking.
 #[test]
 fn a_kept_folder_draft_gives_up_its_claim_when_the_agent_card_takes_the_keys() {
     let mut rt = run_scene("agent-pill", STANDARD, |_| {});
@@ -3068,6 +3073,7 @@ fn a_kept_folder_draft_gives_up_its_claim_when_the_agent_card_takes_the_keys() {
             assert!(s.has_kept_folder_editor_in_active_space(), "precondition: the draft holds the claim");
             lointain::agent_pill::on_focus(s, true, tx);
         }),
+        ("the feedback card", |s, tx| s.run(lointain_core::commands::Action::Feedback, tx)),
     ] {
         rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
         rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Work");

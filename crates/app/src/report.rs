@@ -1024,6 +1024,7 @@ const EMAIL: &str = "report-email";
 const GRAB: Duration = Duration::from_secs(3);
 
 fn take_keys(s: &mut State, tx: &mut Tx) {
+    s.folder_editor_lost_keys();
     s.reports.took_keys = Some(std::time::Instant::now());
     s.reports.wants_keys = !s.bar_inline;
     tx.focus_when_shown(NOTE, false);

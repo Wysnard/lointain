@@ -199,12 +199,6 @@
   },
   {
     "file": "crates/app/src/view/sidebar.rs",
-    "find": "            if focused {\n                s.folder_editor_took_keys();\n",
-    "replace": "            if focused {\n",
-    "why": "loses the claim when the field is focused again"
-  },
-  {
-    "file": "crates/app/src/view/sidebar.rs",
     "find": "        .on_input_change(|s: &mut State, tx| {\n            s.folder_editor_took_keys();\n",
     "replace": "        .on_input_change(|s: &mut State, tx| {\n",
     "why": "loses the claim when the field is typed in again"
@@ -226,5 +220,11 @@
     "find": "        (s.pills.keys, s.pills.wants_keys) = (true, false);\n        s.folder_editor_lost_keys();\n",
     "replace": "        (s.pills.keys, s.pills.wants_keys) = (true, false);\n",
     "why": "keeps the draft's claim after the agent card's window gets the keys"
+  },
+  {
+    "file": "crates/app/src/report.rs",
+    "find": "    s.folder_editor_lost_keys();\n    s.reports.took_keys",
+    "replace": "    s.reports.took_keys",
+    "why": "keeps the draft's claim after the feedback card asks for the keys"
   }
 ]
