@@ -90,9 +90,9 @@ pub const TYPE_SUBMIT_APPROVED_PAGE_MOVED: &str = "typed, but not sent: the text
 
 /// The same three while the tab has only been asked to go elsewhere and has not got there
 /// ([`is_leaving`]): reading waits for the load, so it is the next step.
-pub const CLICK_PAGE_LEAVING: &str = "not clicked: the tab is still on its way to another page; read the page before trying again";
-pub const TYPE_PAGE_LEAVING: &str = "not typed: the tab is still on its way to another page; read the page before trying again";
-pub const TYPE_SUBMIT_PAGE_LEAVING: &str = "typed, but not submitted: the tab is still on its way to another page; read the page before trying again";
+pub const CLICK_PAGE_LEAVING: &str = "not clicked: the tab is still on its way to another page: wait for it, or open an address in this tab";
+pub const TYPE_PAGE_LEAVING: &str = "not typed: the tab is still on its way to another page: wait for it, or open an address in this tab";
+pub const TYPE_SUBMIT_PAGE_LEAVING: &str = "typed, but not submitted: the tab is still on its way to another page: wait for it, or open an address in this tab";
 
 /// Error returned when a held risky target mutates into a non-risky element while awaiting approval.
 pub const ELEMENT_CHANGED_HARMLESS: &str = "not pressed: the element changed while the person was being asked; read the page again";
@@ -215,10 +215,11 @@ pub fn check_tab_limit(runs: &Runs, fid: FolderId) -> Result<(), String> {
 }
 
 /// The answer to a command that came while another was under way in its tab ([`waits_its_turn`]).
-pub const TAB_BUSY: &str = "another command is still under way in this tab: wait for its answer, then try again";
+pub const TAB_BUSY: &str = "another command is still under way in this tab, or waits for the person: try again once it is over";
 
 /// The commands that act on a page. One at a time in a tab: until it is answered, whatever it waits
-/// for, no other may move the page under it. A typing found its field and then pressed Enter; a second
+/// for, no other may move the page under it. A picture of the whole page counts: Chromium lays the page
+/// out anew for it. A typing found its field and then pressed Enter; a second
 /// one in between put the focus on a Pay button, and Enter paid. A scroll moves a button from under the
 /// mouse, and a script can do all of it.
 pub fn acts_on_page(req: &IpcRequest) -> bool {
@@ -230,14 +231,15 @@ pub fn acts_on_page(req: &IpcRequest) -> bool {
             | IpcRequest::Goto { .. }
             | IpcRequest::Scroll { .. }
             | IpcRequest::Eval { .. }
+            | IpcRequest::Screenshot { full_page: true, .. }
     )
 }
 
-/// The commands refused while one of those is under way in the tab: the same, a snapshot, which
-/// gives the page's elements new numbers (`@e1`), and a picture of the whole page, which Chromium
-/// lays out anew. Reading the text, a picture of what shows and waiting change nothing.
+/// The commands refused while one of those is under way in the tab: the same, and a snapshot, which
+/// gives the page's elements new numbers (`@e1`) at once. Reading the text, a picture of what shows
+/// and waiting change nothing.
 pub fn waits_its_turn(req: &IpcRequest) -> bool {
-    acts_on_page(req) || matches!(req, IpcRequest::Snapshot { .. } | IpcRequest::Screenshot { full_page: true, .. })
+    acts_on_page(req) || matches!(req, IpcRequest::Snapshot { .. })
 }
 
 /// What a page command does, as the run's pill/row words it.
@@ -416,22 +418,25 @@ pub struct TypeOriginPin {
     /// as a click always does. Typing nobody was asked about keeps to the origin: sites change their
     /// address while it goes on.
     pub approved: bool,
+    /// The page was asked what this press is, at this address: its scripts act on no other, so what
+    /// was weighed as a search is not made in the chat that came after it.
+    pub weighed: bool,
 }
 
 impl TypeOriginPin {
     pub fn from_url(url: &str) -> Self {
-        Self { expected_origin: agent_egress::origin_of(url), expected_url: url.to_string(), approved: false }
+        Self { expected_origin: agent_egress::origin_of(url), expected_url: url.to_string(), approved: false, weighed: false }
     }
 
-    /// For a press the person said yes to on the page at `url`.
-    pub fn approved(url: &str) -> Self {
-        Self { approved: true, ..Self::from_url(url) }
+    /// For a press weighed on the page at `url`; `approved`: the person said yes to it there.
+    pub fn weighed(url: &str, approved: bool) -> Self {
+        Self { approved, weighed: true, ..Self::from_url(url) }
     }
 
-    /// The only address the page's scripts may act on, as the page says it: an approved press compares
-    /// it in the page too, before anything there is clicked or emptied.
+    /// The only address the page's scripts may act on, as the page says it: a weighed press compares it
+    /// in the page too, before anything there is clicked or emptied.
     pub fn only_on(&self) -> Option<String> {
-        self.approved.then(|| as_the_page_says(&self.expected_url))
+        self.weighed.then(|| as_the_page_says(&self.expected_url))
     }
 
     /// Whether an approved press would meet another page than the one it was approved on: the tab
@@ -548,7 +553,7 @@ pub enum ActionGuardDecision {
 /// [`HeldPress`]'s per-URL approval guarantee unless `CLICK_JS` already performed the click
 /// synchronously (`click_already_done == true`, in which case no mouse event will be emitted and
 /// reporting `"not clicked"` would mislead the agent). A typing is held to the exact URL too once the
-/// person said yes to it ([`TypeOriginPin::approved`]), and to the origin otherwise.
+/// person said yes to it ([`TypeOriginPin::weighed`]), and to the origin otherwise.
 pub fn check_action_guard(
     stage: ActionGuardStage,
     pin: &TypeOriginPin,
@@ -617,6 +622,15 @@ fn as_the_page_says(url: &str) -> String {
     format!("{scheme}://{}", &rest[login..])
 }
 
+/// The person said yes, and then typed something before the press was made ("stop"): the agent reads
+/// that first. Said instead of the press, or of its Enter.
+pub fn spoken_since(stage: ActionGuardStage) -> &'static str {
+    match stage {
+        ActionGuardStage::BeforeClickDispatch | ActionGuardStage::BeforeInsertText => "not done: the person added something after saying yes. Do what that says first",
+        ActionGuardStage::BeforeSubmitEnter => "typed, but not sent: the person added something after saying yes. Do what that says first: the text is still in its field",
+    }
+}
+
 /// Asked after [`check_action_guard`], of an approved press: `says`, the address the page gave with
 /// its answer ([`crate::page_op::PageOp::answer_address`]), is the approved one too. A page that
 /// changes its address as its field is focused is known to have only later.
@@ -643,7 +657,7 @@ pub enum WeighDecision {
     /// Hold for human risk approval (pays, sends, deletes, card form, or changed button/URL/price).
     HoldRisk { what: HeldPress, question: String, price: Option<String> },
     /// Safe to execute the action (`press_op`). `approved`: because the person said yes to it, so it
-    /// is theirs on this page only ([`TypeOriginPin::approved`]).
+    /// is theirs on this page only ([`TypeOriginPin::weighed`]).
     Proceed { approved: bool },
 }
 
@@ -1210,7 +1224,7 @@ mod tests {
             (IpcRequest::Scroll { tab, dir: crate::cli::ScrollDir::Down, amount: 1, selector: None }, true, true),
             (IpcRequest::Eval { tab, expr: "1".into() }, true, true),
             (IpcRequest::Snapshot { tab, interactive_only: true }, false, true),
-            (IpcRequest::Screenshot { tab, full_page: true }, false, true),
+            (IpcRequest::Screenshot { tab, full_page: true }, true, true),
             (IpcRequest::Screenshot { tab, full_page: false }, false, false),
             (IpcRequest::Text { tab, selector: None }, false, false),
             (IpcRequest::Wait { tab, spec: WaitSpec::Url { contains: "a".into() }, timeout_ms: 1 }, false, false),
@@ -1225,7 +1239,7 @@ mod tests {
     fn an_approved_typing_stays_on_its_page_and_any_other_on_its_site() {
         use ActionGuardStage::{BeforeClickDispatch, BeforeInsertText, BeforeSubmitEnter};
         let alice = "https://chat.example/c/alice";
-        let (approved, asked_nobody) = (TypeOriginPin::approved(alice), TypeOriginPin::from_url(alice));
+        let (approved, asked_nobody) = (TypeOriginPin::weighed(alice, true), TypeOriginPin::from_url(alice));
         let guard = |stage, pin, current, pending| check_action_guard(stage, pin, current, pending, Some("hi"), false, false, None);
         for (stage, why) in [(BeforeInsertText, TYPE_APPROVED_PAGE_MOVED), (BeforeSubmitEnter, TYPE_SUBMIT_APPROVED_PAGE_MOVED)] {
             for (current, pending) in [
@@ -1279,8 +1293,8 @@ mod tests {
         assert_eq!(weigh("Pay £5", Some(&yes), false), WeighDecision::Proceed { approved: true });
         assert_eq!(weigh("Pay £5", None, true), WeighDecision::Proceed { approved: true });
         assert_eq!(weigh("Next", None, false), WeighDecision::Proceed { approved: false });
-        // Only an approved press tells the page's scripts where they may act, as the page spells it.
-        assert_eq!(TypeOriginPin::approved("http://u:p@a.example/#:~:text=hi").only_on().as_deref(), Some("http://a.example/"));
+        // A weighed press tells the page's scripts where they may act, as the page spells it.
+        assert_eq!(TypeOriginPin::weighed("http://u:p@a.example/#:~:text=hi", false).only_on().as_deref(), Some("http://a.example/"));
         assert_eq!(asked_nobody.only_on(), None);
 
         // On its way to another page of the site, a press waits for it; the same page again is none.

@@ -525,6 +525,8 @@ struct ActionGuard {
     pin: TypeOriginPin,
     req: Box<IpcRequest>,
     caller: Arc<AtomicBool>,
+    /// The person typed something after their yes ([`person_spoke`]).
+    spoken: bool,
 }
 
 /// A bar task's operation whose answer holds something of the page. A read was noted at dispatch and
@@ -759,9 +761,26 @@ fn push_op(op: ActiveOp) {
 fn tab_is_busy(s: &mut State, tx: &mut Tx, tab: TabId) -> bool {
     let busy = || OPS.with(|o| o.borrow().iter().any(|(tag, _)| tag.as_ref().is_some_and(|t| t.acts && t.tab == Some(tab))));
     busy() && {
+        // What goes on here is another command's, with a time of its own.
+        let _theirs = OpTimeout(OP_TIMEOUT.replace(None));
         tick_ops(s, tx);
         busy()
     }
+}
+
+/// The person typed something to the agent of `fid` while it works: it may be "stop". What they said
+/// yes to and is not made yet is asked again, or not made.
+pub fn person_spoke(fid: lointain_core::FolderId) {
+    OPS.with(|o| {
+        for (_, op) in o.borrow_mut().iter_mut() {
+            match op {
+                ActiveOp::Weigh { fid: f, yes, approval, .. } if *f == fid => (*yes, *approval) = (None, None),
+                ActiveOp::Held { fid: f, approval, .. } if *f == fid => *approval = None,
+                ActiveOp::Page { action_guard: Some(g), .. } if g.fid == fid => g.spoken |= g.pin.approved,
+                _ => {}
+            }
+        }
+    });
 }
 
 /// Ends every op whose run is over or whose tab left the run's folder: an agent learns nothing
@@ -981,6 +1000,10 @@ fn step_page_active(
             ActionGuardDecision::Proceed => agent_policy::check_answer_address(stage, &guard.pin, op.answer_address(ok, result).as_deref()),
             no => no,
         };
+        let decision = match decision {
+            ActionGuardDecision::Proceed if guard.spoken && !click_already_done => ActionGuardDecision::FailClosed(agent_policy::spoken_since(stage)),
+            other => other,
+        };
         match decision {
             ActionGuardDecision::Cancelled => return (None, None),
             ActionGuardDecision::Proceed => {
@@ -1197,13 +1220,9 @@ fn weighed(
             })
         }
         WeighDecision::Proceed { approved } => {
-            let pin = match origin_pin {
-                // The page the person was shown, not the one the command came in on.
-                _ if approved => TypeOriginPin::approved(&current_url),
-                Some(pin) => pin,
-                None => TypeOriginPin::from_url(&current_url),
-            };
-            let action_guard = Some(ActionGuard { fid, pin, req: req.clone(), caller });
+            // The page that was weighed, and shown to the person, not the one the command came in on.
+            let pin = TypeOriginPin::weighed(&current_url, approved);
+            let action_guard = Some(ActionGuard { fid, pin, req: req.clone(), caller, spoken: false });
             Some(press_op(s, *req, action_guard, reply))
         }
     }
@@ -1346,7 +1365,7 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
                             next_ops.push(weigh_op(s, fid, Box::new(req), origin_pin, None, None, caller, reply));
                         }
                         req @ IpcRequest::Type { submit: false, .. } => {
-                            let action_guard = origin_pin.map(|pin| ActionGuard { fid, pin, req: Box::new(req.clone()), caller });
+                            let action_guard = origin_pin.map(|pin| ActionGuard { fid, pin, req: Box::new(req.clone()), caller, spoken: false });
                             next_ops.push(press_op(s, req, action_guard, reply));
                         }
                         other => {
@@ -1545,7 +1564,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                         tx.wake_after(Duration::from_millis(50));
                         false
                     } else {
-                        let action_guard = Some(ActionGuard { fid, pin, req: Box::new(req.clone()), caller });
+                        let action_guard = Some(ActionGuard { fid, pin, req: Box::new(req.clone()), caller, spoken: false });
                         let op = press_op(s, req, action_guard, reply);
                         push_op(op);
                         tx.wake_after(Duration::from_millis(50));

@@ -10343,3 +10343,4 @@ ts	id	event	commit	hash	note	result
 2027-01-01T21:29:32Z	ui-idle-no-work	run	6588e75f	02f2f867988f9ff9	exit 0, 3.8 s	holds
 2027-01-01T21:29:36Z	page-lifecycle-app	sync	6588e75f	ec17f2ba4709e6a5	Read both sides of the merge: an approval keeps its page, and a double click in the bar no longer stops a task. What this row promises holds with both	holds
 2027-01-01T21:29:36Z	page-lifecycle-app	run	6588e75f	ec17f2ba4709e6a5	exit 0, 1.7 s	holds
+2027-01-01T21:52:19Z	agent-policy-core	mutate	8b74958c	d5fb3bc1d5974f40	killed 37, survived 0, invalid 0. 37 planted. Report in verify/mutation/agent-policy-core.txt	killed 37 of 37

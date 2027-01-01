@@ -175,8 +175,8 @@
  },
  {
   "file": "crates/core/src/agent_policy.rs",
-  "find": "expected_url: url.to_string(), approved: false }",
-  "replace": "expected_url: url.to_string(), approved: true }",
+  "find": "approved: false, weighed: false }",
+  "replace": "approved: true, weighed: false }",
   "why": "typing nobody was asked about stops when a site changes its address"
  },
  {
@@ -199,15 +199,9 @@
  },
  {
   "file": "crates/core/src/agent_policy.rs",
-  "find": "            | IpcRequest::Scroll { .. }\n            | IpcRequest::Eval { .. }\n    )",
-  "replace": "            | IpcRequest::Eval { .. }\n    )",
+  "find": "            | IpcRequest::Scroll { .. }\n            | IpcRequest::Eval { .. }\n",
+  "replace": "            | IpcRequest::Eval { .. }\n",
   "why": "a scroll moves the button from under the mouse of a click under way"
- },
- {
-  "file": "crates/core/src/agent_policy.rs",
-  "find": "acts_on_page(req) || matches!(req, IpcRequest::Snapshot { .. } | IpcRequest::Screenshot { full_page: true, .. })",
-  "replace": "acts_on_page(req)",
-  "why": "a snapshot renumbers the elements under an approved press"
  },
  {
   "file": "crates/core/src/agent_policy.rs",
@@ -217,8 +211,20 @@
  },
  {
   "file": "crates/core/src/agent_policy.rs",
-  "find": "self.approved.then(|| as_the_page_says(&self.expected_url))",
-  "replace": "None",
-  "why": "the page's own scripts act without looking where they are"
+  "find": "acts_on_page(req) || matches!(req, IpcRequest::Snapshot { .. })",
+  "replace": "acts_on_page(req)",
+  "why": "a snapshot renumbers the elements under an approved press"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "            | IpcRequest::Screenshot { full_page: true, .. }\n    )",
+  "replace": "    )",
+  "why": "a picture of the whole page lays it out anew under a click"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "self.weighed.then(|| as_the_page_says(&self.expected_url))",
+  "replace": "self.approved.then(|| as_the_page_says(&self.expected_url))",
+  "why": "what was weighed as a search is typed in the chat that came after it"
  }
 ]

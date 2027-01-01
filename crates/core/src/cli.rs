@@ -1632,7 +1632,7 @@ fn js_string(value: &str) -> String {
 fn target_js(target: &str, body: &str, only_on: Option<&str>) -> String {
     let target_json = js_string(target);
     let stay = only_on.map_or_else(String::new, |url| {
-        format!("  if (location.href !== {}) return {{ ok: false, elsewhere: true, error: 'the page is at another address now', page: location.href }};\n", js_string(url))
+        format!("  if (location.href !== {}) return {{ ok: false, elsewhere: true, error: 'nothing was done: the page is at another address now; read the page again before trying again', page: location.href }};\n", js_string(url))
     });
     format!(
         r#"(() => {{

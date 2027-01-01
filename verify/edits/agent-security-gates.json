@@ -181,18 +181,6 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "_ if approved => TypeOriginPin::approved(&current_url),",
-  "replace": "_ if approved => TypeOriginPin::from_url(&current_url),",
-  "why": "an approved message may go to any page of the site"
- },
- {
-  "file": "crates/app/src/ipc.rs",
-  "find": "                _ if approved => TypeOriginPin::approved(&current_url),\n",
-  "replace": "                Some(pin) if approved => TypeOriginPin { approved: true, ..pin },\n",
-  "why": "an approved message is held to the page the command came in on, not the one the person was shown"
- },
- {
-  "file": "crates/app/src/ipc.rs",
   "find": "ActionGuardDecision::Proceed => agent_policy::check_answer_address(stage, &guard.pin, op.answer_address(ok, result).as_deref()),",
   "replace": "ActionGuardDecision::Proceed => ActionGuardDecision::Proceed,",
   "why": "an address changed on focus is missed: Chromium reports it after the page's answer"
@@ -226,5 +214,41 @@
   "find": "let only_on = action_guard.as_ref().and_then(|g| g.pin.only_on());",
   "replace": "let only_on: Option<String> = None;",
   "why": "an approved press clicks or empties a field inside another page"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "let pin = TypeOriginPin::weighed(&current_url, approved);",
+  "replace": "let pin = TypeOriginPin::weighed(&current_url, false);",
+  "why": "an approved message may go to any page of the site"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "let pin = TypeOriginPin::weighed(&current_url, approved);",
+  "replace": "let pin = TypeOriginPin::weighed(&origin_pin.as_ref().map_or(current_url.clone(), |p| p.expected_url.clone()), approved);",
+  "why": "an approved message is held to the page the command came in on, not the one the person was shown"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "=> (*yes, *approval) = (None, None),",
+  "replace": "=> {}",
+  "why": "\"stop\" typed after the yes does not stop a press being weighed again"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "g.spoken |= g.pin.approved,",
+  "replace": "g.spoken |= false,",
+  "why": "\"stop\" typed after the yes does not stop the press, or its Enter"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "if guard.spoken && !click_already_done =>",
+  "replace": "if guard.spoken =>",
+  "why": "the agent is told a click was not made when the page had made it"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "        let _theirs = OpTimeout(OP_TIMEOUT.replace(None));\n",
+  "replace": "",
+  "why": "an approved typing gets the time limit of the command that came after it"
  }
 ]
