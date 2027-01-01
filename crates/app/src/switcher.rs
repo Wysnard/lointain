@@ -159,18 +159,14 @@ fn start(s: &mut State, reverse: bool, tx: &mut Tx) {
         s.engine.host(Host::SwitcherActive(false));
         return;
     }
-    // Dismiss competing transient overlays cleanly before arming the switcher.
-    s.hover_preview.dismiss_hard();
-    s.close_link_preview_quiet();
-    s.peek.hide_now();
-    s.dismiss_confirm_quiet();
-    s.dismiss_tab_menu_quiet();
-    s.dismiss_page_menu_quiet();
-    s.close_zoom_popover();
-    s.close_nav_history();
-    s.close_site_info();
-    if s.bar.open {
-        s.close_bar(tx);
+    if !s.prepare_open(crate::surfaces::Surface::Switcher, tx) {
+        s.engine.host(Host::SwitcherActive(false));
+        return;
+    }
+    let tabs = mru_candidates(s);
+    if tabs.len() < 2 {
+        s.engine.host(Host::SwitcherActive(false));
+        return;
     }
 
     let len = tabs.len();

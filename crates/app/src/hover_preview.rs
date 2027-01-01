@@ -1331,7 +1331,7 @@ pub fn inline_layer(s: &State, cx: &mut Cx<State>) -> Option<El> {
 pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     crate::motion::still(cx);
     let mut root = el().w_full().h_full().inert();
-    if s.hover_overlay_shown
+    if s.overlays.is_shown(crate::Overlay::Hover)
         && let Some(card) = card_view(s, cx, false)
     {
         root = root.child(card);

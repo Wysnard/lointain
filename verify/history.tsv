@@ -8684,3 +8684,322 @@ ts	id	event	commit	hash	note	result
 2027-01-01T09:35:57Z	page-automation-live-headless	run	90aa1bb3	d7745242b6ee1c6b	exit 0, 4.7 s	holds
 2027-01-01T09:36:02Z	page-automation-live-headless	sync	90aa1bb3	d7745242b6ee1c6b	Round 3 F3/F7: added AsAgent+WithTimeout authorization tests, removed unused _timeout param from page_socket_wait, and dropped review-round comments; 42/42 page_automation tests pass	holds
 2027-01-01T09:36:02Z	agent-security-gates	run	90aa1bb3	b1774647177a1c45	exit 0, 1.6 s	holds
+2026-12-31T14:50:25Z	overlay-registry	add	3c70a4a7	4dca80891c098678	OverlayRegistry holds one private slot per Overlay (all 11 variants, unique keys, exact Bar/FullWindowHud/ChildPanel/Standalone classification) with a single exclusion flag; register_window resets stale state and returns any replaced handle; claim_attach_exclusion requires a live window and never repeats for the same window; kind-checked setters enforce attached=>shown / attached=>rect; mark_all_child_unattached unattaches child overlays while preserving HUD shown, panel rects, Quick standalone, and Bar; step_idle_reclaim tracks independent deadlines and resets all state including Bar and shadows on reclaim; step_shadows is O(1) idle and expires at clock>=until+later	unchecked
+2026-12-31T14:53:30Z	overlay-registry	mutate	3c70a4a7	4dca80891c098678	killed 11, survived 1, invalid 0. 12 planted. Report in verify/mutation/overlay-registry.txt	killed 11 of 12
+2026-12-31T14:56:08Z	overlay-registry	mutate	3c70a4a7	4fca8a7ef6c2999d	killed 12, survived 0, invalid 0. 12 planted. Report in verify/mutation/overlay-registry.txt	killed 12 of 12
+2026-12-31T14:56:08Z	overlay-registry	run	3c70a4a7	4fca8a7ef6c2999d	exit 0, 43.4 s	holds
+2026-12-31T14:56:59Z	overlay-registry	sync	3c70a4a7	4fca8a7ef6c2999d	Verified 12/12 planted defects caught (100%) and all 21 overlay unit/page-switch tests passing	holds
+2026-12-31T14:56:59Z	seam-open-page	run	3c70a4a7	f1b087ed0958ccd2	exit 0, 10 s	holds
+2026-12-31T14:57:09Z	seam-open-page	sync	3c70a4a7	f1b087ed0958ccd2	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
+2026-12-31T14:57:09Z	seam-flows	run	3c70a4a7	2bae50b35d99a3fa	exit 0, 0.3 s	holds
+2026-12-31T14:57:09Z	seam-flows	sync	3c70a4a7	2bae50b35d99a3fa	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
+2026-12-31T14:57:09Z	seam-app-side	run	3c70a4a7	13e604d2f82e255e	exit 0, 0.3 s	holds
+2026-12-31T14:57:10Z	seam-app-side	sync	3c70a4a7	13e604d2f82e255e	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
+2026-12-31T14:57:10Z	seam-host	run	3c70a4a7	515eff815fa24061	exit 0, 0.3 s	holds
+2026-12-31T14:57:10Z	seam-host	sync	3c70a4a7	515eff815fa24061	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
+2026-12-31T14:57:10Z	seam-events	run	3c70a4a7	b746944f5be6f4e4	exit 0, 0.3 s	holds
+2026-12-31T14:57:11Z	seam-events	sync	3c70a4a7	b746944f5be6f4e4	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
+2026-12-31T14:57:11Z	seam-sweep	run	3c70a4a7	3b4a94fa0949dd8f	exit 0, 30.1 s	holds
+2026-12-31T14:57:41Z	seam-sweep	sync	3c70a4a7	3b4a94fa0949dd8f	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
+2026-12-31T14:57:41Z	ui-idle-no-work	run	3c70a4a7	c45e6b6b5e64b254	exit 0, 3.4 s	holds
+2026-12-31T14:57:45Z	ui-idle-no-work	sync	3c70a4a7	c45e6b6b5e64b254	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
+2026-12-31T14:57:45Z	split-flows	run	3c70a4a7	2b047422c3feca2b	exit 0, 0.3 s	holds
+2026-12-31T14:57:45Z	split-flows	sync	3c70a4a7	2b047422c3feca2b	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
+2026-12-31T14:57:45Z	drag-flows	run	3c70a4a7	dd023851a6d59dd7	exit 0, 0.7 s	holds
+2026-12-31T14:57:46Z	drag-flows	sync	3c70a4a7	dd023851a6d59dd7	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
+2026-12-31T14:57:46Z	private-flow	run	3c70a4a7	daaa974d54bae22c	exit 0, 0.4 s	holds
+2026-12-31T14:57:46Z	private-flow	sync	3c70a4a7	daaa974d54bae22c	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
+2026-12-31T14:57:46Z	bar-scope	run	3c70a4a7	5e0190365805c8d5	exit 0, 29.6 s	holds
+2026-12-31T14:58:16Z	bar-scope	sync	3c70a4a7	5e0190365805c8d5	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
+2026-12-31T14:58:16Z	tab-row-memo	run	3c70a4a7	e3ae05fb427b72ef	exit 0, 0.3 s	holds
+2026-12-31T14:58:17Z	tab-row-memo	sync	3c70a4a7	e3ae05fb427b72ef	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
+2026-12-31T14:58:17Z	cmd-t-bar-overlay-and-battle-invariants	run	3c70a4a7	9496977d787a7f16	exit 0, 1 s	holds
+2026-12-31T14:58:18Z	cmd-t-bar-overlay-and-battle-invariants	sync	3c70a4a7	9496977d787a7f16	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
+2026-12-31T14:58:18Z	agent-words-kept	run	3c70a4a7	a900e9011a8d554b	exit 0, 6.6 s	holds
+2026-12-31T14:58:25Z	agent-words-kept	sync	3c70a4a7	a900e9011a8d554b	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
+2026-12-31T14:58:25Z	agent-card-stays	run	3c70a4a7	c6799f11815d7bef	exit 0, 6.8 s	holds
+2026-12-31T14:58:31Z	agent-card-stays	sync	3c70a4a7	c6799f11815d7bef	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
+2026-12-31T14:58:32Z	list-wiring	run	3c70a4a7	79efc6b1d700f774	exit 0, 1.2 s	holds
+2026-12-31T14:58:33Z	list-wiring	sync	3c70a4a7	79efc6b1d700f774	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
+2026-12-31T14:58:33Z	report-only-a-real-crash	run	3c70a4a7	fbcef101de2774ca	exit 0, 23.3 s	holds
+2026-12-31T14:58:56Z	report-only-a-real-crash	sync	3c70a4a7	fbcef101de2774ca	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
+2026-12-31T14:58:57Z	report-sent-as-shown	run	3c70a4a7	a43468034fc0a348	exit 0, 1.2 s	holds
+2026-12-31T14:58:58Z	report-sent-as-shown	sync	3c70a4a7	a43468034fc0a348	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
+2026-12-31T14:58:58Z	report-send-ends	run	3c70a4a7	a43468034fc0a348	exit 0, 0.6 s	holds
+2026-12-31T14:58:59Z	report-send-ends	sync	3c70a4a7	a43468034fc0a348	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
+2026-12-31T14:58:59Z	dark-follows-the-mac	run	3c70a4a7	1fdaea6f28007ae2	exit 0, 0.6 s	holds
+2026-12-31T14:59:00Z	dark-follows-the-mac	sync	3c70a4a7	1fdaea6f28007ae2	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
+2026-12-31T14:59:00Z	poke-truthful-gates	run	3c70a4a7	d25520331f954939	exit 0, 41.8 s	holds
+2026-12-31T14:59:42Z	poke-truthful-gates	sync	3c70a4a7	d25520331f954939	Verified passing after PR C1 OverlayRegistry consolidation (behaviour-preserving refactor)	holds
+2026-12-31T15:12:35Z	overlay-registry	run	682b368a	647214af42ba2414	exit 0, 9.4 s	holds
+2026-12-31T15:12:45Z	overlay-registry	sync	682b368a	647214af42ba2414	Verified after Stage 6 Round 1 review fixes (F1, F4, F5, F6)	holds
+2026-12-31T15:12:45Z	seam-host	run	682b368a	fbdb60a1d99fb53c	exit 0, 11.2 s	holds
+2026-12-31T15:12:56Z	seam-host	sync	682b368a	fbdb60a1d99fb53c	Verified after Stage 6 Round 1 review fixes (F1, F4, F5, F6)	holds
+2026-12-31T15:12:56Z	seam-sweep	run	682b368a	895f0f8e47130419	exit 0, 21.7 s	holds
+2026-12-31T15:13:18Z	seam-sweep	sync	682b368a	895f0f8e47130419	Verified after Stage 6 Round 1 review fixes (F1, F4, F5, F6)	holds
+2026-12-31T15:13:18Z	ui-idle-no-work	run	682b368a	386696be053a5194	exit 0, 6.8 s	holds
+2026-12-31T15:13:25Z	ui-idle-no-work	sync	682b368a	386696be053a5194	Verified after Stage 6 Round 1 review fixes (F1, F4, F5, F6)	holds
+2026-12-31T15:13:25Z	split-flows	run	682b368a	ad35518e03222701	exit 0, 0.4 s	holds
+2026-12-31T15:13:26Z	split-flows	sync	682b368a	ad35518e03222701	Verified after Stage 6 Round 1 review fixes (F1, F4, F5, F6)	holds
+2026-12-31T15:13:26Z	cmd-t-bar-overlay-and-battle-invariants	run	682b368a	2c2ef44b27e4beda	exit 0, 1.5 s	holds
+2026-12-31T15:13:27Z	cmd-t-bar-overlay-and-battle-invariants	sync	682b368a	2c2ef44b27e4beda	Verified after Stage 6 Round 1 review fixes (F1, F4, F5, F6)	holds
+2026-12-31T15:13:27Z	dark-follows-the-mac	run	682b368a	2313e98876a2a4a3	exit 0, 0.3 s	holds
+2026-12-31T15:13:28Z	dark-follows-the-mac	sync	682b368a	2313e98876a2a4a3	Verified after Stage 6 Round 1 review fixes (F1, F4, F5, F6)	holds
+2026-12-31T15:30:23Z	overlay-registry	run	2cc1ccfa	db4bfc7f65a68688	exit 0, 7.5 s	holds
+2026-12-31T15:30:31Z	overlay-registry	sync	2cc1ccfa	db4bfc7f65a68688	Verified after Stage 6 Round 2 review fix (warn_wrong_kind_once)	holds
+2026-12-31T15:30:31Z	cmd-t-bar-overlay-and-battle-invariants	run	2cc1ccfa	10d9a7d4d5eb8a71	exit 0, 8.5 s	holds
+2026-12-31T15:30:39Z	cmd-t-bar-overlay-and-battle-invariants	sync	2cc1ccfa	10d9a7d4d5eb8a71	Verified after Stage 6 Round 2 review fix (warn_wrong_kind_once)	holds
+2026-12-31T15:30:39Z	seam-sweep	run	2cc1ccfa	4bb574a679fe8400	exit 0, 15.8 s	holds
+2026-12-31T15:30:55Z	seam-sweep	sync	2cc1ccfa	4bb574a679fe8400	Verified after Stage 6 Round 2 review fix (warn_wrong_kind_once)	holds
+2026-12-31T15:46:48Z	overlay-registry	mutate	62013deb	2823162d74d4d981	killed 12, survived 0, invalid 0. 12 planted. Report in verify/mutation/overlay-registry.txt	killed 12 of 12
+2026-12-31T15:46:48Z	overlay-registry	run	62013deb	2823162d74d4d981	exit 0, 64.3 s	holds
+2026-12-31T15:47:53Z	overlay-registry	sync	62013deb	2823162d74d4d981	Verified after merging origin/main (34916a99) and Round 3 fixes	holds
+2026-12-31T15:47:53Z	list-wiring	run	62013deb	83229ae4fe86d4d2	exit 0, 16.4 s	holds
+2026-12-31T15:48:09Z	list-wiring	sync	62013deb	83229ae4fe86d4d2	Verified after merging origin/main (34916a99) and Round 3 fixes	holds
+2026-12-31T15:48:09Z	seam-app-side	run	62013deb	a13aadd84dda6c0f	exit 0, 3.1 s	holds
+2026-12-31T15:48:12Z	seam-app-side	sync	62013deb	a13aadd84dda6c0f	Verified after merging origin/main (34916a99) and Round 3 fixes	holds
+2026-12-31T15:48:12Z	seam-sweep	run	62013deb	dd3c169f1a32e9d1	exit 0, 15.6 s	holds
+2026-12-31T15:48:28Z	seam-sweep	sync	62013deb	dd3c169f1a32e9d1	Verified after merging origin/main (34916a99) and Round 3 fixes	holds
+2026-12-31T15:48:28Z	drag-flows	run	62013deb	98838b37de29e2a9	exit 0, 0.9 s	holds
+2026-12-31T15:48:29Z	drag-flows	sync	62013deb	98838b37de29e2a9	Verified after merging origin/main (34916a99) and Round 3 fixes	holds
+2026-12-31T15:48:29Z	bar-scope	run	62013deb	d06ec600a6c1eef8	exit 0, 1.3 s	holds
+2026-12-31T15:48:31Z	bar-scope	sync	62013deb	d06ec600a6c1eef8	Verified after merging origin/main (34916a99) and Round 3 fixes	holds
+2026-12-31T15:48:31Z	tab-row-memo	run	62013deb	6089233579eef6ea	exit 0, 0.3 s	holds
+2026-12-31T15:48:31Z	tab-row-memo	sync	62013deb	6089233579eef6ea	Verified after merging origin/main (34916a99) and Round 3 fixes	holds
+2026-12-31T15:48:31Z	cmd-t-bar-overlay-and-battle-invariants	run	62013deb	0e18bc0ca82f94e1	exit 0, 1 s	holds
+2026-12-31T15:48:32Z	cmd-t-bar-overlay-and-battle-invariants	sync	62013deb	0e18bc0ca82f94e1	Verified after merging origin/main (34916a99) and Round 3 fixes	holds
+2027-01-01T03:58:21Z	overlay-registry	amend	382bb014	34e8aa5f2ce6f4a0	was {"property":"OverlayRegistry holds one private slot per Overlay (all 11 variants, unique keys, exact Bar/FullWindowHud/ChildPanel/Standalone classification) with a single exclusion flag; register_window resets stale state and returns any replaced handle; claim_attach_exclusion requires a live window and never repeats for the same window; kind-checked setters enforce attached=>shown / attached=>rect; mark_all_child_unattached unattaches child overlays while preserving HUD shown, panel rects, Quick standalone, and Bar; step_idle_reclaim tracks independent deadlines and resets all state including Bar and shadows on reclaim; step_shadows is O(1) idle and expires at clock>=until+later","covers":"crates/app/src/overlay.rs,crates/app/src/lib.rs","command":"sh verify/cargo-test.sh -q -p lointain --lib -- overlay:: overlay_window_tests toast_overlay_tests","level":"bounded"} evidence: PR C2 unified OverlayPlacer lifecycle seam (ensure_window, attach_windows, step_hud, step_panel, hide_panel, reclaim_idle) and capped WINDOW_READY_RETRY	unchecked
+2027-01-01T04:01:51Z	overlay-registry	mutate	382bb014	34e8aa5f2ce6f4a0	killed 31, survived 0, invalid 0. 31 planted. Report in verify/mutation/overlay-registry.txt	killed 31 of 31
+2027-01-01T04:02:12Z	overlay-registry	run	382bb014	34e8aa5f2ce6f4a0	exit 0, 40 s	holds
+2027-01-01T04:02:52Z	overlay-registry	sync	382bb014	34e8aa5f2ce6f4a0	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:02:52Z	cmd-t-bar-overlay-and-battle-invariants	run	382bb014	0f1897c5439a7c81	exit 0, 17 s	holds
+2027-01-01T04:03:09Z	cmd-t-bar-overlay-and-battle-invariants	sync	382bb014	0f1897c5439a7c81	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:03:09Z	seam-host	run	382bb014	ebb15d8721c4f736	exit 0, 5 s	holds
+2027-01-01T04:03:15Z	seam-host	sync	382bb014	ebb15d8721c4f736	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:03:15Z	ui-idle-no-work	run	382bb014	c27bae565dc192b5	exit 0, 4 s	holds
+2027-01-01T04:03:19Z	ui-idle-no-work	sync	382bb014	c27bae565dc192b5	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:03:19Z	split-flows	run	382bb014	c542bdb9da8f7264	exit 0, 0.5 s	holds
+2027-01-01T04:03:20Z	split-flows	sync	382bb014	c542bdb9da8f7264	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:03:20Z	dark-follows-the-mac	run	382bb014	e5517853fc2143ef	exit 0, 0.4 s	holds
+2027-01-01T04:03:20Z	dark-follows-the-mac	sync	382bb014	e5517853fc2143ef	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:03:20Z	seam-open-page	run	382bb014	68f95e45460433b6	exit 0, 0.4 s	holds
+2027-01-01T04:03:21Z	seam-open-page	sync	382bb014	68f95e45460433b6	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:03:21Z	seam-flows	run	382bb014	7df6ac683ebae78e	exit 0, 0.3 s	holds
+2027-01-01T04:03:21Z	seam-flows	sync	382bb014	7df6ac683ebae78e	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:03:21Z	seam-app-side	run	382bb014	a753e5733c7afcdf	exit 0, 0.4 s	holds
+2027-01-01T04:03:22Z	seam-app-side	sync	382bb014	a753e5733c7afcdf	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:03:22Z	seam-events	run	382bb014	212ef375916b076b	exit 0, 0.6 s	holds
+2027-01-01T04:03:23Z	seam-events	sync	382bb014	212ef375916b076b	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:03:23Z	private-flow	run	382bb014	28c134957b2ffe54	exit 0, 1 s	holds
+2027-01-01T04:03:24Z	private-flow	sync	382bb014	28c134957b2ffe54	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:03:25Z	seam-sweep	run	382bb014	88ef0a509244ded2	exit 0, 31.8 s	holds
+2027-01-01T04:03:57Z	seam-sweep	sync	382bb014	88ef0a509244ded2	Verified after PR C2 unified OverlayPlacer lifecycle seam and capped WINDOW_READY_RETRY	holds
+2027-01-01T04:30:15Z	overlay-registry	amend	a361e083	06eeee1982fbb111	was {"property":"OverlayRegistry holds one private slot per Overlay (all 11 variants, unique keys, exact Bar/FullWindowHud/ChildPanel/Standalone classification) with a single exclusion flag; OverlayPlacer unifies lazy creation (respecting can_open), one-time ExcludeFromParent/DressOverlay attachment, HUD and child-panel placement with zero steady-frame work (live and headless), exit-fade keep-alive, pending_show cancellation, hide_panel for Preview even after mark_all_child_unattached, capped WINDOW_READY_RETRY only while window_number is missing, and idle reclamation closing handles with earliest wake; register_window/reclaim reset stale state including Bar and shadows; step_shadows ignores non-finite deadlines, is O(1) idle, and expires at clock>=until+later","covers":"crates/app/src/overlay.rs,crates/app/src/lib.rs","command":"sh verify/cargo-test.sh -q -p lointain --lib -- overlay:: overlay_window_tests toast_overlay_tests","level":"bounded"} evidence: Round 1 review F2/F4/F5/F6: extend overlay-registry covers/command to include caller presentation tests (lib.rs, sidebar_peek.rs, link_status.rs) and 250ms slow fallback after 64 fast retries	unchecked
+2027-01-01T04:30:15Z	cmd-t-bar-overlay-and-battle-invariants	amend	a361e083	c5d8fe8fd5ec414f	was {"property":"Rapid Cmd+T spam never races async w.hide() against sync Host::Overlay, re-arms pending_show when window_number is None, self-heals late Panel::hide clobbers, ignores key-repeat on bar.open, never swallows Cmd+T on bar_window while closed, enforces bar-overlay modal exclusivity across bar/find/confirm/switcher/tab_menu/page_menu with clean Find and PageMenuCancel teardown, and handles non-ASCII URLs without UTF-8 slicing panics","covers":"crates/app/src/overlay.rs,crates/app/src/bar.rs,crates/app/src/state/bar.rs,crates/app/src/find.rs,crates/app/src/confirm.rs,crates/app/src/switcher.rs,crates/app/src/tab_menu.rs,crates/app/src/page_menu.rs,crates/core/src/url.rs","command":"cargo test -q -p lointain --lib overlay::bar_overlay_tests && cargo test -q -p lointain --test ui_flows -- command_bar::bar_window_on_key command_bar::rapid_cmd_t command_bar::unicode_and_multibyte command_bar::stale_bar_scopes find:: overlays::modal_collision random_sequences::randomized_rapid","level":"sampled"} evidence: Round 1 review F3: overlay::bar_overlay_tests was moved into overlay::tests in 28b9307c (#240); run the 3 bar unit tests instead of 0	unchecked
+2027-01-01T04:34:30Z	overlay-registry	mutate	a361e083	06eeee1982fbb111	killed 37, survived 0, invalid 0. 37 planted. Report in verify/mutation/overlay-registry.txt	killed 37 of 37
+2027-01-01T04:34:59Z	overlay-registry	run	a361e083	06eeee1982fbb111	exit 0, 29 s	holds
+2027-01-01T04:35:28Z	cmd-t-bar-overlay-and-battle-invariants	run	a361e083	c5d8fe8fd5ec414f	exit 0, 76.3 s	holds
+2027-01-01T04:36:44Z	poke-truthful-gates	run	a361e083	a5a007ad6737f2ae	exit 0, 1.2 s	holds
+2027-01-01T04:36:46Z	seam-host	run	a361e083	22b01e520c5e4a7e	exit 0, 13 s	holds
+2027-01-01T04:36:59Z	seam-sweep	run	a361e083	1ec86824e6478a6f	exit 0, 44.5 s	holds
+2027-01-01T04:37:44Z	ui-idle-no-work	run	a361e083	714196944b8b7cb3	exit 0, 12.2 s	holds
+2027-01-01T04:37:56Z	split-flows	run	a361e083	feb1575390e092ae	exit 0, 0.6 s	holds
+2027-01-01T04:37:57Z	dark-follows-the-mac	run	a361e083	462fb446f71dcb42	exit 0, 0.5 s	holds
+2027-01-01T04:38:09Z	cmd-t-bar-overlay-and-battle-invariants	amend	a361e083	c5d8fe8fd5ec414f	was {"property":"Rapid Cmd+T spam never races async w.hide() against sync Host::Overlay, re-arms pending_show when window_number is None, self-heals late Panel::hide clobbers, ignores key-repeat on bar.open, never swallows Cmd+T on bar_window while closed, enforces bar-overlay modal exclusivity across bar/find/confirm/switcher/tab_menu/page_menu with clean Find and PageMenuCancel teardown, and handles non-ASCII URLs without UTF-8 slicing panics","covers":"crates/app/src/overlay.rs,crates/app/src/bar.rs,crates/app/src/state/bar.rs,crates/app/src/find.rs,crates/app/src/confirm.rs,crates/app/src/switcher.rs,crates/app/src/tab_menu.rs,crates/app/src/page_menu.rs,crates/core/src/url.rs","command":"cargo test -q -p lointain --lib -- overlay::tests::the_bar overlay::tests::an_open_bar overlay::tests::a_bar_closed && cargo test -q -p lointain --test ui_flows -- command_bar::bar_window_on_key command_bar::rapid_cmd_t command_bar::unicode_and_multibyte command_bar::stale_bar_scopes find:: overlays::modal_collision random_sequences::randomized_rapid","level":"sampled"} evidence: Use verify/cargo-test.sh with the 3 active overlay::tests bar tests so mutation proof runs cleanly against warm copies	unchecked
+2027-01-01T04:44:28Z	cmd-t-bar-overlay-and-battle-invariants	mutate	a361e083	c5d8fe8fd5ec414f	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/cmd-t-bar-overlay-and-battle-invariants.txt	killed 4 of 4
+2027-01-01T04:44:28Z	cmd-t-bar-overlay-and-battle-invariants	run	a361e083	c5d8fe8fd5ec414f	exit 0, 4.7 s	holds
+2027-01-01T04:44:33Z	poke-truthful-gates	sync	a361e083	a5a007ad6737f2ae	Re-verified after PR C2 Review Round 1 fixes (F1-F7): all checks pass cleanly	holds
+2027-01-01T04:44:33Z	seam-host	sync	a361e083	22b01e520c5e4a7e	Re-verified after PR C2 Review Round 1 fixes (F1-F7): all checks pass cleanly	holds
+2027-01-01T04:44:33Z	seam-sweep	sync	a361e083	1ec86824e6478a6f	Re-verified after PR C2 Review Round 1 fixes (F1-F7): all checks pass cleanly	holds
+2027-01-01T04:44:34Z	ui-idle-no-work	sync	a361e083	714196944b8b7cb3	Re-verified after PR C2 Review Round 1 fixes (F1-F7): all checks pass cleanly	holds
+2027-01-01T04:44:34Z	split-flows	sync	a361e083	feb1575390e092ae	Re-verified after PR C2 Review Round 1 fixes (F1-F7): all checks pass cleanly	holds
+2027-01-01T04:44:34Z	dark-follows-the-mac	sync	a361e083	462fb446f71dcb42	Re-verified after PR C2 Review Round 1 fixes (F1-F7): all checks pass cleanly	holds
+2027-01-01T05:13:36Z	overlay-registry	mutate	db38d26a	443909dfaeadc267	killed 40, survived 0, invalid 0. 40 planted. Report in verify/mutation/overlay-registry.txt	killed 40 of 40
+2027-01-01T05:13:45Z	overlay-registry	run	db38d26a	443909dfaeadc267	exit 0, 0.5 s	holds
+2027-01-01T05:13:45Z	overlay-registry	sync	db38d26a	443909dfaeadc267	Re-verified after PR C2 Review Round 3 fixes (F1 HUD caller tests + 40/40 mutations across all 4 covered files, F3 deduplicated sidebar_peek::is_logically_visible)	holds
+2027-01-01T05:13:45Z	seam-host	run	db38d26a	efed678e68293b6d	exit 0, 3.4 s	holds
+2027-01-01T05:13:49Z	seam-host	sync	db38d26a	efed678e68293b6d	Re-verified after PR C2 Review Round 3 fixes (F1 HUD caller tests + 40/40 mutations across all 4 covered files, F3 deduplicated sidebar_peek::is_logically_visible)	holds
+2027-01-01T05:13:49Z	seam-sweep	run	db38d26a	34002a759fc78789	exit 0, 28.4 s	holds
+2027-01-01T05:14:18Z	seam-sweep	sync	db38d26a	34002a759fc78789	Re-verified after PR C2 Review Round 3 fixes (F1 HUD caller tests + 40/40 mutations across all 4 covered files, F3 deduplicated sidebar_peek::is_logically_visible)	holds
+2027-01-01T05:14:18Z	ui-idle-no-work	run	db38d26a	e578903a2cf581ea	exit 0, 4.2 s	holds
+2027-01-01T05:14:22Z	ui-idle-no-work	sync	db38d26a	e578903a2cf581ea	Re-verified after PR C2 Review Round 3 fixes (F1 HUD caller tests + 40/40 mutations across all 4 covered files, F3 deduplicated sidebar_peek::is_logically_visible)	holds
+2027-01-01T05:14:22Z	split-flows	run	db38d26a	abf135ea1a2956fa	exit 0, 0.4 s	holds
+2027-01-01T05:14:23Z	split-flows	sync	db38d26a	abf135ea1a2956fa	Re-verified after PR C2 Review Round 3 fixes (F1 HUD caller tests + 40/40 mutations across all 4 covered files, F3 deduplicated sidebar_peek::is_logically_visible)	holds
+2027-01-01T05:14:23Z	dark-follows-the-mac	run	db38d26a	88e9a5895774bb5f	exit 0, 0.3 s	holds
+2027-01-01T05:14:23Z	dark-follows-the-mac	sync	db38d26a	88e9a5895774bb5f	Re-verified after PR C2 Review Round 3 fixes (F1 HUD caller tests + 40/40 mutations across all 4 covered files, F3 deduplicated sidebar_peek::is_logically_visible)	holds
+2026-12-31T14:44:19Z	surface-coordination-matrix	add	efb93878	6ee2f12c96027977	Across all 14 primary interactive surfaces (182 ordered transitions / 91 pairs), direct calls and positive-controlled real window/Chromium routes match the empirically classified transition matrix, mandatory Chromium/Host cleanup fires on dismissal, pending-vs-visible phases hold, Escape unwinds every crate::on_key layer in exact order with IME preedit protection, focus restoration vs quiet teardown holds, and a 120-step deterministic real-UI sequence preserves invariants with zero idle redraws	unchecked
+2026-12-31T14:44:19Z	surface-coordination-matrix	run	efb93878	6ee2f12c96027977	exit 0, 101.4 s	holds
+2026-12-31T14:48:35Z	surface-coordination-matrix	mutate	efb93878	6ee2f12c96027977	killed 4, survived 1, invalid 0. 5 planted. Report in verify/mutation/surface-coordination-matrix.txt	killed 4 of 5
+2026-12-31T14:52:29Z	surface-coordination-matrix	mutate	efb93878	6ee2f12c96027977	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/surface-coordination-matrix.txt	killed 5 of 5
+2026-12-31T14:52:29Z	surface-coordination-matrix	run	efb93878	6ee2f12c96027977	exit 0, 2.1 s	holds
+2026-12-31T15:13:17Z	surface-coordination-matrix	amend	30b5af8e	0f8b3a413b0481f1	was {"property":"Across all 14 primary interactive surfaces (182 ordered transitions / 91 pairs), direct calls and positive-controlled real window/Chromium routes match the empirically classified transition matrix, mandatory Chromium/Host cleanup fires on dismissal, pending-vs-visible phases hold, Escape unwinds every crate::on_key layer in exact order with IME preedit protection, focus restoration vs quiet teardown holds, and a 120-step deterministic real-UI sequence preserves invariants with zero idle redraws","covers":"crates/app/src/lib.rs,crates/app/src/state/bar.rs,crates/app/src/state/actions.rs,crates/app/src/state/folders.rs,crates/app/src/confirm.rs,crates/app/src/switcher.rs,crates/app/src/tab_menu.rs,crates/app/src/page_menu.rs,crates/app/src/site_info.rs,crates/app/src/zoom.rs,crates/app/src/nav_history.rs,crates/app/src/link_preview.rs,crates/app/src/sidebar_keys.rs,crates/app/src/sidebar_peek.rs","command":"sh verify/cargo-test.sh -q -p lointain --test ui_flows -- surface_matrix:: surface_lifecycle:: overlays::modal_collision","level":"sampled"} evidence: Round 1 F1/F7/F9: cover find.rs, agent_pill.rs, copy_hint.rs, hover_preview.rs, jars.rs and prove all 6 focus-restoration paths via mutation	unchecked
+2026-12-31T15:16:08Z	surface-coordination-matrix	mutate	30b5af8e	0f8b3a413b0481f1	killed 11, survived 0, invalid 0. 11 planted. Report in verify/mutation/surface-coordination-matrix.txt	killed 11 of 11
+2026-12-31T15:16:08Z	surface-coordination-matrix	run	30b5af8e	0f8b3a413b0481f1	exit 0, 45 s	holds
+2026-12-31T15:18:24Z	surface-coordination-matrix	run	1a3b6d20	0f8b3a413b0481f1	exit 0, 41.9 s	holds
+2026-12-31T15:34:44Z	surface-coordination-matrix	run	b5d5fbbc	0f8b3a413b0481f1	exit 0, 35.4 s	holds
+2026-12-31T15:54:53Z	surface-coordination-matrix	mutate	56daf1d5	0f8b3a413b0481f1	killed 14, survived 1, invalid 0. 15 planted. Report in verify/mutation/surface-coordination-matrix.txt	killed 14 of 15
+2026-12-31T15:59:08Z	surface-coordination-matrix	mutate	34b3d2ab	0f8b3a413b0481f1	killed 15, survived 0, invalid 0. 15 planted. Report in verify/mutation/surface-coordination-matrix.txt	killed 15 of 15
+2026-12-31T15:59:08Z	surface-coordination-matrix	run	34b3d2ab	0f8b3a413b0481f1	exit 0, 23.2 s	holds
+2027-01-01T04:27:27Z	surface-coordinator-policy	add	d3b57da9	90c45d04f340fb64	Single app-level surface coordinator (policy, decide_open, would_refuse, boundary_reaction, prepare_open, dismiss_for_boundary): late Chromium surface opens refuse under all 6 page-covering modals without blocking app.quit or non-surface shortcuts; Confirm refuses non-modals; Bar/Find refuse NavHistory/ZoomPopover; inline editors refuse NavHistory hover; SidebarKeys pauses under its 6 targets; DownloadsDrawer coexists; Renaming/FolderEditor commit valid edits via shared helpers (including on TabSwitch, notifying on duplicate folder names) while CreatingSpace cancels quietly with zero phantom Spaces; SpaceSwitch/OpenPrivate/EndPrivate dismiss Confirm and Find with exact cleanup hooks	unchecked
+2027-01-01T04:27:27Z	surface-coordinator-policy	run	d3b57da9	90c45d04f340fb64	exit 0, 82.7 s	holds
+2027-01-01T04:34:40Z	surface-coordinator-policy	mutate	d3b57da9	90c45d04f340fb64	killed 16, survived 0, invalid 0. 16 planted. Report in verify/mutation/surface-coordinator-policy.txt	killed 16 of 16
+2027-01-01T04:34:52Z	surface-coordination-matrix	run	d3b57da9	9d3429fb6c99aa08	exit 0, 4.7 s	holds
+2027-01-01T04:34:57Z	surface-coordination-matrix	sync	d3b57da9	9d3429fb6c99aa08	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:34:58Z	seam-open-page	run	d3b57da9	011ca7504a5a29b3	exit 0, 21.5 s	holds
+2027-01-01T04:35:19Z	seam-open-page	sync	d3b57da9	011ca7504a5a29b3	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:35:20Z	seam-find	run	d3b57da9	d4c55271b2e76dd1	exit 0, 0.6 s	holds
+2027-01-01T04:35:20Z	seam-find	sync	d3b57da9	d4c55271b2e76dd1	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:35:21Z	seam-flows	run	d3b57da9	1e3835d4b5ad62c2	exit 0, 1 s	holds
+2027-01-01T04:35:22Z	seam-flows	sync	d3b57da9	1e3835d4b5ad62c2	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:35:22Z	seam-app-side	run	d3b57da9	599ad5a9aaebc6f6	exit 0, 1 s	holds
+2027-01-01T04:35:23Z	seam-app-side	sync	d3b57da9	599ad5a9aaebc6f6	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:35:23Z	seam-host	run	d3b57da9	54a9683c1a0e1103	exit 0, 0.6 s	holds
+2027-01-01T04:35:24Z	seam-host	sync	d3b57da9	54a9683c1a0e1103	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:35:24Z	seam-events	run	d3b57da9	b49ba82e55abecbc	exit 0, 0.8 s	holds
+2027-01-01T04:35:25Z	seam-events	sync	d3b57da9	b49ba82e55abecbc	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:35:25Z	seam-events-sweep	run	d3b57da9	0832dcfc2aeb4d94	exit 0, 49.8 s	holds
+2027-01-01T04:36:16Z	seam-events-sweep	sync	d3b57da9	0832dcfc2aeb4d94	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:36:16Z	seam-sweep	run	d3b57da9	3ab7517161503c9d	exit 0, 42.9 s	holds
+2027-01-01T04:36:59Z	seam-sweep	sync	d3b57da9	3ab7517161503c9d	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:37:00Z	ui-idle-no-work	run	d3b57da9	6e13dd2192028ab5	exit 0, 14.4 s	holds
+2027-01-01T04:37:14Z	ui-idle-no-work	sync	d3b57da9	6e13dd2192028ab5	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:37:15Z	split-layout	run	d3b57da9	20167a97880f2f4a	exit 0, 1.6 s	holds
+2027-01-01T04:37:16Z	split-layout	sync	d3b57da9	20167a97880f2f4a	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:37:17Z	split-flows	run	d3b57da9	a6032035ec26e252	exit 0, 1.8 s	holds
+2027-01-01T04:37:19Z	split-flows	sync	d3b57da9	a6032035ec26e252	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:37:20Z	private-no-leak	run	d3b57da9	b5f0a5a3e05edba1	exit 0, 36.7 s	holds
+2027-01-01T04:37:57Z	private-no-leak	sync	d3b57da9	b5f0a5a3e05edba1	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:37:57Z	private-flow	run	d3b57da9	9a35d76859ed51fd	exit 0, 0.9 s	holds
+2027-01-01T04:37:58Z	private-flow	sync	d3b57da9	9a35d76859ed51fd	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:37:58Z	bar-scope	run	d3b57da9	dca105ea354a28e3	exit 0, 74.2 s	holds
+2027-01-01T04:39:12Z	bar-scope	sync	d3b57da9	dca105ea354a28e3	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:39:13Z	jar-move-hint	run	d3b57da9	a02f43d5f832b84d	exit 0, 77.2 s	holds
+2027-01-01T04:40:30Z	jar-move-hint	sync	d3b57da9	a02f43d5f832b84d	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:40:30Z	folder-app-flows	run	d3b57da9	1078974a6eb143f9	exit 0, 12.7 s	holds
+2027-01-01T04:40:43Z	folder-app-flows	sync	d3b57da9	1078974a6eb143f9	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:40:44Z	agent-run-tokens	run	d3b57da9	708686565649d296	exit 101, 29.4 s	broken
+2027-01-01T04:41:22Z	agent-run-tokens	run	d3b57da9	708686565649d296	exit 0, 15.4 s	holds
+2027-01-01T04:41:38Z	agent-run-tokens	sync	d3b57da9	708686565649d296	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:41:38Z	cmd-t-bar-overlay-and-battle-invariants	run	d3b57da9	16a1f6a0b9774ae4	exit 0, 8.2 s	holds
+2027-01-01T04:41:47Z	cmd-t-bar-overlay-and-battle-invariants	sync	d3b57da9	16a1f6a0b9774ae4	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:41:47Z	browser-break-scenarios	run	d3b57da9	0c6e434b64ba5d02	exit 0, 8.2 s	holds
+2027-01-01T04:41:56Z	browser-break-scenarios	sync	d3b57da9	0c6e434b64ba5d02	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:41:56Z	list-wiring	run	d3b57da9	890fab521878a172	exit 0, 3.4 s	holds
+2027-01-01T04:41:59Z	list-wiring	sync	d3b57da9	890fab521878a172	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:42:00Z	dark-follows-the-mac	run	d3b57da9	f9550e3600deddaf	exit 0, 1.1 s	holds
+2027-01-01T04:42:01Z	dark-follows-the-mac	sync	d3b57da9	f9550e3600deddaf	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:42:10Z	surface-coordinator-policy	run	d3b57da9	90c45d04f340fb64	exit 0, 6.2 s	holds
+2027-01-01T04:59:28Z	seam-open-page	run	b068a684	7c26f5b29f0076d7	exit 0, 26.1 s	holds
+2027-01-01T04:59:54Z	seam-open-page	sync	b068a684	7c26f5b29f0076d7	Verified after Stage 6 Round 1 judge fixes	holds
+2027-01-01T04:59:54Z	seam-find	run	b068a684	2978cb62ec68952b	exit 0, 9.8 s	holds
+2027-01-01T05:00:04Z	seam-find	sync	b068a684	2978cb62ec68952b	Verified after Stage 6 Round 1 judge fixes	holds
+2027-01-01T05:00:04Z	seam-flows	run	b068a684	74398a86f064d892	exit 0, 0.6 s	holds
+2027-01-01T05:00:05Z	seam-flows	sync	b068a684	74398a86f064d892	Verified after Stage 6 Round 1 judge fixes	holds
+2027-01-01T05:00:05Z	seam-app-side	run	b068a684	6ad3cc9a0ffb287e	exit 0, 0.7 s	holds
+2027-01-01T05:00:06Z	seam-app-side	sync	b068a684	6ad3cc9a0ffb287e	Verified after Stage 6 Round 1 judge fixes	holds
+2027-01-01T05:00:06Z	seam-events	run	b068a684	a71df1ed77445427	exit 0, 0.6 s	holds
+2027-01-01T05:00:07Z	seam-events	sync	b068a684	a71df1ed77445427	Verified after Stage 6 Round 1 judge fixes	holds
+2027-01-01T05:00:07Z	seam-sweep	run	b068a684	e947eeb4e671ef44	exit 0, 49.7 s	holds
+2027-01-01T05:00:56Z	seam-sweep	sync	b068a684	e947eeb4e671ef44	Verified after Stage 6 Round 1 judge fixes	holds
+2027-01-01T05:00:57Z	seam-events-sweep	run	b068a684	efe86d4bf72dddd7	exit 0, 19.3 s	holds
+2027-01-01T05:01:16Z	seam-events-sweep	sync	b068a684	efe86d4bf72dddd7	Verified after Stage 6 Round 1 judge fixes	holds
+2027-01-01T05:01:16Z	ui-idle-no-work	run	b068a684	618d523be81a7483	exit 0, 14.3 s	holds
+2027-01-01T05:01:31Z	ui-idle-no-work	sync	b068a684	618d523be81a7483	Verified after Stage 6 Round 1 judge fixes	holds
+2027-01-01T05:01:31Z	split-layout	run	b068a684	3fccdd7b5b14463b	exit 0, 38.5 s	holds
+2027-01-01T05:02:09Z	split-layout	sync	b068a684	3fccdd7b5b14463b	Verified after Stage 6 Round 1 judge fixes	holds
+2027-01-01T05:02:10Z	split-flows	run	b068a684	9be8fc20d59963ce	exit 0, 1 s	holds
+2027-01-01T05:02:11Z	split-flows	sync	b068a684	9be8fc20d59963ce	Verified after Stage 6 Round 1 judge fixes	holds
+2027-01-01T05:02:11Z	private-no-leak	run	b068a684	39a0354b002fd4a6	exit 0, 9 s	holds
+2027-01-01T05:02:20Z	private-no-leak	sync	b068a684	39a0354b002fd4a6	Verified after Stage 6 Round 1 judge fixes	holds
+2027-01-01T05:02:20Z	private-flow	run	b068a684	955c721a67ec5ab9	exit 0, 0.4 s	holds
+2027-01-01T05:02:20Z	private-flow	sync	b068a684	955c721a67ec5ab9	Verified after Stage 6 Round 1 judge fixes	holds
+2027-01-01T05:02:20Z	bar-scope	run	b068a684	cd6b2bcaf3d7aef7	exit 0, 1.5 s	holds
+2027-01-01T05:02:22Z	bar-scope	sync	b068a684	cd6b2bcaf3d7aef7	Verified after Stage 6 Round 1 judge fixes	holds
+2027-01-01T05:02:22Z	jar-move-hint	run	b068a684	b1728f3e8e3cc6a7	exit 0, 4.4 s	holds
+2027-01-01T05:02:27Z	jar-move-hint	sync	b068a684	b1728f3e8e3cc6a7	Verified after Stage 6 Round 1 judge fixes	holds
+2027-01-01T05:02:27Z	folder-app-flows	run	b068a684	07c4d99518af2398	exit 0, 1.2 s	holds
+2027-01-01T05:02:28Z	folder-app-flows	sync	b068a684	07c4d99518af2398	Verified after Stage 6 Round 1 judge fixes	holds
+2027-01-01T05:02:28Z	agent-run-tokens	run	b068a684	0d0da7dc4ab5a002	exit 0, 6.5 s	holds
+2027-01-01T05:02:35Z	agent-run-tokens	sync	b068a684	0d0da7dc4ab5a002	Verified after Stage 6 Round 1 judge fixes	holds
+2027-01-01T05:02:35Z	cmd-t-bar-overlay-and-battle-invariants	run	b068a684	ec9180a640e542c4	exit 0, 1 s	holds
+2027-01-01T05:02:36Z	cmd-t-bar-overlay-and-battle-invariants	sync	b068a684	ec9180a640e542c4	Verified after Stage 6 Round 1 judge fixes	holds
+2027-01-01T05:02:36Z	browser-break-scenarios	run	b068a684	50482ed92954c02d	exit 0, 0.9 s	holds
+2027-01-01T05:02:37Z	browser-break-scenarios	sync	b068a684	50482ed92954c02d	Verified after Stage 6 Round 1 judge fixes	holds
+2027-01-01T05:02:37Z	list-wiring	run	b068a684	d42a34cd283b6653	exit 0, 1.3 s	holds
+2027-01-01T05:02:38Z	list-wiring	sync	b068a684	d42a34cd283b6653	Verified after Stage 6 Round 1 judge fixes	holds
+2027-01-01T05:02:38Z	dark-follows-the-mac	run	b068a684	b4c99d446ed04948	exit 0, 0.3 s	holds
+2027-01-01T05:02:39Z	dark-follows-the-mac	sync	b068a684	b4c99d446ed04948	Verified after Stage 6 Round 1 judge fixes	holds
+2027-01-01T05:02:39Z	surface-coordination-matrix	run	b068a684	9f9fb38b93133873	exit 0, 0.9 s	holds
+2027-01-01T05:02:40Z	surface-coordination-matrix	sync	b068a684	9f9fb38b93133873	Verified after Stage 6 Round 1 judge fixes	holds
+2027-01-01T05:02:40Z	surface-coordinator-policy	run	b068a684	ba54f3d0f50a17dd	exit 0, 1.1 s	holds
+2027-01-01T05:02:41Z	surface-coordinator-policy	sync	b068a684	ba54f3d0f50a17dd	Verified after Stage 6 Round 1 judge fixes	holds
+2027-01-01T05:02:41Z	surface-coordinator-policy	run	b068a684	ba54f3d0f50a17dd	exit 0, 1.4 s	holds
+2027-01-01T08:48:21Z	surface-coordinator-policy	mutate	e838bd55	43cb7d51c7d8e1a5	killed 18, survived 0, invalid 0. 18 planted. Report in verify/mutation/surface-coordinator-policy.txt	killed 18 of 18
+2027-01-01T08:48:27Z	surface-coordinator-policy	run	e838bd55	43cb7d51c7d8e1a5	exit 0, 37.8 s	holds
+2027-01-01T08:49:05Z	surface-coordination-matrix	run	e838bd55	92e52056b9127f2c	exit 0, 0.9 s	holds
+2027-01-01T08:49:06Z	private-no-leak	run	e838bd55	32f6dd7cdbe99483	exit 0, 6.3 s	holds
+2027-01-01T08:49:13Z	folder-app-flows	run	e838bd55	b45c65143cb2f6ce	exit 0, 0.9 s	holds
+2027-01-01T08:49:14Z	seam-sweep	run	e838bd55	29d83666bc4e550b	exit 0, 15.3 s	holds
+2027-01-01T08:49:39Z	surface-coordinator-policy	sync	e838bd55	43cb7d51c7d8e1a5	Round 2 fixes: LinkPreview zoom Coexist & Back hover Refuse, SpaceSwitch folder commit, duplicate draft preservation (18/18 mutations killed)	holds
+2027-01-01T08:49:39Z	surface-coordination-matrix	sync	e838bd55	92e52056b9127f2c	Round 2 fixes: LinkPreview zoom Coexist & Back hover Refuse, SpaceSwitch folder commit, duplicate draft preservation (18/18 mutations killed)	holds
+2027-01-01T08:49:39Z	private-no-leak	sync	e838bd55	32f6dd7cdbe99483	Round 2 fixes: LinkPreview zoom Coexist & Back hover Refuse, SpaceSwitch folder commit, duplicate draft preservation (18/18 mutations killed)	holds
+2027-01-01T08:49:39Z	folder-app-flows	sync	e838bd55	b45c65143cb2f6ce	Round 2 fixes: LinkPreview zoom Coexist & Back hover Refuse, SpaceSwitch folder commit, duplicate draft preservation (18/18 mutations killed)	holds
+2027-01-01T08:49:39Z	seam-sweep	sync	e838bd55	29d83666bc4e550b	Round 2 fixes: LinkPreview zoom Coexist & Back hover Refuse, SpaceSwitch folder commit, duplicate draft preservation (18/18 mutations killed)	holds
+2027-01-01T08:49:39Z	surface-coordinator-policy	run	e838bd55	43cb7d51c7d8e1a5	exit 0, 1.1 s	holds
+2027-01-01T09:04:08Z	surface-coordinator-policy	mutate	d83c1a30	e5ad22ec86373366	killed 20, survived 0, invalid 0. 20 planted. Report in verify/mutation/surface-coordinator-policy.txt	killed 20 of 20
+2027-01-01T09:04:15Z	surface-coordinator-policy	run	d83c1a30	e5ad22ec86373366	exit 0, 47.4 s	holds
+2027-01-01T09:05:03Z	surface-coordinator-policy	sync	d83c1a30	e5ad22ec86373366	Round 3 fixes: pre-switch SpaceSwitch dismissal in archive/restore_archived_space, FolderEditor::space ownership, 20/20 mutations killed	holds
+2027-01-01T09:05:03Z	surface-coordination-matrix	run	d83c1a30	280e1ff44dacff65	exit 0, 0.9 s	holds
+2027-01-01T09:05:04Z	surface-coordination-matrix	sync	d83c1a30	280e1ff44dacff65	Round 3 fixes: pre-switch SpaceSwitch dismissal in archive/restore_archived_space, FolderEditor::space ownership, 20/20 mutations killed	holds
+2027-01-01T09:05:04Z	seam-open-page	run	d83c1a30	7507e49f88a49f65	exit 0, 3.9 s	holds
+2027-01-01T09:05:08Z	seam-open-page	sync	d83c1a30	7507e49f88a49f65	Round 3 fixes: pre-switch SpaceSwitch dismissal in archive/restore_archived_space, FolderEditor::space ownership, 20/20 mutations killed	holds
+2027-01-01T09:05:08Z	seam-flows	run	d83c1a30	1634ed2e4a4d33c3	exit 0, 0.3 s	holds
+2027-01-01T09:05:08Z	seam-flows	sync	d83c1a30	1634ed2e4a4d33c3	Round 3 fixes: pre-switch SpaceSwitch dismissal in archive/restore_archived_space, FolderEditor::space ownership, 20/20 mutations killed	holds
+2027-01-01T09:05:08Z	seam-events	run	d83c1a30	3969812347a09f08	exit 0, 0.3 s	holds
+2027-01-01T09:05:09Z	seam-events	sync	d83c1a30	3969812347a09f08	Round 3 fixes: pre-switch SpaceSwitch dismissal in archive/restore_archived_space, FolderEditor::space ownership, 20/20 mutations killed	holds
+2027-01-01T09:05:09Z	private-no-leak	run	d83c1a30	7423f1da91a5b438	exit 0, 13.1 s	holds
+2027-01-01T09:05:22Z	private-no-leak	sync	d83c1a30	7423f1da91a5b438	Round 3 fixes: pre-switch SpaceSwitch dismissal in archive/restore_archived_space, FolderEditor::space ownership, 20/20 mutations killed	holds
+2027-01-01T09:05:22Z	private-flow	run	d83c1a30	4256463f67acdf68	exit 0, 0.4 s	holds
+2027-01-01T09:05:22Z	private-flow	sync	d83c1a30	4256463f67acdf68	Round 3 fixes: pre-switch SpaceSwitch dismissal in archive/restore_archived_space, FolderEditor::space ownership, 20/20 mutations killed	holds
+2027-01-01T09:05:22Z	folder-app-flows	run	d83c1a30	ee6a0a5c96d152ab	exit 0, 1 s	holds
+2027-01-01T09:05:23Z	folder-app-flows	sync	d83c1a30	ee6a0a5c96d152ab	Round 3 fixes: pre-switch SpaceSwitch dismissal in archive/restore_archived_space, FolderEditor::space ownership, 20/20 mutations killed	holds
+2027-01-01T09:05:23Z	dark-screens	run	d83c1a30	e79a3b804554b908	exit 0, 4.9 s	holds
+2027-01-01T09:05:29Z	dark-screens	sync	d83c1a30	e79a3b804554b908	Round 3 fixes: pre-switch SpaceSwitch dismissal in archive/restore_archived_space, FolderEditor::space ownership, 20/20 mutations killed	holds
+2027-01-01T09:05:29Z	seam-sweep	run	d83c1a30	51e35bb0588bbadd	exit 0, 15.5 s	holds
+2027-01-01T09:05:44Z	seam-sweep	sync	d83c1a30	51e35bb0588bbadd	Round 3 fixes: pre-switch SpaceSwitch dismissal in archive/restore_archived_space, FolderEditor::space ownership, 20/20 mutations killed	holds
+2027-01-01T09:05:44Z	surface-coordinator-policy	run	d83c1a30	e5ad22ec86373366	exit 0, 2 s	holds
+2026-12-31T14:35:15Z	page-lifecycle-engine	add	99073118	a50ef7e3fa195b45	Reserved engine TabKey ranges (CLOSING, LINGERING, HELD, LINK_PREVIEW, hidden helpers) are disjoint; promote_tab and close_tab rekey or clear all per-tab engine tables and loading state; hold_tab on a missing page emits Busy(false); drop_jar and end_private purge only matching pending queues; event_tab_key purges all per-page event kinds while sparing global events; saves_nothing holds across hold/rekey for run/left/closing pages while lingering keeps downloads allowed; and handle_site_cdp_result schedules freeze only for non-playing held busy answers	unchecked
+2026-12-31T14:35:16Z	page-lifecycle-app	add	99073118	572874fbdb602add	Held pages preserve metadata, respect busy/LoadFailed/ANSWER_GRACE reaping, refuse cross-jar restore, and keep active downloads alive past close; QuickPreview and LinkPreview enforce jar matching on promote and isolate events from regular tabs; end_private closes previews, live tabs, and held pages before EndPrivate with zero leakage; rehome_pages recreates only visible mismatched-jar tabs; dropping one Space's jar spares other Spaces; agent run tabs sync RunTabs/RunLeft across close and undo; and late events for slept, closed, or released pages are ignored	unchecked
+2026-12-31T14:35:21Z	page-lifecycle-engine	run	99073118	a50ef7e3fa195b45	exit 0, 0.5 s	holds
+2026-12-31T14:35:22Z	page-lifecycle-app	run	99073118	572874fbdb602add	exit 0, 181.6 s	holds
+2026-12-31T14:40:21Z	page-lifecycle-engine	mutate	99073118	a50ef7e3fa195b45	killed 8, survived 1, invalid 0. 9 planted. Report in verify/mutation/page-lifecycle-engine.txt	killed 8 of 9
+2026-12-31T14:40:37Z	page-lifecycle-engine	run	99073118	9a9caeb2baa64fed	exit 0, 6.3 s	holds
+2026-12-31T14:42:02Z	page-lifecycle-engine	mutate	99073118	9a9caeb2baa64fed	killed 9, survived 0, invalid 0. 9 planted. Report in verify/mutation/page-lifecycle-engine.txt	killed 9 of 9
+2026-12-31T14:42:11Z	page-lifecycle-engine	sync	99073118	9a9caeb2baa64fed	added saves_nothing(CLOSING) and saves_nothing(lingering) assertions in #[cfg(test)] to kill 9/9 mutations	holds
+2026-12-31T14:46:10Z	page-lifecycle-app	mutate	99073118	572874fbdb602add	killed 7, survived 1, invalid 0. 8 planted. Report in verify/mutation/page-lifecycle-app.txt	killed 7 of 8
+2026-12-31T14:46:46Z	page-lifecycle-app	run	99073118	572874fbdb602add	exit 0, 26.6 s	holds
+2026-12-31T14:49:46Z	page-lifecycle-app	mutate	99073118	572874fbdb602add	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/page-lifecycle-app.txt	killed 8 of 8
+2026-12-31T14:50:07Z	engine-loading-and-scripts	run	99073118	cb63f534b723ca89	exit 0, 0.7 s	holds
+2026-12-31T14:50:07Z	engine-loading-and-scripts	sync	99073118	cb63f534b723ca89	added loading::closed assertions inside #[cfg(test)] in crates/engine/src/loading.rs	holds
+2026-12-31T14:50:08Z	page-lifecycle-engine	run	99073118	9a9caeb2baa64fed	exit 0, 0.3 s	holds
+2026-12-31T14:50:08Z	page-lifecycle-app	run	99073118	572874fbdb602add	exit 0, 1.5 s	holds
+2026-12-31T15:01:57Z	page-lifecycle-engine	amend	d13e4c23	d644a2283f480d66	was {"property":"Reserved engine TabKey ranges (CLOSING, LINGERING, HELD, LINK_PREVIEW, hidden helpers) are disjoint; promote_tab and close_tab rekey or clear all per-tab engine tables and loading state; hold_tab on a missing page emits Busy(false); drop_jar and end_private purge only matching pending queues; event_tab_key purges all per-page event kinds while sparing global events; saves_nothing holds across hold/rekey for run/left/closing pages while lingering keeps downloads allowed; and handle_site_cdp_result schedules freeze only for non-playing held busy answers","covers":"crates/engine/src/lib.rs,crates/engine/src/site_cdp.rs,crates/engine/src/loading.rs","command":"sh verify/cargo-test.sh -q -p lointain-engine --lib -- reserved_key_ranges run_tab_restrictions calls_and_per_tab_maps hold_tab_on_missing drop_jar_and_end_private lingering_page_silences event_tab_key_purges held_page_freeze_policy a_first_paint_is_told_from_the_rest","level":"bounded"} evidence: Round 1 F9: remove duplicate saves_nothing lines in lingering test and include existing closing_page_saves_nothing_while_lingering_page_can_finish_downloads; Round 1 F4: expand mutation suite to 12 edits	unchecked
+2026-12-31T15:01:57Z	page-lifecycle-app	amend	d13e4c23	c274c006594ab964	was {"property":"Held pages preserve metadata, respect busy/LoadFailed/ANSWER_GRACE reaping, refuse cross-jar restore, and keep active downloads alive past close; QuickPreview and LinkPreview enforce jar matching on promote and isolate events from regular tabs; end_private closes previews, live tabs, and held pages before EndPrivate with zero leakage; rehome_pages recreates only visible mismatched-jar tabs; dropping one Space's jar spares other Spaces; agent run tabs sync RunTabs/RunLeft across close and undo; and late events for slept, closed, or released pages are ignored","covers":"crates/app/src/held.rs,crates/app/src/sleep.rs,crates/app/src/jars.rs,crates/app/src/state/tabs.rs,crates/app/src/state/events.rs,crates/app/src/state/actions.rs","command":"sh verify/cargo-test.sh -q -p lointain --test engine_replay -- held_page_preserves_metadata held_page_edge_cases restoring_shelved_folder_or_reopening_tab late_events_for_released download_survives_held_page kept_link_swap_characterizes end_private_tears_down_live_held quick_preview_promoted_into_space rehome_pages_recreates_only dropping_one_spaces_jar closing_and_undoing_an_agent_run_tab && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- preview_events_replacement cleanup_parity_matrix late_auxiliary_events","level":"bounded"} evidence: Round 1 F4 & F10: split big sleeping_tabs tests into 6 focused tests, add folders.rs and agent_task.rs to covers, expand mutation suite to 15 edits targeting every test	unchecked
+2026-12-31T15:01:57Z	page-lifecycle-engine	run	d13e4c23	d644a2283f480d66	exit 0, 0.2 s	holds
+2026-12-31T15:01:57Z	page-lifecycle-app	run	d13e4c23	c274c006594ab964	exit 0, 0.5 s	holds
+2026-12-31T15:02:57Z	page-lifecycle-engine	mutate	d13e4c23	d644a2283f480d66	killed 12, survived 0, invalid 0. 12 planted. Report in verify/mutation/page-lifecycle-engine.txt	killed 12 of 12
+2026-12-31T15:05:17Z	page-lifecycle-app	mutate	d13e4c23	c274c006594ab964	killed 14, survived 1, invalid 0. 15 planted. Report in verify/mutation/page-lifecycle-app.txt	killed 14 of 15
+2026-12-31T15:09:47Z	page-lifecycle-app	mutate	d13e4c23	c274c006594ab964	killed 15, survived 0, invalid 0. 15 planted. Report in verify/mutation/page-lifecycle-app.txt	killed 15 of 15
+2026-12-31T15:09:55Z	page-lifecycle-engine	run	d13e4c23	d644a2283f480d66	exit 0, 0.3 s	holds
+2026-12-31T15:09:55Z	page-lifecycle-app	run	d13e4c23	c274c006594ab964	exit 0, 5.4 s	holds
+2026-12-31T15:19:24Z	page-lifecycle-engine	amend	2cfbd399	42105768c8af172c	was {"property":"Reserved engine TabKey ranges (CLOSING, LINGERING, HELD, LINK_PREVIEW, hidden helpers) are disjoint; promote_tab and close_tab rekey or clear all per-tab engine tables and loading state; hold_tab on a missing page emits Busy(false); drop_jar and end_private purge only matching pending queues; event_tab_key purges all per-page event kinds while sparing global events; saves_nothing holds across hold/rekey for run/left/closing pages while lingering keeps downloads allowed; and handle_site_cdp_result schedules freeze only for non-playing held busy answers","covers":"crates/engine/src/lib.rs,crates/engine/src/site_cdp.rs,crates/engine/src/loading.rs","command":"sh verify/cargo-test.sh -q -p lointain-engine --lib -- reserved_key_ranges run_tab_restrictions calls_and_per_tab_maps hold_tab_on_missing drop_jar_and_end_private lingering_page_silences event_tab_key_purges held_page_freeze_policy a_first_paint_is_told_from_the_rest closing_page_saves_nothing","level":"bounded"} evidence: Round 2 F1/F2: state known A4 exception explicitly in property text (Undo drops HELD_RUN_TABS without restoring RUN_TABS/LEFT_TABS) and include split known_bug_promote_tab test	unchecked
+2026-12-31T15:19:25Z	page-lifecycle-app	amend	2cfbd399	c274c006594ab964	was {"property":"Held pages preserve metadata, respect busy/LoadFailed/ANSWER_GRACE reaping, refuse cross-jar restore, and keep active downloads alive past close; QuickPreview and LinkPreview enforce jar matching on promote and isolate events from regular tabs; end_private closes previews, live tabs, and held pages before EndPrivate with zero leakage; rehome_pages recreates only visible mismatched-jar tabs; dropping one Space's jar spares other Spaces; agent run tabs sync RunTabs/RunLeft across close and undo; and late events for slept, closed, or released pages are ignored","covers":"crates/app/src/held.rs,crates/app/src/sleep.rs,crates/app/src/jars.rs,crates/app/src/state/tabs.rs,crates/app/src/state/events.rs,crates/app/src/state/actions.rs,crates/app/src/state/folders.rs,crates/app/src/agent_task.rs","command":"sh verify/cargo-test.sh -q -p lointain --test engine_replay -- held_page_preserves_metadata held_page_edge_cases restoring_shelved_folder_or_reopening_tab late_events_for_released download_survives_held_page kept_link_swap_characterizes end_private_tears_down_live_held quick_preview_promoted_into_space rehome_pages_recreates_only dropping_one_spaces_jar closing_and_undoing_an_agent_run_tab && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- preview_events_replacement cleanup_parity_ late_events_for_slept_tab late_site_info_and_nav_history late_find_link_status_and_busy","level":"bounded"} evidence: Round 2 F1/F2: state known A2/A3/A4 exceptions explicitly in property text (kept-link swap recovery/metadata leaks, put_to_sleep leftovers, reopened private download leak, finished-run Undo RunLeft drop) and update command for split known_bug_* tests	unchecked
+2026-12-31T15:19:25Z	page-lifecycle-engine	run	2cfbd399	42105768c8af172c	exit 0, 0.6 s	holds
+2026-12-31T15:20:39Z	page-lifecycle-engine	mutate	2cfbd399	42105768c8af172c	killed 12, survived 0, invalid 0. 12 planted. Report in verify/mutation/page-lifecycle-engine.txt	killed 12 of 12
+2026-12-31T15:20:48Z	page-lifecycle-app	run	2cfbd399	c274c006594ab964	exit 0, 29 s	holds
+2026-12-31T15:24:47Z	page-lifecycle-app	mutate	2cfbd399	c274c006594ab964	killed 15, survived 0, invalid 0. 15 planted. Report in verify/mutation/page-lifecycle-app.txt	killed 15 of 15
+2026-12-31T15:24:56Z	page-lifecycle-engine	run	2cfbd399	42105768c8af172c	exit 0, 0.7 s	holds
+2026-12-31T15:24:57Z	page-lifecycle-app	run	2cfbd399	c274c006594ab964	exit 0, 1.2 s	holds
+2026-12-31T15:31:12Z	page-lifecycle-app	amend	f312f65c	c274c006594ab964	was {"property":"Held pages preserve metadata, respect busy/LoadFailed/ANSWER_GRACE reaping, refuse cross-jar restore, clear nav on kept-link Undo (known bugs: kept-link swap leaks zoom/secure/pending in A2 and failed-newer-page recovery in A3), and keep download rows and Retry jars alive past close; QuickPreview and LinkPreview enforce jar matching on promote and isolate events; end_private closes previews, live tabs, and held pages before EndPrivate and isolates normal state while private is closed (known bug, PR A4: reopening a fresh private session lets an ended session's download reappear); rehome_pages recreates only visible mismatched-jar tabs; dropping one Space's jar spares other Spaces; active agent runs sync RunTabs and emit RunLeft before RunTabs removal (known bug, PR A4: Undo on a finished run drops RunLeft/RunTabs); put_to_sleep clears page maps (known bug, PR A2: leaves transient_download_tabs and hint_questions); and late events for slept, closed, or released pages are ignored","covers":"crates/app/src/held.rs,crates/app/src/sleep.rs,crates/app/src/jars.rs,crates/app/src/state/tabs.rs,crates/app/src/state/events.rs,crates/app/src/state/actions.rs,crates/app/src/state/folders.rs,crates/app/src/agent_task.rs","command":"sh verify/cargo-test.sh -q -p lointain --test engine_replay -- held_pages::held_page_preserves_metadata held_pages::held_page_edge_cases held_pages::restoring_shelved_folder_or_reopening_tab held_pages::late_events_for_released held_pages::download_survives_held_page held_pages::kept_link_swap_clears_nav_on_undo held_pages::known_bug_kept_link_swap_leaks_newer_zoom_secure_and_pending held_pages::known_bug_undo_leaves_the_error_screen_over_a_restored_kept_link incognito::end_private_tears_down_live_held incognito::known_bug_reopening_private_session_leaks_prior_sessions_download space_jars::quick_preview_promoted_into_space space_jars::rehome_pages_recreates_only space_jars::dropping_one_spaces_jar agent_pages::closing_and_undoing_an_agent_run_tab agent_pages::known_bug_undo_drops_finished_agent_run_tab_from_run_left_and_run_tabs && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- link_preview::preview_events_replacement sleeping_tabs::cleanup_parity_ sleeping_tabs::known_bug_put_to_sleep_leaves_transient_download_and_hint_questions sleeping_tabs::late_events_for_slept_tab sleeping_tabs::late_site_info_and_nav_history sleeping_tabs::late_find_link_status_and_busy","level":"bounded"} evidence: Round 3 F2/F4: reassign failed-newer-page recovery P0 to A2 and note hinted survives sleep and clears in forget_tab	unchecked
+2026-12-31T15:31:12Z	page-lifecycle-app	run	f312f65c	c274c006594ab964	exit 101, 28.1 s	broken
+2026-12-31T15:32:12Z	page-lifecycle-app	run	f312f65c	c274c006594ab964	exit 0, 5.8 s	holds

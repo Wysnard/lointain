@@ -1083,22 +1083,14 @@ impl State {
             self.engine.send(Command::PageMenuCancel { req: ctx.req });
             return false;
         }
+        if !self.prepare_open(crate::surfaces::Surface::PageMenu, tx) {
+            self.engine.send(Command::PageMenuCancel { req: ctx.req });
+            return false;
+        }
         // Cancel any previous pending page menu callback cleanly before replacing it.
         if let Some(prev) = self.page_menu.take() {
             self.engine.send(Command::PageMenuCancel { req: prev.ctx.req });
         }
-        // Close competing transient overlays (bar, confirm, switcher, sidebar tab menu, zoom, nav history, hover).
-        if self.bar.open {
-            self.close_bar(tx);
-        }
-        self.close_link_preview_quiet();
-        self.peek.hide_now();
-        self.dismiss_confirm_quiet();
-        self.dismiss_tab_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        self.close_zoom_popover();
-        self.close_nav_history();
-        self.hover_preview.dismiss_hard();
 
         // Sync zoom snapshot from CEF if present.
         if ctx.zoom_percent > 0 {

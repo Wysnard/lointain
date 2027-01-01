@@ -98,15 +98,24 @@ impl State {
     }
 
     /// Opens the inline folder create or rename editor in the sidebar and focuses its text input.
+    /// Re-triggering the exact same open editor keeps its draft intact; opening a different folder
+    /// editor commits any non-empty open draft first so nothing is lost silently.
     pub fn start_folder_editor(&mut self, folder: Option<FolderId>, section: Section, initial_tabs: Vec<TabId>, tx: &mut Tx) {
-        self.hover_preview.dismiss_hard();
-        self.dismiss_tab_menu_quiet();
-        self.dismiss_page_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        self.renaming = None;
-        self.clear_new_space();
-        self.close_appearance_picker();
-        self.close_site_info();
+        if !self.prepare_open(crate::surfaces::Surface::FolderEditor, tx) {
+            return;
+        }
+        if let Some(cur) = &self.folder_editor {
+            if cur.space == self.b.active_space
+                && cur.folder == folder
+                && cur.section == section
+                && cur.initial_tabs == initial_tabs
+            {
+                tx.focus_when_shown("folder-editor-input", false);
+                tx.animated();
+                return;
+            }
+            self.commit_folder_editor_quiet(false, false, false);
+        }
         if !self.sidebar && !self.peek.is_visible() {
             self.sidebar = true;
             self.sidebar_anim = None;
@@ -119,6 +128,7 @@ impl State {
         input.set_selection(0, initial_text.len());
         input.focused = true;
         self.folder_editor = Some(FolderEditor {
+            space: self.b.active_space,
             folder,
             section,
             initial_tabs,
@@ -140,68 +150,15 @@ impl State {
             tx.focus("folder-editor-input", false);
             return false;
         }
-        let sp = self.b.active_space;
-        let is_private = self.b.current().private;
-        let origins: Vec<crate::drag::MovedTabOrigin> = if ed.folder.is_none() && !ed.initial_tabs.is_empty() {
-            let cur = self.b.current();
-            ed.initial_tabs
-                .iter()
-                .filter_map(|&tid| {
-                    let (placement, index) = cur.placement_of(tid)?;
-                    let fallback_section = if cur.is_preserved(tid) { Section::Kept } else { Section::Regular };
-                    Some(crate::drag::MovedTabOrigin { tab: tid, placement, index, fallback_section })
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
-        let initial_set: HashSet<TabId> = ed.initial_tabs.iter().copied().collect();
-        let splits: Vec<lointain_core::Split> = if ed.folder.is_none() && !ed.initial_tabs.is_empty() {
-            self.b
-                .current()
-                .splits
-                .iter()
-                .copied()
-                .filter(|s| initial_set.contains(&s.a) || initial_set.contains(&s.b))
-                .collect()
-        } else {
-            Vec::new()
-        };
-        let snap = self.snapshot_undo("Folder saved", None);
-        let res = match ed.folder {
-            Some(fid) => self.b.rename_folder(sp, fid, name).map(|_| fid),
-            None => {
-                let res = self.b.create_folder(sp, name, ed.section, &ed.initial_tabs);
-                if res.is_ok() {
-                    for &tid in &ed.initial_tabs {
-                        let _ = self.b.unsplit(tid);
-                    }
-                }
-                res
-            }
-        };
-        match res {
-            Ok(fid) => {
+        match self.apply_folder_editor(&ed, true, false) {
+            Ok(Some(fid)) => {
                 self.folder_editor = None;
-                self.clear_tab_selection();
-                if ed.folder.is_none() && !origins.is_empty() {
-                    self.undo = Some(crate::drag::Undo {
-                        kind: crate::drag::UndoKind::BulkCreateFolder {
-                            space: sp,
-                            folder: fid,
-                            private: is_private,
-                            origins,
-                            splits,
-                        },
-                        note: "Folder saved".into(),
-                        landed: None,
-                    });
-                } else {
-                    self.undo = Some(snap);
-                }
-                self.notify_undo("Folder saved");
-                self.dirty = true;
                 tx.scroll_into_view(format!("folder-{}", fid.0));
+                tx.animated();
+                true
+            }
+            Ok(None) => {
+                self.folder_editor = None;
                 tx.animated();
                 true
             }
@@ -221,6 +178,117 @@ impl State {
         }
     }
 
+    /// Quietly commits a valid non-empty folder edit before replacing the editor with another
+    /// surface (sharing [`Self::apply_folder_editor`] so bulk-create Undo and unsplit stay exact).
+    /// Empty drafts cancel silently.
+    /// - When `keep_selection` is true (e.g. opening `TabMenu` on a multi-tab selection), preserves
+    ///   `tab_selection` so the menu still targets the selected tabs.
+    /// - When `keep_on_duplicate` is true (same-Space transitions that do not take the sidebar text
+    ///   field, such as `Bar` or `TabSwitch`), keeps the editor and its typed draft + inline error
+    ///   open on `DuplicateFolderName` so neither the typed name nor selected tabs are lost.
+    /// - Otherwise (`SpaceSwitch` or competing sidebar editor/popover), closes the editor and posts
+    ///   `"Name not changed — “{name}” already exists"` (rename) or `"Folder not saved — “{name}”
+    ///   already exists"` (new folder).
+    /// - When `space_changed_note` is true (crossing `Boundary::SpaceSwitch`), says
+    ///   `"Folder saved in <Space>"` so the notice names which Space received the folder.
+    pub(crate) fn commit_folder_editor_quiet(&mut self, keep_selection: bool, keep_on_duplicate: bool, space_changed_note: bool) {
+        let Some(mut ed) = self.folder_editor.take() else { return };
+        let name = ed.input.text.trim();
+        if name.is_empty() {
+            return;
+        }
+        if let Err(lointain_core::Refused::DuplicateFolderName) = self.apply_folder_editor(&ed, !keep_selection, space_changed_note) {
+            if keep_on_duplicate {
+                ed.error = Some("Choose a different folder name.".into());
+                self.folder_editor = Some(ed);
+            } else if ed.folder.is_some() {
+                self.notify(format!("Name not changed — “{name}” already exists"));
+            } else {
+                self.notify(format!("Folder not saved — “{name}” already exists"));
+            }
+        }
+    }
+
+    /// Shared core for [`Self::commit_folder_editor`] and [`Self::commit_folder_editor_quiet`].
+    /// Always saves into `ed.space` (never a newly switched Space).
+    /// Returns `Ok(Some(fid))` when created/renamed, `Ok(None)` when renaming to the same name.
+    fn apply_folder_editor(
+        &mut self,
+        ed: &FolderEditor,
+        clear_selection: bool,
+        space_changed_note: bool,
+    ) -> Result<Option<FolderId>, lointain_core::Refused> {
+        let name = ed.input.text.trim();
+        let sp = ed.space;
+        let Some(cur) = self.b.space(sp) else {
+            return Err(lointain_core::Refused::NoSuchSpace);
+        };
+        if let Some(fid) = ed.folder
+            && cur.folder(fid).is_some_and(|f| f.name == name)
+        {
+            return Ok(None);
+        }
+        let is_private = cur.private;
+        let space_name = cur.name.clone();
+        let origins: Vec<crate::drag::MovedTabOrigin> = if ed.folder.is_none() && !ed.initial_tabs.is_empty() {
+            ed.initial_tabs
+                .iter()
+                .filter_map(|&tid| {
+                    let (placement, index) = cur.placement_of(tid)?;
+                    let fallback_section = if cur.is_preserved(tid) { Section::Kept } else { Section::Regular };
+                    Some(crate::drag::MovedTabOrigin { tab: tid, placement, index, fallback_section })
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let initial_set: HashSet<TabId> = ed.initial_tabs.iter().copied().collect();
+        let splits: Vec<lointain_core::Split> = if ed.folder.is_none() && !ed.initial_tabs.is_empty() {
+            cur.splits
+                .iter()
+                .copied()
+                .filter(|s| initial_set.contains(&s.a) || initial_set.contains(&s.b))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let note = if space_changed_note { format!("Folder saved in {space_name}") } else { "Folder saved".to_string() };
+        let snap = self.snapshot_undo(&note, None);
+        let fid = match ed.folder {
+            Some(fid) => self.b.rename_folder(sp, fid, name).map(|_| fid)?,
+            None => {
+                let fid = self.b.create_folder(sp, name, ed.section, &ed.initial_tabs)?;
+                for &tid in &ed.initial_tabs {
+                    let _ = self.b.unsplit(tid);
+                }
+                fid
+            }
+        };
+        if clear_selection {
+            self.clear_tab_selection();
+        } else {
+            self.prune_tab_selection();
+        }
+        if ed.folder.is_none() && !origins.is_empty() {
+            self.undo = Some(crate::drag::Undo {
+                kind: crate::drag::UndoKind::BulkCreateFolder {
+                    space: sp,
+                    folder: fid,
+                    private: is_private,
+                    origins,
+                    splits,
+                },
+                note: note.clone(),
+                landed: None,
+            });
+        } else {
+            self.undo = Some(snap);
+        }
+        self.notify_undo(note);
+        self.dirty = true;
+        Ok(Some(fid))
+    }
+
     pub fn cancel_folder_editor(&mut self) {
         self.folder_editor = None;
     }
@@ -228,23 +296,21 @@ impl State {
     /// Starts inline Space rename in the sidebar header for the current normal Space, preselecting
     /// its existing name and focusing the input.
     pub fn start_space_rename(&mut self, sid: SpaceId, tx: &mut Tx) {
-        if self.b.in_private() || sid != self.b.active_space {
+        if self.b.in_private() || sid != self.b.active_space || !self.b.space(sid).is_some_and(|s| !s.private) {
             return;
         }
-        let Some(sp) = self.b.space(sid).filter(|s| !s.private) else {
+        if !self.prepare_open(crate::surfaces::Surface::Renaming, tx) {
+            return;
+        }
+        if self.renaming.as_ref().is_some_and(|(id, _)| *id == sid) {
+            tx.focus_when_shown("space-rename-input", false);
+            tx.animated();
+            return;
+        }
+        let Some(sp) = self.b.space(sid).filter(|s| !s.private && sid == self.b.active_space) else {
             return;
         };
         let current_name = sp.name.clone();
-        self.hover_preview.dismiss_hard();
-        self.dismiss_tab_menu_quiet();
-        self.dismiss_page_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.close_zoom_popover();
-        self.close_nav_history();
-        self.folder_editor = None;
-        self.clear_new_space();
         if !self.sidebar && !self.peek.is_visible() {
             self.sidebar = true;
             self.sidebar_anim = None;
@@ -316,9 +382,9 @@ impl State {
         ok
     }
 
-    /// Commits an active inline Space rename on outside click / focus loss when the trimmed name is
-    /// valid, or cleanly cancels edit mode without changing the Space name if empty or stale.
-    pub fn commit_space_rename_from_blur(&mut self, tx: &mut Tx) {
+    /// Shared quiet commit-or-cancel core for [`Self::commit_space_rename_from_blur`] and
+    /// [`crate::surfaces`] inline-editor replacement.
+    pub(crate) fn commit_space_rename_quiet(&mut self) {
         self.renaming_focused = false;
         let Some((sid, edit)) = self.renaming.take() else { return };
         if !self.b.in_private()
@@ -328,6 +394,16 @@ impl State {
         {
             self.rename_space_to(sid, &edit.text);
         }
+    }
+
+    /// Commits an active inline Space rename on outside click / focus loss when the trimmed name is
+    /// valid, or cleanly cancels edit mode without changing the Space name if empty or stale.
+    pub fn commit_space_rename_from_blur(&mut self, tx: &mut Tx) {
+        if self.renaming.is_none() {
+            self.renaming_focused = false;
+            return;
+        }
+        self.commit_space_rename_quiet();
         tx.animated();
     }
 
@@ -349,17 +425,9 @@ impl State {
     /// Starts inline New Space creation in the sidebar header (opened by footer `+`).
     /// Creates no Space until committed so Escape or blur leaves zero phantom Spaces.
     pub fn start_new_space(&mut self, tx: &mut Tx) {
-        self.hover_preview.dismiss_hard();
-        self.dismiss_tab_menu_quiet();
-        self.dismiss_page_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.close_zoom_popover();
-        self.close_nav_history();
-        self.folder_editor = None;
-        self.renaming = None;
-        self.renaming_focused = false;
+        if !self.prepare_open(crate::surfaces::Surface::CreatingSpace, tx) {
+            return;
+        }
         if !self.sidebar && !self.peek.is_visible() {
             self.sidebar = true;
             self.sidebar_anim = None;
@@ -385,18 +453,8 @@ impl State {
             return false;
         };
         self.clear_new_space();
-        self.link_status.clear();
-        self.close_link_preview_quiet();
-        self.hover_preview.dismiss_hard();
-        self.dismiss_tab_menu_quiet();
-        self.dismiss_page_menu_quiet();
-        crate::switcher::dismiss_quiet(self);
-        self.close_appearance_picker();
-        self.close_site_info();
-        self.close_zoom_popover();
-        self.close_nav_history();
+        self.dismiss_for_boundary(crate::surfaces::Boundary::SpaceSwitch);
         self.tab_selection.reset_all();
-        self.private_info_open = false;
         self.end_armed = None;
         self.b.new_space(&clean);
         crate::spaces_footer::reveal_active(self);
@@ -757,8 +815,8 @@ impl State {
         if self.b.current().folder(fid).is_none() {
             return;
         }
-        if !self.bar.open {
-            self.open_bar(BarMode::NewTab, tx);
+        if (!self.bar.open || self.bar.mode == BarMode::Find) && !self.try_open_bar(BarMode::NewTab, tx) {
+            return;
         }
         self.enter_folder_scope(fid);
         tx.instant();
@@ -769,10 +827,10 @@ impl State {
         if self.b.current().folder(fid).is_none() {
             return;
         }
-        self.colour_folder = Some(fid);
-        if !self.bar.open {
-            self.open_bar(BarMode::NewTab, tx);
+        if (!self.bar.open || self.bar.mode == BarMode::Find) && !self.try_open_bar(BarMode::NewTab, tx) {
+            return;
         }
+        self.colour_folder = Some(fid);
         self.enter_command_scope(CommandScope::FolderColour);
         tx.instant();
     }
