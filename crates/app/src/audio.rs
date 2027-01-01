@@ -169,6 +169,8 @@ impl AudioState {
         for (set, on) in [(&mut self.playing, sound.playing), (&mut self.tab_muted, sound.muted), (&mut self.tab_unmuted_override, sound.unmuted)] {
             if on {
                 set.insert(id);
+            } else {
+                set.remove(&id);
             }
         }
         self.applied_muted.insert(id, true);

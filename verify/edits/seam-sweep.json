@@ -549,13 +549,13 @@
   "file": "crates/app/src/audio.rs",
   "find": "            self.forget_tab(id);",
   "replace": "            { let _ = (&(id),); };",
-  "why": "crates/app/src/audio.rs:193 self.forget_tab(id) does nothing"
+  "why": "crates/app/src/audio.rs:195 self.forget_tab(id) does nothing"
  },
  {
   "file": "crates/app/src/audio.rs",
   "find": "            self.engine.send(Command::SetAudioMuted { tab: id.0, muted: desired });",
   "replace": "            { let _ = (&(Command::SetAudioMuted { tab: id.0, muted: desired }),); };",
-  "why": "crates/app/src/audio.rs:223 self.engine.send(Command::SetAudioMuted { tab: id.0, muted: desired }) does nothing"
+  "why": "crates/app/src/audio.rs:225 self.engine.send(Command::SetAudioMuted { tab: id.0, muted: desired }) does nothing"
  },
  {
   "file": "crates/app/src/bar.rs",

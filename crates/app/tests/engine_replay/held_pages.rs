@@ -1027,6 +1027,8 @@ fn kept_link_swap_clears_newer_zoom_secure_and_pending() {
     settle(&mut rt);
     deliver(&mut rt, &replay, Event::Loading { tab: t.0, loading: false, back: false, forward: true, secure: true });
     deliver(&mut rt, &replay, Event::Zoom { tab: t.0, percent: 150, can_in: true, can_out: true });
+    deliver(&mut rt, &replay, Event::Audio { tab: t.0, playing: true });
+    rt.state.toggle_tab_mute(t);
     rt.state.pages.mark_transient_download(t);
     rt.state.pages.record_hint_question(999, t);
     rt.update(|s, tx| {
@@ -1039,6 +1041,17 @@ fn kept_link_swap_clears_newer_zoom_secure_and_pending() {
     assert_eq!(rt.state.find.found, Some(lointain::find::Found { count: 4, active: 2 }));
     rt.state.navigate_active("https://kept.example/pending");
     settle(&mut rt);
+    // Seed newer page's icon and hover-preview thumbnail right before Undo (after `navigate_active`)
+    // so `give_page` itself must clear them when restoring the iconless, silent, unmuted draft.
+    let newer_px = rune::Pixels::from_rgba(1, 1, vec![11, 22, 33, 255]);
+    let newer_nav_gen = rt.state.hover_preview.nav_gen(t);
+    let newer_url = rt.state.b.tab(t).unwrap().url.clone();
+    rt.state.favicons.insert(t, newer_px.clone());
+    rt.state.favicon_origin.insert(t, "https://newer-site.example".into());
+    rt.state.hover_preview.cache.insert(t, newer_url.clone(), newer_nav_gen, newer_px, 4);
+    assert!(rt.state.audio.is_playing(t) && rt.state.audio.is_tab_muted(t));
+    assert!(rt.state.favicons.contains_key(&t) && rt.state.favicon_origin.contains_key(&t));
+    assert!(rt.state.hover_preview.cache.peek(t, &newer_url, newer_nav_gen).is_some());
     // Set hovered link status right before Undo (after opening Find / navigating) so `hold_or_close`
     // itself is what clears it.
     rt.state.link_status.active = Some(lointain::link_status::ActiveStatus {
@@ -1072,6 +1085,17 @@ fn kept_link_swap_clears_newer_zoom_secure_and_pending() {
     if rt.state.find.found.is_some() {
         leaked.push("find.found");
     }
+    if rt.state.audio.is_playing(t) || rt.state.audio.is_tab_muted(t) {
+        leaked.push("audio");
+    }
+    if rt.state.favicons.contains_key(&t) || rt.state.favicon_origin.contains_key(&t) {
+        leaked.push("favicon");
+    }
+    if rt.state.hover_preview.cache.peek(t, &newer_url, newer_nav_gen).is_some()
+        || rt.state.hover_preview.nav_gen(t) == newer_nav_gen
+    {
+        leaked.push("hover_preview");
+    }
     assert!(
         leaked.is_empty(),
         "kept-link Undo swap must clear all newer page metadata atomically; leaked: {leaked:?}"
@@ -1098,6 +1122,7 @@ fn undo_clears_error_screen_over_a_restored_kept_link() {
     let (mut rt, replay) = live();
     let draft_url = "https://kept-fail.example/draft";
     let t = open(&mut rt, draft_url);
+    deliver(&mut rt, &replay, Event::Title(t.0, "Draft comment".into()));
     deliver(&mut rt, &replay, Event::Loaded(t.0));
     let visits_before = rt.state.history.iter().find(|e| e.url == draft_url).map(|e| e.visits).unwrap_or(0);
     assert_eq!(visits_before, 1, "initial draft load recorded 1 visit");
@@ -1114,13 +1139,35 @@ fn undo_clears_error_screen_over_a_restored_kept_link() {
     // Chromium reports the failed address while on the error page, marking an owed visit (`visit_owed`).
     deliver(&mut rt, &replay, Event::Url(t.0, "https://kept-fail.example/broken".into()));
     assert!(rt.state.is_recovery_tab(t), "newer reopened page entered recovery state");
+    let failed_texts = texts(&rt);
+    assert!(
+        failed_texts.iter().any(|s| s.contains("This page didn\u{2019}t load")),
+        "drawn view shows recovery heading before Undo: {failed_texts:?}"
+    );
 
-    let sent = sent_by(&mut rt, &replay, |rt| undo(rt));
+    let sent = sent_by(&mut rt, &replay, |rt| {
+        assert_eq!(rt.state.visible_toast().and_then(|t| t.action.clone()), Some(lointain_core::toast::ToastAction::Undo), "Undo is on offer");
+        assert!(rt.state.can_undo_move(), "and can run");
+        rt.update(|s, tx| {
+            s.undo_move();
+            tx.instant();
+        });
+    });
     assert!(sent.contains(&Command::CloseTab(t.0)), "failed newer page is closed (not held): {sent:?}");
     assert!(sent.contains(&Command::PromoteTab { from: HELD_BASE + 1, to: t.0 }), "held draft page is promoted back: {sent:?}");
     assert!(
         !rt.state.is_recovery_tab(t) && !rt.state.pages.is_failed(t),
         "Undo must clear the newer failed page's recovery screen when promoting the held draft"
+    );
+    let restored_texts = texts(&rt);
+    assert!(
+        !restored_texts.iter().any(|s| s.contains("This page didn\u{2019}t load")),
+        "drawn view must not show recovery heading after Undo restores the held draft: {restored_texts:?}"
+    );
+    let row_texts = tab_row_texts(&rt, t.0);
+    assert!(
+        row_texts.iter().any(|s| s.contains("Draft comment")),
+        "drawn sidebar row must show the restored draft's title after Undo: {row_texts:?}"
     );
 
     // When the restored draft subsequently reports `Event::Loaded`, the discarded failed page's
@@ -1158,7 +1205,14 @@ fn undo_cancels_pending_sleep_on_replaced_kept_link() {
 
     // Press Undo within the 2-second snapshot window: `give_page` -> `sleep.woke(t)` must cancel
     // the newer page's pending sleep (`snapping` and `asked`).
-    let sent = sent_by(&mut rt, &replay, |rt| undo(rt));
+    let sent = sent_by(&mut rt, &replay, |rt| {
+        assert_eq!(rt.state.visible_toast().and_then(|t| t.action.clone()), Some(lointain_core::toast::ToastAction::Undo), "Undo is on offer");
+        assert!(rt.state.can_undo_move(), "and can run");
+        rt.update(|s, tx| {
+            s.undo_move();
+            tx.instant();
+        });
+    });
     assert!(sent.contains(&Command::PromoteTab { from: HELD_BASE + 1, to: t.0 }), "held draft is promoted back: {sent:?}");
     assert!(rt.state.pages.is_live(t), "restored draft is live");
     assert!(!rt.state.sleep.is_snapping(t), "Undo must cancel the newer page's pending sleep snapshot");

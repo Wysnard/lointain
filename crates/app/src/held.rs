@@ -361,8 +361,23 @@ impl State {
             t.title = h.title;
             t.loading = h.loading;
         }
-        self.favicons.extend(h.icon.map(|i| (id, i)));
-        self.favicon_origin.extend(h.icon_origin.map(|o| (id, o)));
+        match h.icon {
+            Some(i) => {
+                self.favicons.insert(id, i);
+            }
+            None => {
+                self.favicons.remove(&id);
+            }
+        }
+        match h.icon_origin {
+            Some(o) => {
+                self.favicon_origin.insert(id, o);
+            }
+            None => {
+                self.favicon_origin.remove(&id);
+            }
+        }
+        self.hover_preview.on_tab_navigated(id);
         self.sleep.woke(id);
         self.audio.restore_sound(id, h.sound);
         self.sync_tab_audio_mute(id);

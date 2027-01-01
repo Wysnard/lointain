@@ -136,5 +136,23 @@
     "find": "            self.note_page_jar(id, made_in);\n            self.pages.set_secure(id, secure);\n            self.engine.send(Command::PromoteTab { from, to: id.0 });",
     "replace": "            self.note_page_jar(id, made_in);\n            self.engine.send(Command::PromoteTab { from, to: id.0 });",
     "why": "promote_page drops promoted preview's secure lock"
+  },
+  {
+    "file": "crates/app/src/audio.rs",
+    "find": "            if on {\n                set.insert(id);\n            } else {\n                set.remove(&id);\n            }",
+    "replace": "            if on {\n                set.insert(id);\n            }",
+    "why": "restore_sound leaves newer page's speaker icon and mute on a silent restored draft"
+  },
+  {
+    "file": "crates/app/src/held.rs",
+    "find": "        self.hover_preview.on_tab_navigated(id);\n        self.sleep.woke(id);",
+    "replace": "        self.sleep.woke(id);",
+    "why": "give_page leaves newer page's hover preview thumbnail on the restored draft"
+  },
+  {
+    "file": "crates/app/src/held.rs",
+    "find": "            None => {\n                self.favicons.remove(&id);\n            }",
+    "replace": "            None => {}",
+    "why": "give_page leaves newer page's favicon when restored draft had none"
   }
 ]
