@@ -8706,3 +8706,8 @@ ts	id	event	commit	hash	note	result
 2027-01-01T11:13:15Z	agent-held-press	mutate	24addac4	bdd1f941a4bbd32b	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/agent-held-press.txt	killed 5 of 5
 2027-01-01T11:13:15Z	agent-run-tokens	run	24addac4	a2715db799c75703	exit 0, 65.7 s	holds
 2027-01-01T11:27:27Z	agent-run-tokens	mutate	24addac4	a2715db799c75703	killed 27, survived 0, invalid 0. 27 planted. Report in verify/mutation/agent-run-tokens.txt	killed 27 of 27
+2027-01-01T11:32:01Z	agent-policy-core	run	8aa47dd5	bfcbb04e9d69fa40	exit 0, 0.9 s	holds
+2027-01-01T11:34:43Z	agent-policy-core	mutate	8aa47dd5	bfcbb04e9d69fa40	killed 19, survived 0, invalid 0. 19 planted. Report in verify/mutation/agent-policy-core.txt	killed 19 of 19
+2027-01-01T11:34:44Z	agent-security-gates	run	8aa47dd5	d7fb2d6b47da2b1c	exit 0, 45.1 s	holds
+2027-01-01T11:41:25Z	agent-security-gates	mutate	8aa47dd5	d7fb2d6b47da2b1c	killed 18, survived 0, invalid 0. 18 planted. Report in verify/mutation/agent-security-gates.txt	killed 18 of 18
+2027-01-01T11:41:25Z	agent-policy-core	run	8aa47dd5	bfcbb04e9d69fa40	exit 0, 1.3 s	holds

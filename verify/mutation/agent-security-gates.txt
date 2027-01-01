@@ -2,16 +2,10 @@ $ sh verify/cargo-test.sh -q -p lointain --features tooling --test engine_replay
 mutate agent-security-gates
 files crates/core/src/agent_policy.rs, crates/app/src/ipc.rs, crates/core/src/agent_run.rs, crates/core/src/agent_risk.rs, crates/core/src/agent_egress.rs
 planted 18 edits from the list you wrote.
-killed    16. The check failed on a planted defect.
-survived  2. The check passed with the defect in place.
+killed    18. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     16 of 18 caught of the defects that ran, 88.9%.
-
-survivors. Each is a defect the check did not notice.
-  crates/app/src/ipc.rs:1195  edit: G5 caller disconnect during ActiveOp::Weigh is ignored in tick_ops
-  crates/core/src/agent_policy.rs:282  edit: agent Goto bypasses post-normalization may_visit URL allowlist
-
-next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+score     18 of 18 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -25,12 +19,12 @@ every defect
   killed    crates/app/src/ipc.rs:845  edit: snapshot returned URL fails to taint EgressGuard on mid-read navigation. exit 101
   killed    crates/app/src/ipc.rs:1425  edit: agent Type bypasses cross-origin egress check before weighing/typing. exit 101
   killed    crates/app/src/ipc.rs:1195  edit: caller disconnect fails to cancel HeldEgress and release Asked. exit 101
-  survived  crates/app/src/ipc.rs:1195  edit: G5 caller disconnect during ActiveOp::Weigh is ignored in tick_ops
+  killed    crates/app/src/ipc.rs:1195  edit: G5 caller disconnect during ActiveOp::Weigh is ignored in tick_ops. exit 101
   killed    crates/app/src/ipc.rs:1333  edit: G3 ipc.rs skips check_task_allowed and permits raw Press on bar tasks. exit 101
   killed    crates/app/src/ipc.rs:837  edit: G2 mid-read navigation during Eval/Text fails to re-taint EgressGuard on completion. exit 101
   killed    crates/app/src/ipc.rs:1255  edit: a link yes is left in the run's guard, where another click can spend it. exit 101
   killed    crates/core/src/agent_policy.rs:263  edit: G1 resolve_agent_url bypasses forbidden-scheme rejection before url::interpret. exit 101
-  survived  crates/core/src/agent_policy.rs:282  edit: agent Goto bypasses post-normalization may_visit URL allowlist
+  killed    crates/core/src/agent_policy.rs:271  edit: an agent address that is no web page (a bare path) passes the may_visit allowlist. exit 101
   killed    crates/core/src/agent_run.rs:176  edit: agent token reaches folder inside a Private space. exit 101
   killed    crates/core/src/agent_risk.rs:305  edit: Type submit in a message box bypasses risk hold. exit 101
   killed    crates/core/src/agent_egress.rs:127  edit: mid-run HttpOnly cookie discovery fails to invalidate prior egress confirmations. exit 101

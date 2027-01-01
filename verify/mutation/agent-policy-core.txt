@@ -2,15 +2,10 @@ $ sh verify/cargo-test.sh -q -p lointain-core --lib agent_policy::
 mutate agent-policy-core
 files crates/core/src/agent_policy.rs
 planted 19 edits from the list you wrote.
-killed    18. The check failed on a planted defect.
-survived  1. The check passed with the defect in place.
+killed    19. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     18 of 19 caught of the defects that ran, 94.7%.
-
-survivors. Each is a defect the check did not notice.
-  crates/core/src/agent_policy.rs:253  edit: G1 non-blank about: schemes (about:srcdoc) slip past has_forbidden_agent_scheme
-
-next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+score     19 of 19 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -24,7 +19,7 @@ every defect
   killed    crates/core/src/agent_policy.rs:178  edit: G3 bar-task raw Press refusal is bypassed. exit 101
   killed    crates/core/src/agent_policy.rs:186  edit: check_tab_limit off-by-one allows 101 tabs in a run. exit 101
   killed    crates/core/src/agent_policy.rs:245  edit: G1 non-http authority schemes (chrome://, file://, ftp://) slip past has_forbidden_agent_scheme. exit 101
-  survived  crates/core/src/agent_policy.rs:253  edit: G1 non-blank about: schemes (about:srcdoc) slip past has_forbidden_agent_scheme
+  killed    crates/core/src/agent_policy.rs:253  edit: G1 non-blank about: schemes (about:srcdoc) slip past has_forbidden_agent_scheme. exit 101
   killed    crates/core/src/agent_policy.rs:255  edit: G1 non-authority dangerous schemes (javascript:, data:, blob:) slip past has_forbidden_agent_scheme. exit 101
   killed    crates/core/src/agent_policy.rs:196  edit: G2 raw IPC Eval is excluded from is_agent_read egress tainting. exit 101
   killed    crates/core/src/agent_policy.rs:305  edit: G2 PageRequest::Eval is excluded from is_page_request_read completion re-tainting. exit 101
