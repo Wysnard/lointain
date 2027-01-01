@@ -143,8 +143,9 @@ impl State {
         // still drop any lingering live page and always detach tab-bound page popovers so stale
         // zoom/site_info/nav_history/find/link_status never leak onto the restored page.
         let now = self.sleep.now();
-        self.sleep_live_page(id, now);
-        self.detach_page_ui(id);
+        if !self.sleep_live_page(id, now) {
+            self.detach_page_ui(id);
+        }
         self.engine.send(Command::PromoteTab { from: r.from, to: id.0 });
         self.pages.install_live(id, r.page);
         if let Some(t) = self.b.tab_mut(id) {
@@ -236,6 +237,9 @@ impl State {
     /// `hovered`, `focused_tab`, `tab_menu`, tab-bound page popovers, `nav_history` private icons,
     /// `hover_preview`, `sleep`, `audio`, and owed visits) with zero leftover drift.
     pub(crate) fn forget_tab_state(&mut self, id: TabId, keep_icon: bool) {
+        if self.link_preview.as_ref().is_some_and(|p| p.source_tab == Some(id)) {
+            self.close_link_preview_quiet();
+        }
         self.pages.remove(id);
         self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
         if !keep_icon {
@@ -269,6 +273,30 @@ impl State {
             self.engine.send(Command::CloseTab(id.0));
         }
         self.forget_tab_state(id, keep_icon);
+    }
+
+    /// **Space-shelve transition**: holds every live page of a shelved Space in slot order (so
+    /// typed text comes back with the Space) and forgets every tab's runtime state.
+    pub(crate) fn shelve_space_tabs(&mut self, tabs: &[Tab]) {
+        for (slot, tab) in tabs.iter().enumerate() {
+            if self.pages.is_live(tab.id) {
+                self.hold_or_close(tab, slot);
+            }
+            self.forget_tab_state(tab.id, false);
+        }
+    }
+
+    /// Records a whitelisted renderer crash detail against the session's failure log (silent while
+    /// private browsing is active). Shared by regular tabs and live ephemeral previews.
+    pub(crate) fn record_page_crash(&mut self, status: &str, code: i32) {
+        let private = self.b.private_space().is_some();
+        self.reports.record_failure(
+            private,
+            lointain_core::report::Failure::PageCrashed {
+                status: lointain_core::report::known_page_status(status),
+                code: (code != 0).then_some(code),
+            },
+        );
     }
 
     // ---- 6. Private teardown transition -----------------------------------------------------
@@ -390,14 +418,7 @@ impl State {
             }
             E::CrashedDetail { status, code, .. } => {
                 if self.has_live_preview(key) {
-                    let private = self.b.private_space().is_some();
-                    self.reports.record_failure(
-                        private,
-                        lointain_core::report::Failure::PageCrashed {
-                            status: lointain_core::report::known_page_status(status),
-                            code: (*code != 0).then_some(*code),
-                        },
-                    );
+                    self.record_page_crash(status, *code);
                 }
                 Some(false)
             }
@@ -840,5 +861,21 @@ mod tests {
         assert!(s.dismiss_preview_by_key(lp_key, &mut tx));
         assert!(s.link_preview.is_none());
         assert_eq!(replay.borrow().sent[from_lp..], vec![Command::CloseTab(lp_key), Command::FocusPage(tab.0)]);
+
+        // `shelve_space_tabs` holds live pages in slot order, forgets non-live tabs, and closes
+        // any LinkPreview whose `source_tab` was shelved.
+        let t1 = s.b.new_tab(sp, "https://shelve-1.test/").unwrap();
+        let t2 = s.b.new_tab(sp, "https://shelve-2.test/").unwrap();
+        s.pages.attach_live(t1, s.b.tab_jar(t1));
+        s.open_link_preview(Some(t1), "https://shelved-preview.test/", false, &mut tx);
+        let sp_preview_key = s.link_preview.as_ref().unwrap().key;
+        let tabs_snap = vec![s.b.tab(t1).cloned().unwrap(), s.b.tab(t2).cloned().unwrap()];
+        let from_shelve = replay.borrow().sent.len();
+        s.shelve_space_tabs(&tabs_snap);
+        let sent = replay.borrow().sent[from_shelve..].to_vec();
+        assert!(sent.iter().any(|c| matches!(c, Command::HoldTab { tab, .. } if *tab == t1.0)));
+        assert!(sent.contains(&Command::CloseTab(sp_preview_key)), "shelving closes LinkPreview bound to shelved source_tab");
+        assert!(s.link_preview.is_none());
+        assert!(!s.pages.has_any_state(t1) && !s.pages.has_any_state(t2));
     }
 }

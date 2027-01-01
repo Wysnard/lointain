@@ -22,14 +22,7 @@ impl State {
             self.notify("The last Space stays: make another one first");
             return;
         };
-        for (slot, page) in pages.iter().enumerate() {
-            let t = &page.id;
-            self.toast.clear_source(lointain_core::toast::ToastSource::Tab(t.0));
-            if self.pages.is_live(*t) {
-                self.hold_or_close(page, slot); // its key goes with the Space (`went_with`)
-            }
-            self.forget_tab(*t, false);
-        }
+        self.shelve_space_tabs(&pages);
         self.held.went_with(archive_id);
         // Tabs closed in it before wait with it: ⇧⌘T never opens one in another Space.
         self.closed_wait_with_space(id, archive_id);

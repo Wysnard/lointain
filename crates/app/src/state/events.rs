@@ -440,14 +440,7 @@ impl State {
                 if !self.has_live_page(id) {
                     return false;
                 }
-                let private = self.b.private_space().is_some();
-                self.reports.record_failure(
-                    private,
-                    lointain_core::report::Failure::PageCrashed {
-                        status: lointain_core::report::known_page_status(&status),
-                        code: (code != 0).then_some(code),
-                    },
-                );
+                self.record_page_crash(&status, code);
                 if let Some(rec) = self.pages.recovery_mut(id) {
                     return rec.apply_crash_detail(&status, code, &error);
                 }

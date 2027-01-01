@@ -1038,14 +1038,7 @@ impl State {
             UndoKind::RestoreArchivedSpace { space_id, archive_id, archive_index, archived_at, .. } => {
                 let before: Vec<Tab> = self.b.space(space_id).into_iter().flat_map(|s| s.ordered()).filter_map(|t| self.b.tab(t).cloned()).collect();
                 if self.b.archive_space_with_id(space_id, archive_id, archived_at, Some(archive_index)).is_ok() {
-                    for (slot, tab) in before.iter().enumerate() {
-                        let id = tab.id;
-                        self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));
-                        if self.pages.is_live(id) {
-                            self.hold_or_close(tab, slot);
-                        }
-                        self.forget_tab(id, false);
-                    }
+                    self.shelve_space_tabs(&before);
                     // What was typed in its pages since waits with it, as when it was let go.
                     self.held.went_with(archive_id);
                     self.held.seal();

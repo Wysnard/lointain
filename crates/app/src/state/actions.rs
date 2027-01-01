@@ -738,16 +738,25 @@ impl State {
         Some(id)
     }
 
+    /// Closes an active standalone Quick Preview silently (without emitting extra focus commands).
+    pub(crate) fn close_quick_preview_quiet(&mut self) -> bool {
+        let had = if let Some(old) = self.quick_preview.take() {
+            self.engine.send(Command::CloseTab(old.key));
+            true
+        } else {
+            false
+        };
+        self.hide_quick_window();
+        had
+    }
+
     /// Opens an HTTP(S) URL received from another macOS app in the standalone lightweight browser
     /// window, always in the normal (non-private) profile so it stays isolated from Private Night.
     pub fn open_quick_preview(&mut self, url: &str, tx: &mut Tx) {
         if url::is_internal(url) || !lointain_core::link_preview::is_web_url(url) {
             return;
         }
-        if let Some(old) = self.quick_preview.take() {
-            self.engine.send(Command::CloseTab(old.key));
-        }
-        self.hide_quick_window();
+        self.close_quick_preview_quiet();
 
         let key = self.alloc_preview_key();
         let clean = url::strip_pdf_navpanes(url);
@@ -776,11 +785,9 @@ impl State {
     /// Closes the standalone lightweight external window without touching the main browser's tabs,
     /// spaces, session, or recents.
     pub fn dismiss_quick_preview(&mut self, tx: &mut Tx) -> bool {
-        let Some(quick) = self.quick_preview.take() else {
+        if !self.close_quick_preview_quiet() {
             return false;
-        };
-        self.engine.send(Command::CloseTab(quick.key));
-        self.hide_quick_window();
+        }
         tx.animated();
         true
     }

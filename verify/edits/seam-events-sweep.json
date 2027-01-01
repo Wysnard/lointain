@@ -343,7 +343,7 @@
  },
  {
   "file": "crates/app/src/state/events.rs",
-  "find": "            E::CrashedDetail { tab, status, code, error } => {\n                let id = TabId(tab);\n                if !self.has_live_page(id) {\n                    return false;\n                }\n                let private = self.b.private_space().is_some();\n                self.reports.record_failure(\n                    private,\n                    lointain_core::report::Failure::PageCrashed {\n                        status: lointain_core::report::known_page_status(&status),\n                        code: (code != 0).then_some(code),\n                    },\n                );\n                if let Some(rec) = self.pages.recovery_mut(id) {\n                    return rec.apply_crash_detail(&status, code, &error);\n                }\n                return false;\n            }",
+  "find": "            E::CrashedDetail { tab, status, code, error } => {\n                let id = TabId(tab);\n                if !self.has_live_page(id) {\n                    return false;\n                }\n                self.record_page_crash(&status, code);\n                if let Some(rec) = self.pages.recovery_mut(id) {\n                    return rec.apply_crash_detail(&status, code, &error);\n                }\n                return false;\n            }",
   "replace": "            E::CrashedDetail { tab, status, code, error } => {}",
   "why": "crates/app/src/state/events.rs:438 E::CrashedDetail { tab, status, code, error } ignored"
  },
@@ -357,217 +357,217 @@
   "file": "crates/app/src/state/events.rs",
   "find": "            E::Loaded(k) => {\n                let id = TabId(k);\n                self.pages.take_transient_download(id);\n                if !self.has_live_page(id) {\n                    return false;\n                }\n                self.pages.clear_recovery(id);\n                self.visit_owed_is_due(id);\n                // A sign-in page: is the site signed in in another Space? (`jars.rs`)\n                self.ask_signed_in_elsewhere(id);\n            }",
   "replace": "            E::Loaded(k) => {}",
-  "why": "crates/app/src/state/events.rs:456 E::Loaded(k) ignored"
+  "why": "crates/app/src/state/events.rs:449 E::Loaded(k) ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "                self.pages.take_transient_download(id);\n                if !self.has_live_page(id) {\n                    return false;",
   "replace": "                self.pages.take_transient_download(id);\n                if !(!self.has_live_page(id)) {\n                    return false;",
-  "why": "crates/app/src/state/events.rs:459 if !self.has_live_page(id) turned round"
+  "why": "crates/app/src/state/events.rs:452 if !self.has_live_page(id) turned round"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::LoadFailed(k, u) => {\n                let id = TabId(k);\n                if !self.has_live_page(id) {\n                    return false;\n                }\n                if !u.is_empty() {\n                    let cur_url = self.b.tab(id).map(|t| t.url.as_str()).unwrap_or(\"\");\n                    let loading = self.b.tab(id).is_some_and(|t| t.loading);\n                    let pend = self.pages.pending(id);\n                    let matches_cur = crate::recovery::urls_match(cur_url, &u);\n                    let matches_pend = pend.is_some_and(|p| crate::recovery::urls_match(p, &u));\n                    let stale_idle = !loading && pend.is_none() && !cur_url.is_empty() && !matches_cur;\n                    let stale_superseded = pend.is_some() && matches_cur && !matches_pend;\n                    if stale_idle || stale_superseded {\n                        return false;\n                    }\n                }\n                self.hover_preview.on_tab_navigated(id);\n                // Not a visit worth finding again: keep it out of history, and mark the tab.\n                if self.site_info.as_ref().is_some_and(|i| i.tab == id) {\n                    self.close_site_info();\n                }\n                if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) {\n                    self.close_zoom_popover();\n                }\n                self.visit_failed(id, &u);\n                let target_url = if !u.is_empty() {\n                    u\n                } else {\n                    self.pages\n                        .pending(id)\n                        .map(str::to_string)\n                        .or_else(|| self.b.tab(id).map(|t| t.url.clone()))\n                        .unwrap_or_default()\n                };\n                if let Some(t) = self.b.tab_mut(id) {\n                    t.loading = false;\n                }\n                let mut next = crate::recovery::RecoveryState::unavailable(target_url);\n                if let Some(prev) = self.pages.recovery(id) {\n                    next.details_open = prev.details_open;\n                }\n                self.pages.set_recovery(id, next);\n                self.dirty = true;\n            }",
   "replace": "            E::LoadFailed(k, u) => {}",
-  "why": "crates/app/src/state/events.rs:467 E::LoadFailed(k, u) ignored"
+  "why": "crates/app/src/state/events.rs:460 E::LoadFailed(k, u) ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::LoadFailed(k, u) => {\n                let id = TabId(k);\n                if !self.has_live_page(id) {\n                    return false;\n                }",
   "replace": "            E::LoadFailed(k, u) => {\n                let id = TabId(k);\n                if !(!self.has_live_page(id)) {\n                    return false;\n                }",
-  "why": "crates/app/src/state/events.rs:469 if !self.has_live_page(id) turned round"
+  "why": "crates/app/src/state/events.rs:462 if !self.has_live_page(id) turned round"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "                if !u.is_empty() {",
   "replace": "                if !(!u.is_empty()) {",
-  "why": "crates/app/src/state/events.rs:472 if !u.is_empty() turned round"
+  "why": "crates/app/src/state/events.rs:465 if !u.is_empty() turned round"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "                    if stale_idle || stale_superseded {",
   "replace": "                    if !(stale_idle || stale_superseded) {",
-  "why": "crates/app/src/state/events.rs:480 if stale_idle || stale_superseded turned round"
+  "why": "crates/app/src/state/events.rs:473 if stale_idle || stale_superseded turned round"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "                // Not a visit worth finding again: keep it out of history, and mark the tab.\n                if self.site_info.as_ref().is_some_and(|i| i.tab == id) {\n                    self.close_site_info();",
   "replace": "                // Not a visit worth finding again: keep it out of history, and mark the tab.\n                if !(self.site_info.as_ref().is_some_and(|i| i.tab == id)) {\n                    self.close_site_info();",
-  "why": "crates/app/src/state/events.rs:486 if self.site_info.as_ref().is_some_and(|i| i.tab == id) turned round"
+  "why": "crates/app/src/state/events.rs:479 if self.site_info.as_ref().is_some_and(|i| i.tab == id) turned round"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "                if self.site_info.as_ref().is_some_and(|i| i.tab == id) {\n                    self.close_site_info();\n                }\n                if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) {\n                    self.close_zoom_popover();\n                }\n                self.visit_failed(id, &u);",
   "replace": "                if self.site_info.as_ref().is_some_and(|i| i.tab == id) {\n                    self.close_site_info();\n                }\n                if !(self.zoom_popover.as_ref().is_some_and(|p| p.tab == id)) {\n                    self.close_zoom_popover();\n                }\n                self.visit_failed(id, &u);",
-  "why": "crates/app/src/state/events.rs:489 if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) turned round"
+  "why": "crates/app/src/state/events.rs:482 if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) turned round"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::LoadFailedDetail { tab, url, code, error } => {\n                let id = TabId(tab);\n                if !self.has_live_page(id) {\n                    return false;\n                }\n                if let Some(rec) = self.pages.recovery_mut(id) {\n                    return rec.apply_load_detail(&url, code, &error);\n                }\n                return false;\n            }",
   "replace": "            E::LoadFailedDetail { tab, url, code, error } => {}",
-  "why": "crates/app/src/state/events.rs:512 E::LoadFailedDetail { tab, url, code, error } ignored"
+  "why": "crates/app/src/state/events.rs:505 E::LoadFailedDetail { tab, url, code, error } ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::LoadFailedDetail { tab, url, code, error } => {\n                let id = TabId(tab);\n                if !self.has_live_page(id) {\n                    return false;\n                }",
   "replace": "            E::LoadFailedDetail { tab, url, code, error } => {\n                let id = TabId(tab);\n                if !(!self.has_live_page(id)) {\n                    return false;\n                }",
-  "why": "crates/app/src/state/events.rs:514 if !self.has_live_page(id) turned round"
+  "why": "crates/app/src/state/events.rs:507 if !self.has_live_page(id) turned round"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::OpenUrl(u) => {\n                eprintln!(\"lointain: link from another app: {u}\");\n                match lointain_core::link_preview::route_external_url(&u) {\n                    lointain_core::link_preview::ExternalUrlRoute::LightweightWindow => {\n                        self.open_quick_preview(&u, tx);\n                    }\n                    lointain_core::link_preview::ExternalUrlRoute::NormalTab => {\n                        // Non-web external opens (e.g. Finder \"Open With\" file:// PDFs) open as a\n                        // normal tab in the main window, outside Private browsing.\n                        if self.b.in_private()\n                            && let Some(back) = self.b.private_return.or_else(|| self.b.spaces.iter().find(|s| !s.private).map(|s| s.id))\n                        {\n                            let _ = self.b.switch_space(back);\n                        }\n                        self.open_tab(&u);\n                        self.engine.send(Command::Activate);\n                    }\n                }\n            }",
   "replace": "            E::OpenUrl(u) => {}",
-  "why": "crates/app/src/state/events.rs:522 E::OpenUrl(u) ignored"
+  "why": "crates/app/src/state/events.rs:515 E::OpenUrl(u) ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::LinkPreview { from, url, private } => {\n                self.open_link_preview(Some(TabId(from)), &url, private, tx);\n            }",
   "replace": "            E::LinkPreview { from, url, private } => {}",
-  "why": "crates/app/src/state/events.rs:541 E::LinkPreview { from, url, private } ignored"
+  "why": "crates/app/src/state/events.rs:534 E::LinkPreview { from, url, private } ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::LinkPreviewEscape { key } => {\n                return self.dismiss_preview_by_key(key, tx);\n            }",
   "replace": "            E::LinkPreviewEscape { key } => {}",
-  "why": "crates/app/src/state/events.rs:544 E::LinkPreviewEscape { key } ignored"
+  "why": "crates/app/src/state/events.rs:537 E::LinkPreviewEscape { key } ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::LinkStatus { tab, url, pointer } => {\n                return crate::link_status::on_status(self, TabId(tab), url, pointer);\n            }",
   "replace": "            E::LinkStatus { tab, url, pointer } => {}",
-  "why": "crates/app/src/state/events.rs:547 E::LinkStatus { tab, url, pointer } ignored"
+  "why": "crates/app/src/state/events.rs:540 E::LinkStatus { tab, url, pointer } ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::LinkStatusDodge { tab, dodge } => {\n                return crate::link_status::on_dodge(self, TabId(tab), dodge);\n            }",
   "replace": "            E::LinkStatusDodge { tab, dodge } => {}",
-  "why": "crates/app/src/state/events.rs:550 E::LinkStatusDodge { tab, dodge } ignored"
+  "why": "crates/app/src/state/events.rs:543 E::LinkStatusDodge { tab, dodge } ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::Closed(k) => {\n                self.link_status.clear_tab(TabId(k));\n                // Only a tab that currently has a live page can close itself (`window.close()`,\n                // or an extension closing its shadow tab). An app-initiated `CloseTab` detaches\n                // the closing page in `crates/engine`, and any late or trace-replayed `Closed`\n                // for a sleeping, kept-closed, or removed tab does nothing and costs no redraw.\n                if !self.has_live_page(TabId(k)) {\n                    return false;\n                }\n                // A page that closed itself (window.close() after a sign-in, say) closes its tab.\n                // Not while the app quits: the page on screen closes with the browser window\n                // then, and closing its tab would save a session without it.\n                if !self.quitting && !rune::quitting() && self.b.tab(TabId(k)).is_some() {\n                    self.close_for_good(TabId(k));\n                }\n            }",
   "replace": "            E::Closed(k) => {}",
-  "why": "crates/app/src/state/events.rs:553 E::Closed(k) ignored"
+  "why": "crates/app/src/state/events.rs:546 E::Closed(k) ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "                // for a sleeping, kept-closed, or removed tab does nothing and costs no redraw.\n                if !self.has_live_page(TabId(k)) {\n                    return false;",
   "replace": "                // for a sleeping, kept-closed, or removed tab does nothing and costs no redraw.\n                if !(!self.has_live_page(TabId(k))) {\n                    return false;",
-  "why": "crates/app/src/state/events.rs:559 if !self.has_live_page(TabId(k)) turned round"
+  "why": "crates/app/src/state/events.rs:552 if !self.has_live_page(TabId(k)) turned round"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "                if !self.quitting && !rune::quitting() && self.b.tab(TabId(k)).is_some() {",
   "replace": "                if !(!self.quitting && !rune::quitting() && self.b.tab(TabId(k)).is_some()) {",
-  "why": "crates/app/src/state/events.rs:565 if !self.quitting && !rune::quitting() && self.b.tab(TabId(k)).is_some() turned round"
+  "why": "crates/app/src/state/events.rs:558 if !self.quitting && !rune::quitting() && self.b.tab(TabId(k)).is_some() turned round"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::Peek(sig) => {\n                return crate::sidebar_peek::on_signal(self, sig, tx);\n            }",
   "replace": "            E::Peek(sig) => {}",
-  "why": "crates/app/src/state/events.rs:569 E::Peek(sig) ignored"
+  "why": "crates/app/src/state/events.rs:562 E::Peek(sig) ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::CookiesElsewhere { tab, req, jars } => {\n                return self.on_cookies_elsewhere(tab, req, jars);\n            }",
   "replace": "            E::CookiesElsewhere { tab, req, jars } => {}",
-  "why": "crates/app/src/state/events.rs:572 E::CookiesElsewhere { tab, req, jars } ignored"
+  "why": "crates/app/src/state/events.rs:565 E::CookiesElsewhere { tab, req, jars } ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::SessionCookies { req, origin, has_httponly } => {\n                crate::ipc::on_session_cookies(self, req, &origin, has_httponly);\n                return false;\n            }",
   "replace": "            E::SessionCookies { req, origin, has_httponly } => {}",
-  "why": "crates/app/src/state/events.rs:575 E::SessionCookies { req, origin, has_httponly } ignored"
+  "why": "crates/app/src/state/events.rs:568 E::SessionCookies { req, origin, has_httponly } ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::BusyReason { tab, req, why } => {\n                self.on_move_busy_reason(tab, req, why);\n                return false;\n            }",
   "replace": "            E::BusyReason { tab, req, why } => {}",
-  "why": "crates/app/src/state/events.rs:579 E::BusyReason { tab, req, why } ignored"
+  "why": "crates/app/src/state/events.rs:572 E::BusyReason { tab, req, why } ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::Busy { tab, req, busy } => {\n                // A move between Spaces asked (its own req range), else sleeping tabs did.\n                if self.pending_move.as_ref().is_some_and(|p| p.req == req) {\n                    return self.on_move_busy(tab, req, busy, tx);\n                }\n                return crate::sleep::on_busy(self, tab, req, busy, tx.clock());\n            }",
   "replace": "            E::Busy { tab, req, busy } => {}",
-  "why": "crates/app/src/state/events.rs:583 E::Busy { tab, req, busy } ignored"
+  "why": "crates/app/src/state/events.rs:576 E::Busy { tab, req, busy } ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "                if self.pending_move.as_ref().is_some_and(|p| p.req == req) {",
   "replace": "                if !(self.pending_move.as_ref().is_some_and(|p| p.req == req)) {",
-  "why": "crates/app/src/state/events.rs:585 if self.pending_move.as_ref().is_some_and(|p| p.req == req) turned round"
+  "why": "crates/app/src/state/events.rs:578 if self.pending_move.as_ref().is_some_and(|p| p.req == req) turned round"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::Audio { tab, playing } => {\n                return self.on_audio_event(tab, playing);\n            }",
   "replace": "            E::Audio { tab, playing } => {}",
-  "why": "crates/app/src/state/events.rs:590 E::Audio { tab, playing } ignored"
+  "why": "crates/app/src/state/events.rs:583 E::Audio { tab, playing } ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::Zoom { tab, percent, can_in, can_out } => {\n                return self.on_zoom_event(tab, percent, can_in, can_out);\n            }",
   "replace": "            E::Zoom { tab, percent, can_in, can_out } => {}",
-  "why": "crates/app/src/state/events.rs:593 E::Zoom { tab, percent, can_in, can_out } ignored"
+  "why": "crates/app/src/state/events.rs:586 E::Zoom { tab, percent, can_in, can_out } ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::ZoomMenu { tab } => {\n                return self.on_zoom_menu(tab, tx);\n            }",
   "replace": "            E::ZoomMenu { tab } => {}",
-  "why": "crates/app/src/state/events.rs:596 E::ZoomMenu { tab } ignored"
+  "why": "crates/app/src/state/events.rs:589 E::ZoomMenu { tab } ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::ZoomDismiss => {\n                return self.close_zoom_popover_with_tx(tx);\n            }",
   "replace": "            E::ZoomDismiss => {}",
-  "why": "crates/app/src/state/events.rs:599 E::ZoomDismiss ignored"
+  "why": "crates/app/src/state/events.rs:592 E::ZoomDismiss ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::NavHistory { tab, req, current_index, entries } => {\n                return self.on_nav_history_event(tab, req, current_index, entries);\n            }",
   "replace": "            E::NavHistory { tab, req, current_index, entries } => {}",
-  "why": "crates/app/src/state/events.rs:602 E::NavHistory { tab, req, current_index, entries } ignored"
+  "why": "crates/app/src/state/events.rs:595 E::NavHistory { tab, req, current_index, entries } ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::NavHistoryDismiss => {\n                return self.close_nav_history();\n            }",
   "replace": "            E::NavHistoryDismiss => {}",
-  "why": "crates/app/src/state/events.rs:605 E::NavHistoryDismiss ignored"
+  "why": "crates/app/src/state/events.rs:598 E::NavHistoryDismiss ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::SwitcherStep { reverse } => {\n                crate::switcher::step(self, reverse, tx);\n            }",
   "replace": "            E::SwitcherStep { reverse } => {}",
-  "why": "crates/app/src/state/events.rs:608 E::SwitcherStep { reverse } ignored"
+  "why": "crates/app/src/state/events.rs:601 E::SwitcherStep { reverse } ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::SwitcherCommit => {\n                crate::switcher::commit(self, tx);\n            }",
   "replace": "            E::SwitcherCommit => {}",
-  "why": "crates/app/src/state/events.rs:611 E::SwitcherCommit ignored"
+  "why": "crates/app/src/state/events.rs:604 E::SwitcherCommit ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::SwitcherCancel => {\n                crate::switcher::cancel(self, tx);\n            }",
   "replace": "            E::SwitcherCancel => {}",
-  "why": "crates/app/src/state/events.rs:614 E::SwitcherCancel ignored"
+  "why": "crates/app/src/state/events.rs:607 E::SwitcherCancel ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::CommandHeld { held } => {\n                return crate::tab_numbers::on_held(self, held, tx);\n            }",
   "replace": "            E::CommandHeld { held } => {}",
-  "why": "crates/app/src/state/events.rs:617 E::CommandHeld { held } ignored"
+  "why": "crates/app/src/state/events.rs:610 E::CommandHeld { held } ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::PageContextMenu(ctx) => {\n                return self.open_page_menu(ctx, tx);\n            }",
   "replace": "            E::PageContextMenu(ctx) => {}",
-  "why": "crates/app/src/state/events.rs:620 E::PageContextMenu(ctx) ignored"
+  "why": "crates/app/src/state/events.rs:613 E::PageContextMenu(ctx) ignored"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "            E::PageContextMenuDismiss { req } => {\n                return self.on_page_menu_dismissed(req, tx);\n            }",
   "replace": "            E::PageContextMenuDismiss { req } => {}",
-  "why": "crates/app/src/state/events.rs:623 E::PageContextMenuDismiss { req } ignored"
+  "why": "crates/app/src/state/events.rs:616 E::PageContextMenuDismiss { req } ignored"
  },
  {
   "file": "crates/app/src/downloads.rs",
