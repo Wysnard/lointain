@@ -9355,3 +9355,10 @@ ts	id	event	commit	hash	note	result
 2027-01-01T12:16:36Z	surface-escape-focus	mutate	1699665e	dddc1b1aaa4e37eb	killed 26, survived 0, invalid 0. 26 planted. Report in verify/mutation/surface-escape-focus.txt	killed 26 of 26
 2027-01-01T12:25:40Z	seam-sweep	mutate	1699665e	8a96b00a019f350c	killed 20, survived 2, invalid 0. 22 planted. Report in verify/mutation/seam-sweep.txt	killed 20 of 22
 2027-01-01T12:28:03Z	seam-events-sweep	mutate	1699665e	9fda9a0eaad97aa4	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/seam-events-sweep.txt	killed 4 of 4
+2027-01-01T13:03:46Z	seam-sweep	run	8fbaa450	1dd0a54c5a910ab6	exit 0, 70.3 s	holds
+2027-01-01T13:04:56Z	seam-sweep	sync	8fbaa450	1dd0a54c5a910ab6	PR B3 review round 1 fixes: kept-folder focus guard and Escape layer list; check rerun green	holds
+2027-01-01T13:04:57Z	surface-coordinator-policy	run	8fbaa450	f807f0ef5d9ae68a	exit 0, 19.9 s	holds
+2027-01-01T13:05:16Z	surface-coordinator-policy	sync	8fbaa450	f807f0ef5d9ae68a	PR B3 review round 1 fixes: kept-folder focus guard and Escape layer list; check rerun green	holds
+2027-01-01T13:05:17Z	surface-escape-focus	run	8fbaa450	5326342cde668cdc	exit 0, 1.9 s	holds
+2027-01-01T13:05:19Z	surface-escape-focus	sync	8fbaa450	5326342cde668cdc	PR B3 review round 1 fixes: kept-folder focus guard and Escape layer list; check rerun green	holds
+2027-01-01T13:14:09Z	surface-escape-focus	mutate	8fbaa450	5326342cde668cdc	killed 28, survived 0, invalid 0. 28 planted. Report in verify/mutation/surface-escape-focus.txt	killed 28 of 28
