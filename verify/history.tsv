@@ -9395,3 +9395,4 @@ ts	id	event	commit	hash	note	result
 2027-01-01T12:53:58Z	private-flow	mutate	5a8ee579	c3e8017735b7ec06	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/private-flow.txt	killed 7 of 7
 2027-01-01T12:57:34Z	private-no-leak	mutate	5a8ee579	9ad2e5f591b4c967	killed 9, survived 0, invalid 0. 9 planted. Report in verify/mutation/private-no-leak.txt	killed 9 of 9
 2027-01-01T13:02:25Z	page-automation-live-headless	mutate	5a8ee579	27abd83fc3d5be2e	killed 28, survived 0, invalid 0. 28 planted. Report in verify/mutation/page-automation-live-headless.txt	killed 28 of 28
+2027-01-01T13:26:14Z	seam-events-sweep	mutate	920e7d89	0f855b5ff650fed8	killed 121, survived 1, invalid 0. 122 planted. Report in verify/mutation/seam-events-sweep.txt	killed 121 of 122
