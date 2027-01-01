@@ -84,6 +84,7 @@ pub mod tab_numbers;
 pub mod tab_selection;
 pub mod toast;
 pub mod view;
+mod wakes;
 pub mod welcome;
 pub mod zoom;
 
@@ -729,7 +730,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
             s.settings.feedback = None;
             changed = true;
         } else {
-            tx.wake_after(Duration::from_millis(500));
+            tx.wake_after_key(wakes::SETTINGS_NOTE, Duration::from_millis(500));
         }
     }
     changed |= link_status::reconcile(s);

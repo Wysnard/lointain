@@ -11,10 +11,13 @@
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
+use std::time::Duration;
 
 use lointain::history_store::HistoryStore;
+use lointain::settings::{Feedback, FeedbackField};
 use lointain::state::State;
 use lointain_core::Browser;
+use lointain_core::cli::{IpcRequest, WaitSpec};
 use lointain_core::config::Config;
 use lointain_core::theme::Theme;
 use lointain_engine::seam::{Replay, Step, World, read_trace};
@@ -131,6 +134,20 @@ fn a_running_agents_clock_redraws_only_when_its_time_changes() {
     assert_eq!(replay.borrow().sent.len(), sent, "and sent nothing to Chromium");
 }
 
+/// Past the longest wake asked for, how many of two seconds' frames have one due. A fixed delay
+/// asked from `poll` with a plain `wake_after` has one due on every frame by then.
+fn due(rt: &mut Runtime<State>) -> usize {
+    for _ in 0..900 {
+        rt.frame(1.0 / 120.0);
+    }
+    (0..240)
+        .filter(|_| {
+            rt.frame(1.0 / 120.0);
+            rt.wake_deadline().is_some_and(|at| at - rt.clock() < 1.0 / 120.0)
+        })
+        .count()
+}
+
 /// A task handed to the agent asks for its next wake from `poll`, which runs every frame. One wake
 /// stays pending: were one added per frame, they would come due on every frame and never stop.
 #[test]
@@ -140,24 +157,55 @@ fn an_agents_task_wakes_the_app_only_when_something_is_due() {
     let at = rt.clock() + 0.25;
     let fid = lointain::agent_task::ask(&mut rt.state, "Find the last ferry to Morrowmere", at).expect("a task");
     rt.update(|_, tx| tx.animated());
-    // Past the longest wake it asks for, then the frames that come due in two seconds of them.
-    let due = |rt: &mut Runtime<State>| {
-        for _ in 0..900 {
-            rt.frame(1.0 / 120.0);
-        }
-        (0..240)
-            .filter(|_| {
-                rt.frame(1.0 / 120.0);
-                rt.wake_deadline().is_some_and(|at| at - rt.clock() < 1.0 / 120.0)
-            })
-            .count()
-    };
     let working = due(&mut rt);
     // Two seconds: up to two wakes around each change of the run's clock.
     assert!(working <= 6, "a working agent had a wake due on {working} of 240 frames");
     lointain::agent_task::tell(&mut rt.state, fid, lointain::agent_proc::Msg::Over(Ok("At 17:45.".into())));
     let answered = due(&mut rt);
     assert!(answered <= 1, "after the answer {answered} of 240 frames had a wake due");
+}
+
+/// The note under a saved setting is looked at again until it goes.
+#[test]
+fn a_settings_note_wakes_the_app_only_when_something_is_due() {
+    let (mut rt, _) = page_open();
+    let at = std::time::Instant::now() + std::time::Duration::from_secs(3600);
+    rt.state.settings.feedback = Some(Feedback { field: FeedbackField::SearchUrl, msg: "Saved".into(), is_err: false, at });
+    let due = due(&mut rt);
+    assert!(due <= 1, "{due} of 240 frames had a wake due");
+}
+
+/// A command (an agent's, or the CLI's) waiting on a page is stepped from `poll`.
+#[test]
+fn a_command_waiting_on_a_page_wakes_the_app_only_when_something_is_due() {
+    let (mut rt, _) = page_open();
+    let tab = rt.state.b.current().active.map(|t| t.0);
+    let spec = WaitSpec::Selector { selector: "#never".into() };
+    let mut reply = None;
+    rt.update(|s, tx| reply = Some(lointain::ipc::answer_later(s, tx, IpcRequest::Wait { tab, spec, timeout_ms: 600_000 }).0));
+    let due = due(&mut rt);
+    assert!(due <= 1, "{due} of 240 frames had a wake due");
+    assert!(reply.expect("sent").try_recv().is_err(), "and it was still waiting");
+}
+
+/// A press that gave the card the keys is watched until it is let go.
+#[test]
+fn a_press_held_on_the_agents_card_wakes_the_app_only_when_something_is_due() {
+    let (mut rt, replay) = page_open();
+    let at = rt.clock();
+    lointain::agent_task::ask(&mut rt.state, "Find the last ferry to Morrowmere", at).expect("a task");
+    rt.update(|s, tx| lointain::agent_pill::open(s, tx));
+    for _ in 0..60 {
+        rt.frame(1.0 / 120.0);
+    }
+    replay.borrow_mut().world.button_held = true;
+    rt.update(|s, tx| {
+        lointain::agent_pill::on_focus(s, false, tx);
+        lointain::agent_pill::on_focus(s, true, tx);
+    });
+    let due = due(&mut rt);
+    // The task's clock runs beside it, as in the working agent above.
+    assert!(due <= 6, "{due} of 240 frames had a wake due");
 }
 
 /// Two pages on screen (a split) cost nothing more at rest: idle frames send nothing, place no
@@ -335,12 +383,24 @@ fn history_on_disk_never_holds_up_the_browser_ui() {
     let (mut rt, replay) = ready_app();
     let dir = rt.state.dir.clone();
     std::fs::create_dir_all(&dir).unwrap();
+    let store = HistoryStore::open(&dir);
+    // No write gives up on the lock below, however long the work under it takes on a busy Mac.
+    store.wait_for_lock(Duration::from_secs(600));
     rt.update(|s, _| {
-        s.use_history(HistoryStore::open(&dir));
+        s.use_history(store);
         s.history_expiry = lointain::history_expiry::HistoryExpiry::start(Some(365));
     });
     let other = rusqlite::Connection::open(dir.join("history.db")).unwrap();
     other.execute_batch("BEGIN IMMEDIATE").unwrap();
+    // The lock is held until the work says it is done. A UI that waited for the file would never
+    // say so: after a minute the lock goes anyway, and the test fails.
+    let (done, finished) = std::sync::mpsc::channel::<()>();
+    let holder = std::thread::spawn(move || {
+        let waited = finished.recv_timeout(Duration::from_secs(60)).is_err();
+        let written: i64 = other.query_row("SELECT count(*) FROM page", [], |r| r.get(0)).unwrap();
+        other.execute_batch("COMMIT").unwrap();
+        (waited, written)
+    });
     cost(&mut rt, &replay, 20, |rt, i| {
         open(rt, &format!("127.0.0.1:47183/next.html?{i}"));
         if i == 9 {
@@ -355,9 +415,10 @@ fn history_on_disk_never_holds_up_the_browser_ui() {
         rt.frame(1.0 / 120.0);
     }
     assert_eq!(redraws() - before, 0, "240 idle frames redrew with history on disk");
-    let written: i64 = other.query_row("SELECT count(*) FROM page", [], |r| r.get(0)).unwrap();
-    assert_eq!(written, 0, "the lock held: nothing above waited for the file");
-    other.execute_batch("COMMIT").unwrap();
+    let _ = done.send(());
+    let (waited, written) = holder.join().unwrap();
+    assert!(!waited, "the browser UI waited for a locked history file");
+    assert_eq!(written, 0, "the lock held while all of the above ran");
     assert_eq!(rt.state.check_history(), Vec::<String>::new());
     assert_eq!(rt.state.history.len(), 19);
 }
