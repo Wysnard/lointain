@@ -773,6 +773,11 @@ run_21() {
     bad "could not build the window order reader"
     return
   fi
+  # A config file that does not parse raises a notice that stays until it is clicked, so no check
+  # races the four seconds an ordinary one lasts.
+  local shome
+  shome=$(LOINTAIN_SESSIONS_DIR="$sdir" scripts/session.sh home "$sname" 2>/dev/null) || true
+  [ -n "$shome" ] && echo 'not a config file [' >"$shome/config.toml"
   if LOINTAIN_SESSIONS_DIR="$sdir" LOINTAIN_CLAUDE="$PWD/crates/app/tests/fake_claude.py" LOINTAIN_EXTENSIONS="" scripts/session.sh start "$sname" "$page" >/dev/null 2>&1; then
     runs=$((runs + 1))
     spid=$(cat "$sdir/$sname/pid" 2>/dev/null || true)
@@ -802,23 +807,21 @@ run_21() {
     # A stand-in agent task, so its card stays open under what is opened over it.
     poke "wait-loaded" "go=$page?two" "wait-loaded" "ask=sleep 60; finish Done."
     sleep 1.2
-    poke "pill-open" "open=$page?three" "wait-loaded" "key=cmd+w"
+    poke "pill-open"
     sleep 0.4
     poke "overlay=preview"
     sleep 0.6
     check_stack g "link preview|toast|Link Preview opened after a notice is in front of it" \
       "link preview|agent|and in front of the agent's card"
-    # A fresh notice, then the Back list, then the peek under both.
-    poke "overlay=gone" "open=$page?four" "wait-loaded" "key=cmd+w"
-    sleep 0.3
-    poke "overlay=nav"
-    sleep 0.5
+    # The Back list, then the peek under it.
+    poke "overlay=gone" "overlay=nav"
+    sleep 0.6
     check_stack h "navigation history|toast|the Back list opened after a notice is in front of it" \
       "navigation history|agent|and in front of the agent's card"
     poke "overlay=peek"
     sleep 0.4
     poke "overlay=peek"
-    sleep 0.3
+    sleep 0.4
     check_stack i "toast|sidebar peek|a notice goes back over the sidebar's peek when that rises" \
       "sidebar peek|navigation history|the peek, shown after the Back list, is in front of it" \
       "sidebar peek|agent|and in front of the agent's card"
