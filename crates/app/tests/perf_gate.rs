@@ -131,6 +131,35 @@ fn a_running_agents_clock_redraws_only_when_its_time_changes() {
     assert_eq!(replay.borrow().sent.len(), sent, "and sent nothing to Chromium");
 }
 
+/// A task handed to the agent asks for its next wake from `poll`, which runs every frame. One wake
+/// stays pending: were one added per frame, they would come due on every frame and never stop.
+#[test]
+fn an_agents_task_wakes_the_app_only_when_something_is_due() {
+    let (mut rt, _) = page_open();
+    // Part way through a second, as a real task starts: its clock then changes off the frame clock's.
+    let at = rt.clock() + 0.25;
+    let fid = lointain::agent_task::ask(&mut rt.state, "Find the last ferry to Morrowmere", at).expect("a task");
+    rt.update(|_, tx| tx.animated());
+    // Past the longest wake it asks for, then the frames that come due in two seconds of them.
+    let due = |rt: &mut Runtime<State>| {
+        for _ in 0..900 {
+            rt.frame(1.0 / 120.0);
+        }
+        (0..240)
+            .filter(|_| {
+                rt.frame(1.0 / 120.0);
+                rt.wake_deadline().is_some_and(|at| at - rt.clock() < 1.0 / 120.0)
+            })
+            .count()
+    };
+    let working = due(&mut rt);
+    // Two seconds: up to two wakes around each change of the run's clock.
+    assert!(working <= 6, "a working agent had a wake due on {working} of 240 frames");
+    lointain::agent_task::tell(&mut rt.state, fid, lointain::agent_proc::Msg::Over(Ok("At 17:45.".into())));
+    let answered = due(&mut rt);
+    assert!(answered <= 1, "after the answer {answered} of 240 frames had a wake due");
+}
+
 /// Two pages on screen (a split) cost nothing more at rest: idle frames send nothing, place no
 /// window and redraw nothing, and Chromium focusing a page whose window is not key (it does so
 /// for a page it has just made) costs no redraw.

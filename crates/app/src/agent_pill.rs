@@ -1351,23 +1351,23 @@ fn next_line(s: &State, l: &Look, when: &str) -> Option<El> {
     let next = s.pills.next.get(&s.b.active_space).filter(|q| !q.is_empty())?;
     let more = if next.len() > 1 { format!(" and {} more", next.len() - 1) } else { String::new() };
     let line = text(format!("{when}: “{}”{more}", next[0])).key("agent-next").font(l.font(Text::Body, 440.0)).color(ui_pill::colors(l).muted).truncate().min_w(0.0).shrink_by(1.0);
-    let drop = IconButton::new(l, &icons::CLOSE, "Do not do this next").small().press(|s: &mut State, tx: &mut Tx| {
+    let drop = IconButton::new(l, &icons::CLOSE, "Do not do this next").small().press(once_ready(|s, tx| {
         let space = s.b.active_space;
         if let Some(q) = s.pills.next.get_mut(&space) {
             q.pop_front();
         }
         tx.animated();
-    }).key("agent-next-drop");
+    })).key("agent-next-drop");
     Some(row().w_full().gap(4.0).center_y().child(line).child(drop))
 }
 
 fn stop_run(fid: FolderId) -> impl Fn(&mut State, &mut Tx) {
-    move |s, tx| {
+    once_ready(move |s, tx| {
         if s.pills.changed.is_some_and(|at| now(s, tx) - at < STOP_SECS) {
             return type_on(s, tx);
         }
         press(s, fid, Act::Stop, tx)
-    }
+    })
 }
 
 /// Whether `ending(f).1` is true (zero allocation).
