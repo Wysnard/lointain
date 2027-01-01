@@ -9261,3 +9261,4 @@ ts	id	event	commit	hash	note	result
 2027-01-01T11:53:07Z	agent-ask-never-hangs	sync	150db198	33add7704c0c14a4	PR D3 on main 9d37a5c2: ipc.rs agent dispatch asks agent_policy and a link yes is held by its click. Read the ipc.rs diff against origin/main; the promise is unchanged	holds
 2027-01-01T11:53:07Z	seam-sweep	run	150db198	210409c09b5112d0	exit 0, 23.7 s	holds
 2027-01-01T11:53:31Z	seam-sweep	sync	150db198	210409c09b5112d0	PR D3 on main 9d37a5c2: ipc.rs agent dispatch asks agent_policy and a link yes is held by its click. Read the ipc.rs diff against origin/main; the promise is unchanged	holds
+2027-01-01T12:11:38Z	agent-policy-core	run	3eba96cc	9fbadaa74ed51f93	exit 0, 1.1 s	holds

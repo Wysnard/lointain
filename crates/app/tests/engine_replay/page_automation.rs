@@ -2044,7 +2044,7 @@ fn security_weigh_revalidation_type_submit_url_mutation_and_non_risky_mutation()
     t.answer_yes_no(true);
     t.reply_latest_eval(risky_btn("Continue"));
     let refused = rx.try_recv().expect("mutated-to-harmless fails closed");
-    assert!(!refused.ok && refused.error.as_deref() == Some("not pressed: the element changed while waiting for your answer"), "{refused:?}");
+    assert!(!refused.ok && refused.error.as_deref() == Some("not pressed: the element changed while the person was being asked; read the page again"), "{refused:?}");
     assert!(!cdp_calls(&t.replay).iter().any(|c| c.2 == "Input.dispatchMouseEvent"));
 
     // 5. Custom "words" answer on Held refuses and never presses.
@@ -3082,7 +3082,7 @@ fn security_a_click_typing_or_wait_answer_counts_as_a_read() {
 /// would be clicked or typed then could land on either page.
 #[test]
 fn security_a_page_on_its_way_elsewhere_takes_no_click_or_typing() {
-    use lointain_core::agent_policy::{CLICK_ORIGIN_MOVED, TYPE_ORIGIN_MOVED, TYPE_SUBMIT_ORIGIN_MOVED};
+    use lointain_core::agent_policy::{CLICK_PAGE_LEAVING, TYPE_PAGE_LEAVING, TYPE_SUBMIT_PAGE_LEAVING};
     fn heading(t: &mut TaskHarness, to: Option<&str>) {
         let (tab, to) = (TabId(t.tab), to.map(str::to_string));
         t.rt.update(|s, _| match to {
@@ -3102,7 +3102,7 @@ fn security_a_page_on_its_way_elsewhere_takes_no_click_or_typing() {
     // Asked for while the page is already leaving: nothing is sent to it.
     heading(&mut t, Some("https://evil.test/"));
     let calls = cdp_calls(&t.replay).len();
-    for (req, why) in [(click(&t), CLICK_ORIGIN_MOVED), (typing(&t, false), TYPE_ORIGIN_MOVED), (typing(&t, true), TYPE_ORIGIN_MOVED)] {
+    for (req, why) in [(click(&t), CLICK_PAGE_LEAVING), (typing(&t, false), TYPE_PAGE_LEAVING), (typing(&t, true), TYPE_PAGE_LEAVING)] {
         let rx = t.send_agent(req);
         refused(rx, why);
     }
@@ -3110,7 +3110,7 @@ fn security_a_page_on_its_way_elsewhere_takes_no_click_or_typing() {
     heading(&mut t, None);
 
     // Leaving while the press is weighed.
-    for (req, why) in [(click(&t), CLICK_ORIGIN_MOVED), (typing(&t, true), TYPE_ORIGIN_MOVED)] {
+    for (req, why) in [(click(&t), CLICK_PAGE_LEAVING), (typing(&t, true), TYPE_PAGE_LEAVING)] {
         let rx = t.send_agent(req);
         heading(&mut t, Some("https://evil.test/"));
         let calls = cdp_calls(&t.replay).len();
@@ -3125,13 +3125,13 @@ fn security_a_page_on_its_way_elsewhere_takes_no_click_or_typing() {
     t.reply_latest_eval(harmless());
     heading(&mut t, Some("https://evil.test/"));
     t.reply_latest_eval(serde_json::json!({ "ok": true, "x": 10, "y": 10, "done": false }));
-    refused(rx, CLICK_ORIGIN_MOVED);
+    refused(rx, CLICK_PAGE_LEAVING);
     heading(&mut t, None);
 
     let rx = t.send_agent(typing(&t, false));
     heading(&mut t, Some("https://evil.test/"));
     t.reply_latest_eval(serde_json::json!({ "ok": true, "tag": "input" }));
-    refused(rx, TYPE_ORIGIN_MOVED);
+    refused(rx, TYPE_PAGE_LEAVING);
     assert_eq!(acted(&t), 0, "no mouse, text or key event");
     heading(&mut t, None);
 
@@ -3143,7 +3143,7 @@ fn security_a_page_on_its_way_elsewhere_takes_no_click_or_typing() {
     deliver_cdp(&mut t.rt, &t.replay, id, t.tab, true, "{}".into());
     heading(&mut t, Some("https://evil.test/"));
     t.reply_latest_eval(serde_json::json!({ "ok": true, "value": "hi" }));
-    refused(rx, TYPE_SUBMIT_ORIGIN_MOVED);
+    refused(rx, TYPE_SUBMIT_PAGE_LEAVING);
     assert_eq!(acted(&t), 1, "the text went in before; nothing after");
     heading(&mut t, None);
 

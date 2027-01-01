@@ -223,8 +223,8 @@ impl EgressGuard {
         }
 
         let question = match kind {
-            "type" => agent_text(&format!("Type into {dest_host}?"), MAX_QUESTION),
-            _ => agent_text(&format!("Send data to {dest_host}?"), MAX_QUESTION),
+            "type" => agent_text(&format!("Type into {}?", short_host(&dest_host, 60)), MAX_QUESTION),
+            _ => agent_text(&format!("Send data to {}?", short_host(&dest_host, 60)), MAX_QUESTION),
         };
         let details = format_details(&raw_details);
 
@@ -242,6 +242,18 @@ impl EgressGuard {
     pub fn consume_confirmation(&mut self, key: &str) -> bool {
         self.confirmed.remove(key)
     }
+}
+
+/// A host for a question, at most `max` characters, cut from the left: the end says who owns the
+/// site, and whoever runs it picks the start.
+pub fn short_host(host: &str, max: usize) -> String {
+    let clean = agent_text(host, host.chars().count() + 1);
+    let len = clean.chars().count();
+    if len <= max {
+        return clean;
+    }
+    let tail: String = clean.chars().skip(len - max.saturating_sub(1)).collect();
+    format!("…{tail}")
 }
 
 /// Formats details up to [`MAX_RESULT`] characters, preserving BOTH the start and end (plus total

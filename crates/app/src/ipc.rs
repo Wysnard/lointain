@@ -1435,7 +1435,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                     }
                     let page_url = s.b.tab(TabId(id)).map(|t| t.url.clone()).unwrap_or_default();
                     if agent_policy::is_leaving(&page_url, s.pages.pending(TabId(id))) {
-                        let _ = reply.send(IpcResponse::err(agent_policy::TYPE_ORIGIN_MOVED));
+                        let _ = reply.send(IpcResponse::err(agent_policy::TYPE_PAGE_LEAVING));
                         return false;
                     }
                     let pin = TypeOriginPin::from_url(&page_url);
@@ -1468,7 +1468,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                     };
                     let page_url = s.b.tab(TabId(id)).map(|t| t.url.clone()).unwrap_or_default();
                     if agent_policy::is_leaving(&page_url, s.pages.pending(TabId(id))) {
-                        let _ = reply.send(IpcResponse::err(agent_policy::CLICK_ORIGIN_MOVED));
+                        let _ = reply.send(IpcResponse::err(agent_policy::CLICK_PAGE_LEAVING));
                         return false;
                     }
                     let caller = CALLER.with(|c| c.borrow().clone()).unwrap_or_default();

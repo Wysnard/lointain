@@ -62,22 +62,28 @@ pub const AGENT_EVAL_REFUSED: &str = "running scripts is not permitted for brows
 
 /// Error returned when a tab navigates to another origin mid-flight during `Click` before mouse
 /// events are dispatched.
-pub const CLICK_ORIGIN_MOVED: &str = "not clicked: the page moved to another origin; take a new snapshot before trying again";
+pub const CLICK_ORIGIN_MOVED: &str = "not clicked: the page moved to another origin; read the page again before trying again";
 
 /// Error returned when a tab navigates to another URL on the same origin mid-flight during `Click`
 /// before mouse events are dispatched (matching `HeldPress`'s exact-URL guarantee).
-pub const CLICK_URL_MOVED: &str = "not clicked: the page navigated to another address; take a new snapshot before trying again";
+pub const CLICK_URL_MOVED: &str = "not clicked: the page navigated to another address; read the page again before trying again";
 
 /// Error returned when a tab navigates to another origin mid-flight during `Type` before
 /// `Input.insertText` is sent (closing G4).
-pub const TYPE_ORIGIN_MOVED: &str = "not typed: the page moved to another origin; take a new snapshot before trying again";
+pub const TYPE_ORIGIN_MOVED: &str = "not typed: the page moved to another origin; read the page again before trying again";
 
 /// Error returned when a tab navigates to another origin *after* `Input.insertText` was already
 /// sent, stopping `Enter` submission without misleading the agent into typing a second time.
-pub const TYPE_SUBMIT_ORIGIN_MOVED: &str = "typed, but not submitted: the page moved to another origin; take a new snapshot before trying again";
+pub const TYPE_SUBMIT_ORIGIN_MOVED: &str = "typed, but not submitted: the page moved to another origin; read the page again before trying again";
+
+/// The same three while the tab has only been asked to go elsewhere and has not got there
+/// ([`is_leaving`]): reading waits for the load, so it is the next step.
+pub const CLICK_PAGE_LEAVING: &str = "not clicked: the tab is still on its way to another site; read the page before trying again";
+pub const TYPE_PAGE_LEAVING: &str = "not typed: the tab is still on its way to another site; read the page before trying again";
+pub const TYPE_SUBMIT_PAGE_LEAVING: &str = "typed, but not submitted: the tab is still on its way to another site; read the page before trying again";
 
 /// Error returned when a held risky target mutates into a non-risky element while awaiting approval.
-pub const ELEMENT_CHANGED_HARMLESS: &str = "not pressed: the element changed while waiting for your answer";
+pub const ELEMENT_CHANGED_HARMLESS: &str = "not pressed: the element changed while the person was being asked; read the page again";
 
 /// Schemes without `://` that an agent must never navigate to or turn into a search query (G1).
 /// `about:` is handled separately so exact `about:blank` remains allowed; `intent://` and other
@@ -411,7 +417,14 @@ pub fn check_type_origin_drift(
         return OriginDrift::Unchanged;
     }
     if let Some(mut again) = check_type_egress(egress, current_url, text) {
-        again.question = agent_text(&format!("It moved. {}", again.question), MAX_QUESTION);
+        // Both sites by name: this is the moment a second question looks like the first one again.
+        let was = pin.expected_origin.as_deref().and_then(agent_egress::host_of);
+        again.question = match was {
+            Some(was) if !again.dest_host.is_empty() => {
+                format!("It moved. Type into {}, not {}?", agent_egress::short_host(&again.dest_host, 32), agent_egress::short_host(&was, 32))
+            }
+            _ => agent_text(&format!("It moved. {}", again.question), MAX_QUESTION),
+        };
         return OriginDrift::Rehold {
             hold: again,
             new_pin: TypeOriginPin::from_url(current_url),
@@ -485,9 +498,9 @@ pub fn check_action_guard(
     }
     if is_leaving(current_url, pending_url) {
         return ActionGuardDecision::FailClosed(match stage {
-            ActionGuardStage::BeforeClickDispatch => CLICK_ORIGIN_MOVED,
-            ActionGuardStage::BeforeInsertText => TYPE_ORIGIN_MOVED,
-            ActionGuardStage::BeforeSubmitEnter => TYPE_SUBMIT_ORIGIN_MOVED,
+            ActionGuardStage::BeforeClickDispatch => CLICK_PAGE_LEAVING,
+            ActionGuardStage::BeforeInsertText => TYPE_PAGE_LEAVING,
+            ActionGuardStage::BeforeSubmitEnter => TYPE_SUBMIT_PAGE_LEAVING,
         });
     }
     let current_origin = agent_egress::origin_of(current_url);
@@ -556,7 +569,7 @@ pub fn decide_weigh(
         return WeighDecision::Cancelled;
     }
     if is_leaving(&current_url, pending_url) {
-        let why = if type_context.is_some() { TYPE_ORIGIN_MOVED } else { CLICK_ORIGIN_MOVED };
+        let why = if type_context.is_some() { TYPE_PAGE_LEAVING } else { CLICK_PAGE_LEAVING };
         return WeighDecision::FailClosed(why.to_string());
     }
 
@@ -610,7 +623,7 @@ pub fn decide_weigh(
         return WeighDecision::Proceed;
     }
 
-    let on = if host.is_empty() { "this page".to_string() } else { agent_text(&host, 32) };
+    let on = if host.is_empty() { "this page".to_string() } else { agent_egress::short_host(&host, 32) };
     let words = agent_text(&what.target.words, 40);
     let mut question = match (what.target.message, words.is_empty()) {
         (true, _) => format!("Send this message on {on}?"),
@@ -882,7 +895,7 @@ mod tests {
         // Cross-origin drift on tainted run -> Rehold with "It moved.".
         match check_type_origin_drift(&pin, "https://attacker2.test/steal", "SECRET", Some(&tainted)) {
             OriginDrift::Rehold { hold, new_pin } => {
-                assert!(hold.question.starts_with("It moved.") && hold.question.contains("attacker2.test"), "{}", hold.question);
+                assert_eq!(hold.question, "It moved. Type into attacker2.test, not evil.test?");
                 assert_eq!(new_pin.expected_origin.as_deref(), Some("https://attacker2.test"));
             }
             other => panic!("expected Rehold, got {other:?}"),
@@ -906,9 +919,9 @@ mod tests {
         assert!(!is_leaving("https://evil.test/form", None));
         let away = Some("https://attacker2.test/");
         for (stage, why) in [
-            (ActionGuardStage::BeforeClickDispatch, CLICK_ORIGIN_MOVED),
-            (ActionGuardStage::BeforeInsertText, TYPE_ORIGIN_MOVED),
-            (ActionGuardStage::BeforeSubmitEnter, TYPE_SUBMIT_ORIGIN_MOVED),
+            (ActionGuardStage::BeforeClickDispatch, CLICK_PAGE_LEAVING),
+            (ActionGuardStage::BeforeInsertText, TYPE_PAGE_LEAVING),
+            (ActionGuardStage::BeforeSubmitEnter, TYPE_SUBMIT_PAGE_LEAVING),
         ] {
             let got = check_action_guard(stage, &pin, "https://evil.test/form", away, Some("x"), false, false, None);
             assert_eq!(got, ActionGuardDecision::FailClosed(why));
@@ -918,7 +931,7 @@ mod tests {
             ActionGuardDecision::Proceed
         );
         let weighed_leaving = decide_weigh(false, Ok(strict_btn("Next")), "https://evil.test/form".into(), away, None, None, None, |_, _, _| false);
-        assert_eq!(weighed_leaving, WeighDecision::FailClosed(CLICK_ORIGIN_MOVED.to_string()));
+        assert_eq!(weighed_leaving, WeighDecision::FailClosed(CLICK_PAGE_LEAVING.to_string()));
 
         // G5: caller disconnected during weigh -> Cancelled even for harmless or previously-approved target!
         let decision = decide_weigh(
@@ -952,6 +965,15 @@ mod tests {
         link_target["href"] = "https://attacker2.test/q".into();
         let held = decide_weigh(false, Ok(link_target), "https://evil.test/form".into(), None, Some((&pin, "TOKEN")), None, Some(&tainted), |_, _, _| false);
         assert!(matches!(&held, WeighDecision::HoldEgress { pin: Some(kept), .. } if *kept == pin), "{held:?}");
+
+        // A long host is cut from the left, on a press and on a transfer: the end says whose it is.
+        let long = "https://www.paypal.com.secure-checkout.accounts.signin.verification.evil.test/pay";
+        match decide_weigh(false, Ok(strict_btn("Pay £5")), long.into(), None, None, None, None, |_, _, _| false) {
+            WeighDecision::HoldRisk { question, .. } => assert_eq!(question, "Press “Pay £5” on …s.signin.verification.evil.test?"),
+            other => panic!("expected HoldRisk, got {other:?}"),
+        }
+        let open = check_open_egress(Some(&tainted), long).expect("held");
+        assert_eq!(open.question, "Send data to ….com.secure-checkout.accounts.signin.verification.evil.test?");
 
         // Risky-to-harmless mutation after approval fails closed.
         let prev = HeldPress {
