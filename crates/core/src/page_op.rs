@@ -476,7 +476,7 @@ impl PageOp {
                     } else {
                         // Remember early `loading: false` inside the 150 ms grace window so a
                         // `goto` started while the tab was already loading finishes right after the
-                        // grace window if no new `loading: true` follows (Round 2 F1).
+                        // grace window if no new `loading: true` follows.
                         g.early_done = true;
                         (Some(PageOp::GotoWait(g)), Vec::new())
                     }
@@ -499,9 +499,15 @@ impl PageOp {
                         PageOp::WaitPoll { spec: WaitSpec::Ms { ms }, .. } => {
                             (None, vec![OpEffect::Complete(IpcResponse::ok(serde_json::json!({ "waited_ms": ms })))])
                         }
-                        PageOp::GotoWait(_) | PageOp::GotoVerify { .. } => {
+                        PageOp::GotoWait(_) => {
                             (None, vec![OpEffect::Complete(IpcResponse::err(format!("{PAGE_TIMEOUT}: page load timed out")))])
                         }
+                        PageOp::GotoVerify { .. } => (
+                            None,
+                            vec![OpEffect::Complete(IpcResponse::err(format!(
+                                "{PAGE_TIMEOUT}: the page loaded but is not answering (a dialog may be open)"
+                            )))],
+                        ),
                         PageOp::WaitPoll { spec: WaitSpec::Selector { selector }, .. } => (
                             None,
                             vec![OpEffect::Complete(IpcResponse::err(format!("{PAGE_TIMEOUT}: no match for selector {selector}")))],
@@ -1081,8 +1087,8 @@ mod tests {
         assert!(op.is_none());
         assert!(matches!(effs.as_slice(), [OpEffect::CompleteGoto { tab: 4 }]));
 
-        // Round 2 F1: early loading=false inside 150ms grace with NO following loading=true
-        // (e.g. goto issued while tab was already loading) finishes on Tick after 150ms grace!
+        // Early loading=false inside 150ms grace with NO following loading=true
+        // (e.g. goto issued while tab was already loading) finishes on Tick after 150ms grace.
         let (op, _) = PageOp::start(4, goto(2000), 1000, &mut next_id);
         let (op, effs) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: false }, 1080, &mut next_id);
         assert!(op.is_some() && effs.is_empty(), "still waiting inside 150ms grace");
@@ -1097,7 +1103,8 @@ mod tests {
         );
         assert!(op.is_none() && matches!(effs.as_slice(), [OpEffect::CompleteGoto { tab: 4 }]));
 
-        // Round 2 F3 & F6: GotoVerify fails on chrome-error:// interstitials (TLS/blocked port) and on Crashed!
+        // GotoVerify fails on chrome-error:// interstitials (TLS/blocked port) and distinguishes
+        // post-load dialog hangs from page-load timeouts.
         let (op, _) = PageOp::start(4, goto(2000), 1000, &mut next_id);
         let (op, effs) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: false }, 1151, &mut next_id);
         let verify_id = cdp_effects(&effs)[0].0;
@@ -1108,6 +1115,17 @@ mod tests {
         );
         assert!(op.is_none());
         assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("page load failed: ERR_SSL_PROTOCOL_ERROR"));
+
+        // Post-load GotoVerify timeout (e.g. page opened alert() on load) reports dialog hint with PAGE_TIMEOUT prefix.
+        let (op, _) = PageOp::start(4, goto(1000), 0, &mut next_id);
+        let (op, _) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: true }, 10, &mut next_id);
+        let (op, _) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: false }, 20, &mut next_id);
+        let (op, effs) = op.unwrap().step(OpEvent::Tick, 1000, &mut next_id);
+        assert!(op.is_none());
+        assert_eq!(
+            completed(&effs).unwrap().error.as_deref(),
+            Some("timed out waiting for page response: the page loaded but is not answering (a dialog may be open)")
+        );
 
         // After 150ms grace, loading=false -> GotoVerify -> ok completes even without prior loading=true.
         let (op, _) = PageOp::start(4, goto(2000), 1000, &mut next_id);
@@ -1121,7 +1139,7 @@ mod tests {
         assert!(op.is_none());
         assert!(matches!(effs.as_slice(), [OpEffect::CompleteGoto { tab: 4 }]));
 
-        // Round 2 F5: Goto timeout includes contextual detail with PAGE_TIMEOUT prefix.
+        // GotoWait timeout includes contextual detail with PAGE_TIMEOUT prefix.
         let (op, _) = PageOp::start(4, goto(1000), 0, &mut next_id);
         let (op, effs) = op.unwrap().step(OpEvent::Tick, 1000, &mut next_id);
         assert!(op.is_none());
@@ -1299,7 +1317,7 @@ mod tests {
         assert!(op.is_none());
         assert_eq!(completed(&effs).unwrap().data.as_ref().unwrap()["matched"], true);
 
-        // WaitPoll timeout produces contextual PAGE_TIMEOUT at deadline_ms (Round 2 F5).
+        // WaitPoll timeout produces contextual PAGE_TIMEOUT at deadline_ms.
         let (op, _) = PageOp::start(2, PageRequest::Wait { spec: WaitSpec::Selector { selector: "#never".into() }, timeout_ms: 500 }, 0, &mut next_id);
         let (op, effs) = op.unwrap().step(OpEvent::Tick, 500, &mut next_id);
         assert!(op.is_none());
@@ -1308,7 +1326,7 @@ mod tests {
             Some("timed out waiting for page response: no match for selector #never")
         );
 
-        // Round 2 F9: invalid CSS selector in WaitPoll fails immediately instead of looping to timeout.
+        // Invalid CSS selector in WaitPoll fails immediately instead of looping to timeout.
         let (op, effs) = PageOp::start(2, PageRequest::Wait { spec: WaitSpec::Selector { selector: "###".into() }, timeout_ms: 5000 }, 0, &mut next_id);
         let cid = cdp_effects(&effs)[0].0;
         let bad_sel = serde_json::json!({
@@ -1319,7 +1337,7 @@ mod tests {
         assert!(op.is_none());
         assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("invalid selector: ###"));
 
-        // Round 2 F2: start_with_timeout overrides CDP op deadline (clamped to [500, 60_000]).
+        // start_with_timeout overrides CDP op deadline (clamped to [500, 60_000]).
         let (op_short, _) = PageOp::start_with_timeout(2, PageRequest::Eval { expr: "1".into() }, Some(4_000), 100, &mut next_id);
         assert_eq!(op_short.unwrap().deadline_ms(), 4_100);
         let (op_long, _) = PageOp::start_with_timeout(2, PageRequest::Eval { expr: "1".into() }, Some(40_000), 100, &mut next_id);

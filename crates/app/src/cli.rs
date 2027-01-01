@@ -522,10 +522,10 @@ fn execute_fast(dir: &Path, parsed: &ParsedCli) -> Result<i32, String> {
             // raw client socket timeout.
             if let Some(u) = page_url(cmd) {
                 let req = IpcRequest::Goto { tab: parsed.global.tab, url: u.clone(), timeout_ms: timeout_ms(parsed) };
-                call_target(dir, parsed, &req, page_socket_wait(&req, timeout))?;
+                call_target(dir, parsed, &req, page_socket_wait(&req))?;
             }
             let req = page_request(cmd, parsed.global.tab, timeout_ms(parsed)).expect("a page command");
-            let data = call_target(dir, parsed, &req, page_socket_wait(&req, timeout))?;
+            let data = call_target(dir, parsed, &req, page_socket_wait(&req))?;
             print_page_result(cmd, data, json)?;
             Ok(0)
         }
@@ -1252,7 +1252,7 @@ fn run_install_cli(target_dir: Option<&str>, json: bool) -> Result<i32, String> 
 /// Socket read timeout for a page command: always outwaits the server's [`PageOp`] budget by 2 s
 /// so callers receive the shared `PAGE_TIMEOUT` message rather than a client socket timeout,
 /// while still honoring explicit `--timeout` values sent via [`IpcRequest::WithTimeout`].
-fn page_socket_wait(req: &IpcRequest, _timeout: Duration) -> Duration {
+fn page_socket_wait(req: &IpcRequest) -> Duration {
     let op_ms = match req {
         IpcRequest::WithTimeout { timeout_ms, .. } => (*timeout_ms).clamp(page_op::WAIT_MIN_TIMEOUT_MS, page_op::MAX_OP_MS),
         IpcRequest::Goto { timeout_ms, .. } => (*timeout_ms).clamp(page_op::GOTO_MIN_TIMEOUT_MS, page_op::MAX_OP_MS),
@@ -2069,17 +2069,17 @@ mod tests {
     #[test]
     fn page_socket_wait_outwaits_every_page_op_budget() {
         let eval = IpcRequest::Eval { tab: None, expr: "1+1".into() };
-        assert_eq!(page_socket_wait(&eval, Duration::from_secs(15)), Duration::from_secs(17));
+        assert_eq!(page_socket_wait(&eval), Duration::from_secs(17));
         let eval_short = IpcRequest::WithTimeout { timeout_ms: 4_000, req: Box::new(eval.clone()) };
-        assert_eq!(page_socket_wait(&eval_short, Duration::from_secs(4)), Duration::from_secs(6));
+        assert_eq!(page_socket_wait(&eval_short), Duration::from_secs(6));
         let eval_long = IpcRequest::WithTimeout { timeout_ms: 40_000, req: Box::new(eval) };
-        assert_eq!(page_socket_wait(&eval_long, Duration::from_secs(40)), Duration::from_secs(42));
+        assert_eq!(page_socket_wait(&eval_long), Duration::from_secs(42));
         let press = IpcRequest::Press { tab: None, key: "Enter".into() };
-        assert_eq!(page_socket_wait(&press, Duration::from_secs(15)), Duration::from_secs(12));
+        assert_eq!(page_socket_wait(&press), Duration::from_secs(12));
         let wait_short = IpcRequest::Wait { tab: None, spec: lointain_core::cli::WaitSpec::Selector { selector: "#x".into() }, timeout_ms: 1000 };
-        assert_eq!(page_socket_wait(&wait_short, Duration::from_secs(1)), Duration::from_secs(3));
+        assert_eq!(page_socket_wait(&wait_short), Duration::from_secs(3));
         let goto_long = IpcRequest::Goto { tab: None, url: "https://a.example/".into(), timeout_ms: 120_000 };
-        assert_eq!(page_socket_wait(&goto_long, Duration::from_secs(60)), Duration::from_secs(62));
+        assert_eq!(page_socket_wait(&goto_long), Duration::from_secs(62));
     }
 
     #[test]
