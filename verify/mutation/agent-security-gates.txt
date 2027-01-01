@@ -1,11 +1,16 @@
 $ sh verify/cargo-test.sh -q -p lointain --features tooling --test engine_replay -- agent_pages:: page_automation::security_ page_automation::depth_agent_ page_automation::depth_mcp_
 mutate agent-security-gates
 files crates/core/src/agent_policy.rs, crates/app/src/ipc.rs, crates/core/src/agent_run.rs, crates/core/src/agent_risk.rs, crates/core/src/agent_egress.rs
-planted 18 edits from the list you wrote.
-killed    18. The check failed on a planted defect.
-survived  0. The check passed with the defect in place.
+planted 26 edits from the list you wrote.
+killed    25. The check failed on a planted defect.
+survived  1. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     18 of 18 caught of the defects that ran, 100%.
+score     25 of 26 caught of the defects that ran, 96.2%.
+
+survivors. Each is a defect the check did not notice.
+  crates/core/src/agent_policy.rs:423  edit: the second question no longer says which site the tab left
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,21 +18,29 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/core/src/agent_policy.rs:567  edit: risky-to-harmless mutation after approval executes without failing closed. exit 101
-  killed    crates/core/src/agent_policy.rs:385  edit: G4 Type origin drift recheck across HeldEgress/Weigh/TypeFocus is bypassed. exit 101
-  killed    crates/app/src/ipc.rs:671  edit: on_session_cookies drops HttpOnly cookie probe results. exit 101
-  killed    crates/app/src/ipc.rs:845  edit: snapshot returned URL fails to taint EgressGuard on mid-read navigation. exit 101
-  killed    crates/app/src/ipc.rs:1425  edit: agent Type bypasses cross-origin egress check before weighing/typing. exit 101
-  killed    crates/app/src/ipc.rs:1195  edit: caller disconnect fails to cancel HeldEgress and release Asked. exit 101
-  killed    crates/app/src/ipc.rs:1195  edit: G5 caller disconnect during ActiveOp::Weigh is ignored in tick_ops. exit 101
-  killed    crates/app/src/ipc.rs:1333  edit: G3 ipc.rs skips check_task_allowed and permits raw Press on bar tasks. exit 101
-  killed    crates/app/src/ipc.rs:837  edit: G2 mid-read navigation during Eval/Text fails to re-taint EgressGuard on completion. exit 101
-  killed    crates/app/src/ipc.rs:1255  edit: a link yes is left in the run's guard, where another click can spend it. exit 101
-  killed    crates/core/src/agent_policy.rs:263  edit: G1 resolve_agent_url bypasses forbidden-scheme rejection before url::interpret. exit 101
-  killed    crates/core/src/agent_policy.rs:271  edit: an agent address that is no web page (a bare path) passes the may_visit allowlist. exit 101
+  killed    crates/core/src/agent_policy.rs:616  edit: risky-to-harmless mutation after approval executes without failing closed. exit 101
+  killed    crates/core/src/agent_policy.rs:416  edit: G4 Type origin drift recheck across HeldEgress/Weigh/TypeFocus is bypassed. exit 101
+  killed    crates/app/src/ipc.rs:673  edit: on_session_cookies drops HttpOnly cookie probe results. exit 101
+  killed    crates/app/src/ipc.rs:856  edit: snapshot returned URL fails to taint EgressGuard on mid-read navigation. exit 101
+  killed    crates/app/src/ipc.rs:1444  edit: agent Type bypasses cross-origin egress check before weighing/typing. exit 101
+  killed    crates/app/src/ipc.rs:1210  edit: caller disconnect fails to cancel HeldEgress and release Asked. exit 101
+  killed    crates/app/src/ipc.rs:1210  edit: G5 caller disconnect during ActiveOp::Weigh is ignored in tick_ops. exit 101
+  killed    crates/app/src/ipc.rs:1348  edit: G3 ipc.rs skips check_task_allowed and permits raw Press on bar tasks. exit 101
+  killed    crates/app/src/ipc.rs:848  edit: G2 mid-read navigation during Eval/Text fails to re-taint EgressGuard on completion. exit 101
+  killed    crates/app/src/ipc.rs:1270  edit: a link yes is left in the run's guard, where another click can spend it. exit 101
+  killed    crates/core/src/agent_policy.rs:276  edit: G1 resolve_agent_url bypasses forbidden-scheme rejection before url::interpret. exit 101
+  killed    crates/core/src/agent_policy.rs:284  edit: an agent address that is no web page (a bare path) passes the may_visit allowlist. exit 101
   killed    crates/core/src/agent_run.rs:176  edit: agent token reaches folder inside a Private space. exit 101
   killed    crates/core/src/agent_risk.rs:305  edit: Type submit in a message box bypasses risk hold. exit 101
   killed    crates/core/src/agent_egress.rs:127  edit: mid-run HttpOnly cookie discovery fails to invalidate prior egress confirmations. exit 101
-  killed    crates/app/src/ipc.rs:1287  edit: the link yes is lost at the risk question, so a risky link asks for ever. exit 101
-  killed    crates/app/src/ipc.rs:843  edit: a finished snapshot no longer probes again on the same origin, missing a sign-in during the read. exit 101
-  killed    crates/core/src/agent_policy.rs:417  edit: a link yes survives a newly sensitive read. exit 101
+  killed    crates/app/src/ipc.rs:1302  edit: the link yes is lost at the risk question, so a risky link asks for ever. exit 101
+  killed    crates/app/src/ipc.rs:854  edit: a finished snapshot no longer probes again on the same origin, missing a sign-in during the read. exit 101
+  killed    crates/core/src/agent_policy.rs:455  edit: a link yes survives a newly sensitive read. exit 101
+  killed    crates/core/src/agent_policy.rs:192  edit: a bar task runs its own script past every gate. exit 101
+  killed    crates/app/src/ipc.rs:846  edit: a click, typing or wait answer is not counted as a read. exit 101
+  killed    crates/app/src/ipc.rs:773  edit: a press allowed by a yes serves no run, so its answer is not a read. exit 101
+  killed    crates/app/src/ipc.rs:1437  edit: typing is sent to a page on its way to another origin. exit 101
+  killed    crates/app/src/ipc.rs:1470  edit: a click is weighed on a page on its way to another origin. exit 101
+  killed    crates/app/src/ipc.rs:941  edit: the mouse, text and Enter checkpoints ignore a navigation under way. exit 101
+  killed    crates/app/src/ipc.rs:1101  edit: the weigh ignores a navigation under way. exit 101
+  survived  crates/core/src/agent_policy.rs:423  edit: the second question no longer says which site the tab left

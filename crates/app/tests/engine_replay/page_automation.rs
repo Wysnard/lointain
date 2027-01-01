@@ -2283,7 +2283,7 @@ fn security_agent_press_eval_origin_and_disconnect_gates() {
         "ok": true, "words": "Search", "link": false, "href": "", "card": false, "search": true, "message": false, "prices": [], "totals": []
     }));
     let moved_q = t.rt.state.agent_rows.desk.on(t.fid).cloned().expect("G4a: mid-weigh origin drift must re-hold with It moved.");
-    assert!(moved_q.text.starts_with("It moved.") && moved_q.text.contains("attacker2.test"), "{moved_q:?}");
+    assert_eq!(moved_q.text, "It moved. Type into attacker2.test, not evil.test?", "both sites by name");
     assert_eq!(cdp_calls(&t.replay).len(), before_weigh_reply, "G4a: 0 focus/insertText CDP emitted on origin drift");
     t.answer_yes_no(false);
     assert!(!rx_g4a.try_recv().unwrap().ok);

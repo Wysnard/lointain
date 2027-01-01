@@ -863,6 +863,20 @@ mod tests {
                 assert!(!is_page_request_read(&page_req));
             }
         }
+        // Not reads, but their answers carry the page's words, so they count once answered: a click's
+        // element words, a field's value, and whether a text, an element or an address is there.
+        use crate::cli::WaitSpec;
+        for (req, carries) in [
+            (PageRequest::Click { target: "@e1".into() }, true),
+            (PageRequest::Type { target: "#x".into(), text: "a".into(), clear: true, submit: false }, true),
+            (PageRequest::Wait { spec: WaitSpec::Text { text: "a".into() }, timeout_ms: 1 }, true),
+            (PageRequest::Wait { spec: WaitSpec::Selector { selector: "#x".into() }, timeout_ms: 1 }, true),
+            (PageRequest::Wait { spec: WaitSpec::Url { contains: "a".into() }, timeout_ms: 1 }, true),
+            (PageRequest::Wait { spec: WaitSpec::Ms { ms: 1 }, timeout_ms: 1 }, false),
+            (PageRequest::Scroll { dir: crate::cli::ScrollDir::Down, amount: 1, selector: None }, false),
+        ] {
+            assert_eq!(answer_carries_page_words(&req), carries, "{req:?}");
+        }
         // Completion re-taint triggers ONLY on origin change (avoids redundant cookie probes on same origin).
         assert!(!should_retaint_on_read_complete(Some("https://bank.example"), "https://bank.example/other"));
         assert!(should_retaint_on_read_complete(Some("https://public.example"), "https://bank.example/account"));
