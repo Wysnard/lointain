@@ -10322,3 +10322,15 @@ ts	id	event	commit	hash	note	result
 2027-01-01T21:45:45Z	ui-idle-no-work	mutate	923da5df	d0e5cbf1b4bfd464	killed 9, survived 0, invalid 0. 9 planted. Report in verify/mutation/ui-idle-no-work.txt	killed 9 of 9
 2027-01-01T21:46:10Z	ui-idle-no-work	run	923da5df	d0e5cbf1b4bfd464	exit 0, 5 s	holds
 2027-01-01T21:46:15Z	ui-idle-no-work	sync	923da5df	d0e5cbf1b4bfd464	Keyed wakes and the history test's lock; check rerun green, planted defects run	holds
+2027-01-01T22:27:49Z	ui-idle-no-work	amend	49f12eb9	1ce48a3a19964104	was {"property":"With a page loaded and nothing changing, frames of the browser UI send no command to Chromium, no host call, and ask for no redraw; the same title or loading state again costs no redraw or session save, while a new title redraws once; a wait (an agent's task, a waiting command, a press held on the agent's card, a saved setting's note, the welcome's answers) has a wake due only when something of it is; the browser UI never waits for a locked history file","covers":"crates/app/src/lib.rs,crates/app/src/state/events.rs,crates/app/src/agent_task.rs,crates/app/src/agent_pill.rs,crates/app/src/ipc.rs,crates/app/src/welcome/mod.rs,crates/app/src/history_store.rs,crates/app/src/history/mod.rs,crates/app/src/wakes.rs","command":"sh verify/cargo-test.sh -q -p lointain --test perf_gate && sh verify/cargo-test.sh -q -p lointain --lib answers_still_out","level":"bounded"} evidence: The dev pokes' 50 ms wait is keyed too, as the review found	unchecked
+2027-01-01T22:27:49Z	seam-sweep	run	49f12eb9	b5b2f75730775480	exit 0, 31.5 s	holds
+2027-01-01T22:28:21Z	seam-sweep	sync	49f12eb9	b5b2f75730775480	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T22:28:21Z	ui-idle-no-work	run	49f12eb9	1ce48a3a19964104	exit 0, 2.2 s	holds
+2027-01-01T22:28:23Z	ui-idle-no-work	sync	49f12eb9	1ce48a3a19964104	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T22:28:23Z	private-no-leak	run	49f12eb9	64ac9fcb238262ea	exit 0, 10.2 s	holds
+2027-01-01T22:28:34Z	private-no-leak	sync	49f12eb9	64ac9fcb238262ea	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T22:28:34Z	history-store	run	49f12eb9	c62ca5be6431521d	exit 0, 1 s	holds
+2027-01-01T22:28:35Z	history-store	sync	49f12eb9	c62ca5be6431521d	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T22:28:35Z	poke-truthful-gates	run	49f12eb9	cc2de33f159367cd	exit 0, 0.6 s	holds
+2027-01-01T22:28:35Z	poke-truthful-gates	sync	49f12eb9	cc2de33f159367cd	Keyed wakes; covered code read, check rerun green	holds
+2027-01-01T22:32:20Z	ui-idle-no-work	mutate	49f12eb9	1ce48a3a19964104	killed 9, survived 0, invalid 0. 9 planted. Report in verify/mutation/ui-idle-no-work.txt	killed 9 of 9
