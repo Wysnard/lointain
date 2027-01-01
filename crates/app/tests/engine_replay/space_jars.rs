@@ -133,12 +133,14 @@ fn a_link_preview_opens_in_its_spaces_jar() {
     let (mut rt, replay) = app_with(steps, World::default(), in_work);
     settle(&mut rt);
     deliver(&mut rt, &replay, Event::LinkPreview { from: 3, url: next, private: false });
+    deliver(&mut rt, &replay, Event::Loading { tab: key, loading: false, back: false, forward: false, secure: true });
     assert_eq!(rt.state.link_preview.as_ref().map(|p| p.jar), Some(1));
     rt.update(|s, tx| {
         s.promote_link_preview(tx);
     });
     assert!(rt.state.b.tab(TabId(4)).is_some(), "promoted into tab 4");
     assert_eq!(rt.state.pages.jar(TabId(4)), Some(Some(lointain_core::JarId(1))));
+    assert_eq!(rt.state.pages.secure(TabId(4)), Some(true), "matching-jar promoted preview must keep its secure lock");
     played_to_the_end(&replay, "preview-jar");
 }
 
@@ -717,6 +719,7 @@ fn quick_preview_promoted_into_space_with_different_jar_closes_preview_and_opens
     settle(&mut rt);
 
     deliver(&mut rt, &replay, Event::OpenUrl(ext_url));
+    deliver(&mut rt, &replay, Event::Loading { tab: key, loading: false, back: false, forward: false, secure: true });
     assert_eq!(rt.state.quick_preview.as_ref().map(|q| q.jar), Some(0));
 
     let work = rt.state.b.spaces[1].id;
@@ -729,6 +732,7 @@ fn quick_preview_promoted_into_space_with_different_jar_closes_preview_and_opens
     settle(&mut rt);
     assert_eq!(rt.state.b.tab(TabId(4)).map(|t| t.space), Some(work));
     assert_eq!(rt.state.pages.jar(TabId(4)), Some(Some(lointain_core::JarId(1))));
+    assert_eq!(rt.state.pages.secure(TabId(4)), None, "mismatched-jar fresh page must not inherit preview's secure flag");
     played_to_the_end(&replay, "quick-preview-jar-mismatch");
 }
 
@@ -755,7 +759,7 @@ fn rehome_pages_recreates_only_in_view_and_split_pages_while_background_tabs_sta
 
     // Simulate all four tabs still holding stale jar-0 pages while living in Work (jar 1).
     for id in [a, b, bg, defensive] {
-        rt.state.pages.set_live_jar_for_test(id, Some(lointain_core::JarId::ORIGINAL));
+        rt.state.pages.attach_live(id, Some(lointain_core::JarId::ORIGINAL));
     }
 
     // 1. Test `ensure_engine_tab` defensive jar-mismatch path on `defensive` first.

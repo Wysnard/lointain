@@ -46,5 +46,11 @@
     "find": "        if self.hint_questions.get(&req) == Some(&id) {\n            self.hint_questions.remove(&req);\n            true\n        } else {\n            false\n        }",
     "replace": "        self.hint_questions.remove(&req).is_some()",
     "why": "take_hint_question consumes another tab's in-flight hint request"
+  },
+  {
+    "file": "crates/app/src/pages.rs",
+    "find": "        let was = std::mem::replace(&mut occ.get_mut().meta_mut().transient_download, false);\n        if was && matches!(occ.get(), PageEntry::Detached(m) if m.is_empty()) {\n            occ.remove();\n        }\n        was",
+    "replace": "        std::mem::replace(&mut occ.get_mut().meta_mut().transient_download, false)",
+    "why": "take_transient_download leaves an empty PageEntry::Detached shell behind"
   }
 ]

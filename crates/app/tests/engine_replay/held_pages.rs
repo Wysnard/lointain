@@ -1089,20 +1089,30 @@ fn kept_link_swap_clears_newer_zoom_secure_and_pending() {
 }
 
 /// Regression (PR A2): if a kept link is closed with typed text, reopened, and the newer page
-/// fails (`Event::LoadFailed` sets `recovery`), pressing Undo atomically drops the failed newer
-/// page record (including `recovery`) and promotes the live held draft with no error screen left
-/// covering it.
+/// fails (`Event::LoadFailed` sets `recovery` and an owed History visit), pressing Undo atomically
+/// drops the failed newer page record (including `recovery`), clears the failed page's owed
+/// History visit (`forget_tab_visits`), and promotes the live held draft with no error screen left
+/// covering it and no phantom History visit counted.
 #[test]
 fn undo_clears_error_screen_over_a_restored_kept_link() {
     let (mut rt, replay) = live();
-    let t = open(&mut rt, "https://kept-fail.example/draft");
+    let draft_url = "https://kept-fail.example/draft";
+    let t = open(&mut rt, draft_url);
+    deliver(&mut rt, &replay, Event::Loaded(t.0));
+    let visits_before = rt.state.history.iter().find(|e| e.url == draft_url).map(|e| e.visits).unwrap_or(0);
+    assert_eq!(visits_before, 1, "initial draft load recorded 1 visit");
+
     rt.state.b.keep_tab(t).unwrap();
     rt.state.close(t);
     answer(&mut rt, &replay, 1, "typing");
 
     rt.state.select(t);
     settle(&mut rt);
-    deliver(&mut rt, &replay, Event::LoadFailed(t.0, "https://kept-fail.example/draft".into()));
+    rt.state.navigate_active("https://kept-fail.example/broken");
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::LoadFailed(t.0, "https://kept-fail.example/broken".into()));
+    // Chromium reports the failed address while on the error page, marking an owed visit (`visit_owed`).
+    deliver(&mut rt, &replay, Event::Url(t.0, "https://kept-fail.example/broken".into()));
     assert!(rt.state.is_recovery_tab(t), "newer reopened page entered recovery state");
 
     let sent = sent_by(&mut rt, &replay, |rt| undo(rt));
@@ -1112,4 +1122,55 @@ fn undo_clears_error_screen_over_a_restored_kept_link() {
         !rt.state.is_recovery_tab(t) && !rt.state.pages.is_failed(t),
         "Undo must clear the newer failed page's recovery screen when promoting the held draft"
     );
+
+    // When the restored draft subsequently reports `Event::Loaded`, the discarded failed page's
+    // owed visit must not have leaked onto the draft and inflated History visits.
+    deliver(&mut rt, &replay, Event::Loaded(t.0));
+    let visits_after = rt.state.history.iter().find(|e| e.url == draft_url).map(|e| e.visits).unwrap_or(0);
+    assert_eq!(visits_after, visits_before, "Undo over a failed page must not leak an owed History visit onto the restored draft");
+}
+
+/// Regression (PR A2): if a kept link with typed text is closed, reopened, moved out of view, and
+/// put to sleep (so its newer page is waiting on its final Snapshot in `sleep.snapping`), pressing
+/// Undo within the 2-second snapshot window cancels that pending sleep so the restored draft is NOT
+/// closed when the snapshot timeout elapses.
+#[test]
+fn undo_cancels_pending_sleep_on_replaced_kept_link() {
+    let (mut rt, replay) = live();
+    let other = open(&mut rt, "https://other.example/");
+    let t = open(&mut rt, "https://kept-sleep.example/draft");
+    deliver(&mut rt, &replay, Event::Loaded(t.0));
+    rt.state.b.keep_tab(t).unwrap();
+    rt.state.close(t);
+    answer(&mut rt, &replay, 1, "typing");
+
+    // Reopen the kept link, let its newer page load, then switch away so it can be put to sleep.
+    rt.state.select(t);
+    settle(&mut rt);
+    deliver(&mut rt, &replay, Event::Loaded(t.0));
+    rt.state.select(other);
+    settle(&mut rt);
+
+    // Put the newer page to sleep: it enters `sleep.snapping` waiting up to 2s for a Snapshot.
+    let now = rt.clock();
+    assert!(rt.state.sleep_tab(t, now), "out-of-view loaded kept link starts sleeping");
+    assert!(rt.state.sleep.is_snapping(t), "newer page is waiting for its final Snapshot");
+
+    // Press Undo within the 2-second snapshot window: `give_page` -> `sleep.woke(t)` must cancel
+    // the newer page's pending sleep (`snapping` and `asked`).
+    let sent = sent_by(&mut rt, &replay, |rt| undo(rt));
+    assert!(sent.contains(&Command::PromoteTab { from: HELD_BASE + 1, to: t.0 }), "held draft is promoted back: {sent:?}");
+    assert!(rt.state.pages.is_live(t), "restored draft is live");
+    assert!(!rt.state.sleep.is_snapping(t), "Undo must cancel the newer page's pending sleep snapshot");
+
+    // Advance the virtual clock past SNAPSHOT_WAIT_SECS (2.0s): the restored draft must stay live.
+    let from = replay.borrow().sent.len();
+    rt.frame(3.0);
+    settle(&mut rt);
+    let after = replay.borrow().sent[from..].to_vec();
+    assert!(
+        !after.contains(&Command::CloseTab(t.0)),
+        "pending sleep from the discarded newer page must never close the restored draft: {after:?}"
+    );
+    assert!(rt.state.pages.is_live(t), "restored draft remains live after snapshot timeout elapses");
 }

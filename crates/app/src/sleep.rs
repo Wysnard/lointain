@@ -162,6 +162,11 @@ impl Sleep {
         self.last_seen.remove(&id);
         self.cap_asked.remove(&id);
         self.slept_by_cap.remove(&id);
+        self.snapping.remove(&id);
+        self.asked.remove(&id);
+        if self.snapping.is_empty() {
+            self.snap_armed = f64::INFINITY;
+        }
         self.stale = true;
     }
 

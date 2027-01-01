@@ -3585,31 +3585,31 @@
   "file": "crates/app/src/sleep.rs",
   "find": "    s.engine.send(Command::CloseTab(id.0));",
   "replace": "    { let _ = (&(Command::CloseTab(id.0)),); };",
-  "why": "crates/app/src/sleep.rs:329 s.engine.send(Command::CloseTab(id.0)) does nothing"
+  "why": "crates/app/src/sleep.rs:334 s.engine.send(Command::CloseTab(id.0)) does nothing"
  },
  {
   "file": "crates/app/src/sleep.rs",
   "find": "    crate::find::on_page_gone(s, id);",
   "replace": "    { let _ = (&(s), &(id),); };",
-  "why": "crates/app/src/sleep.rs:340 crate::find::on_page_gone(s, id) does nothing"
+  "why": "crates/app/src/sleep.rs:345 crate::find::on_page_gone(s, id) does nothing"
  },
  {
   "file": "crates/app/src/sleep.rs",
   "find": "            z.asked.insert(id, z.req);\n            s.engine.send(Command::AskBusy { tab: id.0, req: z.req });\n        }",
   "replace": "            z.asked.insert(id, z.req);\n            { let _ = (&(Command::AskBusy { tab: id.0, req: z.req }),); };\n        }",
-  "why": "crates/app/src/sleep.rs:516 s.engine.send(Command::AskBusy { tab: id.0, req: z.req }) does nothing"
+  "why": "crates/app/src/sleep.rs:521 s.engine.send(Command::AskBusy { tab: id.0, req: z.req }) does nothing"
  },
  {
   "file": "crates/app/src/sleep.rs",
   "find": "            s.push_toast(toast);",
   "replace": "            { let _ = (&(toast),); };",
-  "why": "crates/app/src/sleep.rs:531 s.push_toast(toast) does nothing"
+  "why": "crates/app/src/sleep.rs:536 s.push_toast(toast) does nothing"
  },
  {
   "file": "crates/app/src/sleep.rs",
   "find": "                s.engine.send(Command::AskBusy { tab: id.0, req: z.req });",
   "replace": "                { let _ = (&(Command::AskBusy { tab: id.0, req: z.req }),); };",
-  "why": "crates/app/src/sleep.rs:599 s.engine.send(Command::AskBusy { tab: id.0, req: z.req }) does nothing"
+  "why": "crates/app/src/sleep.rs:604 s.engine.send(Command::AskBusy { tab: id.0, req: z.req }) does nothing"
  },
  {
   "file": "crates/app/src/space_swipe.rs",

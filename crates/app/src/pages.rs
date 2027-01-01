@@ -244,19 +244,6 @@ impl Pages {
         }
     }
 
-    /// Test-only helper: overrides the recorded cookie jar on an already-live page to simulate a
-    /// stale-jar page before `rehome_pages` / `ensure_engine_tab`. Returns `false` if not live.
-    #[doc(hidden)]
-    pub fn set_live_jar_for_test(&mut self, id: TabId, jar: Option<JarId>) -> bool {
-        match self.entries.get_mut(&id) {
-            Some(PageEntry::Live(p)) => {
-                p.jar = jar;
-                true
-            }
-            _ => false,
-        }
-    }
-
     /// Distinct non-original cookie jars currently hosting at least one live Chromium page.
     pub fn open_non_original_jars(&self) -> BTreeSet<u64> {
         self.live_jars()
@@ -445,12 +432,16 @@ mod tests {
         // `take_live` on a detached entry returns None and leaves detached metadata intact.
         assert!(p.take_live(t).is_none());
         assert!(p.is_failed(t));
-        assert!(!p.set_live_jar_for_test(t, Some(JarId(5))), "detached entry cannot change live jar");
 
-        // Clearing every field on a detached entry prunes the empty shell.
+        // Clearing every field on a detached entry prunes the empty shell (both via
+        // `update_existing_meta` and via `take_transient_download`).
         p.clear_recovery(t);
         p.clear_pending(t);
         assert!(!p.has_any_state(t));
+        p.mark_transient_download(t);
+        assert!(p.is_transient_download(t) && !p.is_live(t));
+        assert!(p.take_transient_download(t));
+        assert!(!p.has_any_state(t), "take_transient_download must prune empty detached shell");
 
         // Pre-page detached metadata (e.g. retrying recovery, pre-Ready pending, or transient
         // download) carries cleanly into `attach_live`.
@@ -466,8 +457,6 @@ mod tests {
         assert_eq!(p.pending(t), Some("https://retry.test/"));
         assert!(p.is_transient_download(t));
         assert_eq!(p.open_non_original_jars(), BTreeSet::from([2]));
-        assert!(p.set_live_jar_for_test(t, Some(JarId(4))));
-        assert_eq!(p.open_non_original_jars(), BTreeSet::from([4]));
     }
 
     #[test]
@@ -562,7 +551,7 @@ mod tests {
         for step in 0..300u64 {
             rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
             let id = tabs[(rng >> 32) as usize % tabs.len()];
-            match (rng >> 40) % 12 {
+            match (rng >> 40) % 14 {
                 0 => p.attach_live(id, Some(JarId(step % 3))),
                 1 => p.attach_live(id, None),
                 2 => p.install_live(id, LivePage::restored(Some(JarId(step % 2)), Some(Nav { back: true, forward: false }), Some(true), None)),
@@ -577,6 +566,8 @@ mod tests {
                     p.set_zoom(id, ZoomLevel { percent: 125, can_in: true, can_out: true });
                     p.clear_zoom(id);
                 }
+                11 => p.mark_transient_download(id),
+                12 => { let _ = p.take_transient_download(id); }
                 _ => p.record_hint_question(step + 1000, id),
             }
             for &tid in &tabs {

@@ -379,6 +379,7 @@ impl State {
         }
         let Some((tab, kind)) = self.b.tab(id).cloned().zip(self.kind_of(id)) else { return };
         let page = self.hold_or_close(&tab, 0);
+        self.forget_tab_visits(id);
         self.note_closed(&tab, kind, true, page);
         self.held.seal();
     }

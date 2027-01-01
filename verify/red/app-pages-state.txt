@@ -2,7 +2,7 @@
 # command: sh verify/cargo-test.sh -q -p lointain --lib pages::
 # defect: crates/app/src/pages.rs:130 edit: attach_live drops pre-page detached metadata (retrying recovery / pending / transient_download)
 # exit: 101
-# digest: ee499ea5933ec2cb
+# digest: ddd6342ae86dbaac
 FAIL  app-pages-state. a planted defect made the check fail at crates/app/src/pages.rs:130: edit: attach_live drops pre-page detached metadata (retrying recovery / pending / transient_download) (exit 101)
 running 4 tests
 .. 2/4
@@ -12,7 +12,7 @@ failures:
 
 ---- pages::tests::live_and_detached_lifetimes_stay_distinct_and_jar_never_drifts stdout ----
 
-thread 'pages::tests::live_and_detached_lifetimes_stay_distinct_and_jar_never_drifts' (43631797) panicked at crates/app/src/pages.rs:464:9:
+thread 'pages::tests::live_and_detached_lifetimes_stay_distinct_and_jar_never_drifts' (44787824) panicked at crates/app/src/pages.rs:455:9:
 assertion `left == right` failed
   left: None
  right: Some(RecoveryState { kind: Unavailable, url: "https://retry.test/", code: None, error_name: None, termination_status: None, detail_note: None, crashed_at: None, details_open: false, retrying: true })

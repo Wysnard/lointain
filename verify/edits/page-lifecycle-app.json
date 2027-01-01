@@ -118,5 +118,23 @@
     "find": "        self.link_status.clear_tab(id);\n        crate::find::on_page_gone(self, id);",
     "replace": "        self.link_status.clear_tab(id);\n        if self.find.tab == Some(id) {\n            self.find.tab = None;\n        }",
     "why": "forget_tab clears find.tab without resetting find.found/searched on Event::Closed"
+  },
+  {
+    "file": "crates/app/src/sleep.rs",
+    "find": "        self.snapping.remove(&id);\n        self.asked.remove(&id);",
+    "replace": "        self.asked.remove(&id);",
+    "why": "Sleep::woke leaves newer page's pending snapping sleep alive after kept-link Undo swap"
+  },
+  {
+    "file": "crates/app/src/held.rs",
+    "find": "        let page = self.hold_or_close(&tab, 0);\n        self.forget_tab_visits(id);",
+    "replace": "        let page = self.hold_or_close(&tab, 0);",
+    "why": "set_newer_page_aside leaks failed page's owed History visit onto the restored draft"
+  },
+  {
+    "file": "crates/app/src/state/actions.rs",
+    "find": "            self.note_page_jar(id, made_in);\n            self.pages.set_secure(id, secure);\n            self.engine.send(Command::PromoteTab { from, to: id.0 });",
+    "replace": "            self.note_page_jar(id, made_in);\n            self.engine.send(Command::PromoteTab { from, to: id.0 });",
+    "why": "promote_page drops promoted preview's secure lock"
   }
 ]
