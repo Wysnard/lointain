@@ -48,6 +48,9 @@ struct StrictTarget {
     message: bool,
     prices: Vec<String>,
     totals: Vec<String>,
+    /// Where the script ran: read before this (`agent_policy::decide_weigh`).
+    #[serde(default, rename = "page")]
+    _page: Option<String>,
 }
 
 /// Parses a `weigh_target_js` JSON payload strictly, refusing missing or unknown fields.

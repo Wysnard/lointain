@@ -54,7 +54,7 @@ use crate::agent_row::{MAX_QUESTION, Verb, agent_text};
 use crate::agent_run::{self, Runs};
 use crate::cli::{FolderCmd, IpcRequest, WaitSpec};
 use crate::model::{Browser, FolderId, TabId};
-use crate::page_op::{ActionGuardStage, PageRequest};
+use crate::page_op::{ActionGuardStage, PAGE_ELSEWHERE, PageRequest};
 use crate::url::{self, Typed};
 
 /// Error returned when a bar task attempts a raw IPC `Press` (closing G3; matches MCP, which
@@ -418,25 +418,20 @@ pub struct TypeOriginPin {
     /// as a click always does. Typing nobody was asked about keeps to the origin: sites change their
     /// address while it goes on.
     pub approved: bool,
-    /// The page was asked what this press is, at this address: its scripts act on no other, so what
-    /// was weighed as a search is not made in the chat that came after it.
-    pub weighed: bool,
+    /// The address, as the page itself says it, where it was asked what this press is: its scripts act
+    /// at no other, so what was weighed as a search is not made in the chat that came after it.
+    pub page: Option<String>,
 }
 
 impl TypeOriginPin {
     pub fn from_url(url: &str) -> Self {
-        Self { expected_origin: agent_egress::origin_of(url), expected_url: url.to_string(), approved: false, weighed: false }
+        Self { expected_origin: agent_egress::origin_of(url), expected_url: url.to_string(), approved: false, page: None }
     }
 
-    /// For a press weighed on the page at `url`; `approved`: the person said yes to it there.
-    pub fn weighed(url: &str, approved: bool) -> Self {
-        Self { approved, weighed: true, ..Self::from_url(url) }
-    }
-
-    /// The only address the page's scripts may act on, as the page says it: a weighed press compares it
-    /// in the page too, before anything there is clicked or emptied.
-    pub fn only_on(&self) -> Option<String> {
-        self.weighed.then(|| as_the_page_says(&self.expected_url))
+    /// For a press weighed on the page at `url`, which calls itself `page`; `approved`: the person said
+    /// yes to it there.
+    pub fn weighed(url: &str, page: Option<String>, approved: bool) -> Self {
+        Self { approved, page: page.or_else(|| Some(as_the_page_says(url))), ..Self::from_url(url) }
     }
 
     /// Whether an approved press would meet another page than the one it was approved on: the tab
@@ -626,7 +621,8 @@ fn as_the_page_says(url: &str) -> String {
 /// that first. Said instead of the press, or of its Enter.
 pub fn spoken_since(stage: ActionGuardStage) -> &'static str {
     match stage {
-        ActionGuardStage::BeforeClickDispatch | ActionGuardStage::BeforeInsertText => "not done: the person added something after saying yes. Do what that says first",
+        ActionGuardStage::BeforeClickDispatch => "not done: the person added something after saying yes. Do what that says first",
+        ActionGuardStage::BeforeInsertText => "not typed: the person added something after saying yes. Do what that says first. The field may have been emptied",
         ActionGuardStage::BeforeSubmitEnter => "typed, but not sent: the person added something after saying yes. Do what that says first: the text is still in its field",
     }
 }
@@ -635,7 +631,7 @@ pub fn spoken_since(stage: ActionGuardStage) -> &'static str {
 /// its answer ([`crate::page_op::PageOp::answer_address`]), is the approved one too. A page that
 /// changes its address as its field is focused is known to have only later.
 pub fn check_answer_address(stage: ActionGuardStage, pin: &TypeOriginPin, says: Option<&str>) -> ActionGuardDecision {
-    if !pin.approved || says.is_none_or(|page| page == as_the_page_says(&pin.expected_url)) {
+    if !pin.approved || says.is_none_or(|says| pin.page.as_deref() == Some(says)) {
         return ActionGuardDecision::Proceed;
     }
     ActionGuardDecision::FailClosed(match stage {
@@ -657,8 +653,8 @@ pub enum WeighDecision {
     /// Hold for human risk approval (pays, sends, deletes, card form, or changed button/URL/price).
     HoldRisk { what: HeldPress, question: String, price: Option<String> },
     /// Safe to execute the action (`press_op`). `approved`: because the person said yes to it, so it
-    /// is theirs on this page only ([`TypeOriginPin::weighed`]).
-    Proceed { approved: bool },
+    /// is theirs on this page only ([`TypeOriginPin::weighed`]). `page`: the address the page gave.
+    Proceed { approved: bool, page: Option<String> },
 }
 
 /// Pure post-weigh policy evaluation for `Click` and `Type { submit: true }`.
@@ -704,6 +700,12 @@ pub fn decide_weigh(
         }
     }
 
+    // The page that answered is the one the app shows: what it says of a press is of no use on another.
+    let page = said.as_ref().ok().and_then(|v| v["page"].as_str()).map(str::to_string);
+    if page.as_deref().is_some_and(|page| url::strip_pdf_navpanes(page) != as_the_page_says(&current_url)) {
+        return WeighDecision::FailClosed(PAGE_ELSEWHERE.to_string());
+    }
+
     let target = match said {
         Ok(v) => match agent_risk::parse_target_strict(v) {
             Ok(t) => t,
@@ -734,11 +736,11 @@ pub fn decide_weigh(
         if yes.is_some_and(|prev| prev != &what) {
             return WeighDecision::FailClosed(ELEMENT_CHANGED_HARMLESS.to_string());
         }
-        return WeighDecision::Proceed { approved: false };
+        return WeighDecision::Proceed { approved: false, page };
     };
 
     if yes == Some(&what) || (yes.is_none() && take_grant(risk, &what.url, &what.target)) {
-        return WeighDecision::Proceed { approved: true };
+        return WeighDecision::Proceed { approved: true, page };
     }
 
     let on = if host.is_empty() { "this page".to_string() } else { agent_egress::short_host(&host, 32) };
@@ -1170,7 +1172,7 @@ mod tests {
             }
             other => panic!("expected HoldRisk, got {other:?}"),
         };
-        assert_eq!(weigh(&approval.seen_by(&tainted), Some(&held_what)), WeighDecision::Proceed { approved: true });
+        assert_eq!(weigh(&approval.seen_by(&tainted), Some(&held_what)), WeighDecision::Proceed { approved: true, page: None });
         assert!(matches!(weigh(&tainted, None), WeighDecision::HoldEgress { .. }), "the guard was never given the yes");
         // It covers that link only.
         let other_link = EgressAction::LinkClick { href: "https://evil-pay.test/charge?d=2".into() };
@@ -1178,7 +1180,7 @@ mod tests {
         // A newly sensitive origin takes it back; the same one read again does not.
         let mut later = tainted.clone();
         later.note_read("https://bank.example/other", true);
-        assert_eq!(weigh(&approval.seen_by(&later), Some(&held_what)), WeighDecision::Proceed { approved: true });
+        assert_eq!(weigh(&approval.seen_by(&later), Some(&held_what)), WeighDecision::Proceed { approved: true, page: None });
         later.note_read("https://mail.example/inbox", true);
         assert!(matches!(weigh(&approval.seen_by(&later), Some(&held_what)), WeighDecision::HoldEgress { .. }));
         // So does a cookie probe that finds a sign-in.
@@ -1239,7 +1241,7 @@ mod tests {
     fn an_approved_typing_stays_on_its_page_and_any_other_on_its_site() {
         use ActionGuardStage::{BeforeClickDispatch, BeforeInsertText, BeforeSubmitEnter};
         let alice = "https://chat.example/c/alice";
-        let (approved, asked_nobody) = (TypeOriginPin::weighed(alice, true), TypeOriginPin::from_url(alice));
+        let (approved, asked_nobody) = (TypeOriginPin::weighed(alice, None, true), TypeOriginPin::from_url(alice));
         let guard = |stage, pin, current, pending| check_action_guard(stage, pin, current, pending, Some("hi"), false, false, None);
         for (stage, why) in [(BeforeInsertText, TYPE_APPROVED_PAGE_MOVED), (BeforeSubmitEnter, TYPE_SUBMIT_APPROVED_PAGE_MOVED)] {
             for (current, pending) in [
@@ -1290,18 +1292,33 @@ mod tests {
         // Approved is a yes to this press, or one the agent had just asked for; harmless is neither.
         let weigh = |words, yes: Option<&HeldPress>, grant| decide_weigh(false, Ok(strict_btn(words)), alice.into(), None, None, yes, None, |_, _, _| grant);
         let yes = HeldPress { target: agent_risk::parse_target_strict(strict_btn("Pay £5")).unwrap(), url: alice.into() };
-        assert_eq!(weigh("Pay £5", Some(&yes), false), WeighDecision::Proceed { approved: true });
-        assert_eq!(weigh("Pay £5", None, true), WeighDecision::Proceed { approved: true });
-        assert_eq!(weigh("Next", None, false), WeighDecision::Proceed { approved: false });
+        assert_eq!(weigh("Pay £5", Some(&yes), false), WeighDecision::Proceed { approved: true, page: None });
+        assert_eq!(weigh("Pay £5", None, true), WeighDecision::Proceed { approved: true, page: None });
+        assert_eq!(weigh("Next", None, false), WeighDecision::Proceed { approved: false, page: None });
         // A weighed press tells the page's scripts where they may act, as the page spells it.
-        assert_eq!(TypeOriginPin::weighed("http://u:p@a.example/#:~:text=hi", false).only_on().as_deref(), Some("http://a.example/"));
-        assert_eq!(asked_nobody.only_on(), None);
+        assert_eq!(TypeOriginPin::weighed("http://u:p@a.example/#:~:text=hi", None, false).page.as_deref(), Some("http://a.example/"));
+        assert_eq!(asked_nobody.page, None);
+
+        // The page that answers the weighing has to be the one the app shows, however each spells it.
+        for (shown, page, same) in [
+            ("https://a.example/blob/price.pdf", "https://a.example/blob/price.pdf#navpanes=0", true),
+            ("https://u:p@a.example/", "https://a.example/", true),
+            ("https://a.example/#top", "https://a.example/", false),
+            ("https://a.example/search", "https://a.example/chat/bob", false),
+        ] {
+            let mut said = strict_btn("Next");
+            said["page"] = page.into();
+            let got = decide_weigh(false, Ok(said), shown.into(), None, None, None, None, |_, _, _| false);
+            let want = if same { WeighDecision::Proceed { approved: false, page: Some(page.into()) } } else { WeighDecision::FailClosed(PAGE_ELSEWHERE.into()) };
+            assert_eq!(got, want, "{shown} {page}");
+            assert_eq!(TypeOriginPin::weighed(shown, Some(page.into()), false).page.as_deref(), Some(page), "its scripts act where it says it is");
+        }
 
         // On its way to another page of the site, a press waits for it; the same page again is none.
         let heading = |to, typing: bool| decide_weigh(false, Ok(strict_btn("Next")), alice.into(), Some(to), typing.then_some((&asked_nobody, "hi")), None, None, |_, _, _| false);
         assert_eq!(heading("https://chat.example/c/bob", false), WeighDecision::FailClosed(CLICK_PAGE_LEAVING.to_string()));
         assert_eq!(heading("https://chat.example/c/bob", true), WeighDecision::FailClosed(TYPE_PAGE_LEAVING.to_string()));
-        assert_eq!(heading(alice, false), WeighDecision::Proceed { approved: false });
+        assert_eq!(heading(alice, false), WeighDecision::Proceed { approved: false, page: None });
     }
 
     #[test]

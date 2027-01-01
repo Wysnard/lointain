@@ -296,7 +296,7 @@ pub fn add(s: &mut State, fid: FolderId, words: &str) -> bool {
     if let Some(l) = s.tasks.live.get_mut(&fid) {
         l.granted = None;
     }
-    crate::ipc::person_spoke(fid);
+    crate::ipc::person_spoke(s, fid);
     true
 }
 

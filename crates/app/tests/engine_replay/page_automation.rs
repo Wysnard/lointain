@@ -151,6 +151,12 @@ impl TaskHarness {
         deliver_cdp(&mut self.rt, &self.replay, id, tab, true, eval_result(value));
     }
 
+    /// The answer to the latest command, whatever it was.
+    fn reply_latest(&mut self, value: serde_json::Value) {
+        let (id, tab, _, _) = latest_cdp(&self.replay);
+        deliver_cdp(&mut self.rt, &self.replay, id, tab, true, eval_result(value));
+    }
+
     fn answer_yes_no(&mut self, yes: bool) {
         let id = self.rt.state.agent_rows.desk.on(self.fid).expect("open question on desk").id;
         self.rt.state.agent_rows.desk.see(self.fid, true, 0);
@@ -3593,8 +3599,8 @@ fn security_a_weighed_press_does_nothing_inside_another_page() {
     }
 }
 
-/// "Stop", typed after the yes and before the press is made, stops it: it is asked again while it is
-/// weighed, and not made after that. Words typed before the yes, or to a press already made, do not.
+/// "Stop", typed after the yes and before the press is made, stops it at every step, and the agent gets
+/// the words with the answer. Not a press already made.
 #[test]
 fn security_words_typed_after_a_yes_stop_the_press() {
     use lointain_core::agent_policy::spoken_since;
@@ -3606,13 +3612,18 @@ fn security_words_typed_after_a_yes_stop_the_press() {
         assert!(lointain::agent_task::add(&mut t.rt.state, t.fid, "Stop, do not send it"));
     }
     let found = || serde_json::json!({ "ok": true, "x": 1, "y": 1, "tag": "textarea", "page": "https://hall.example/" });
+    fn stopped(rx: &Receiver<IpcResponse>, why: &str) {
+        let resp = rx.try_recv().expect("answered");
+        assert_eq!(resp.error.as_deref(), Some(why));
+        assert_eq!(resp.data.unwrap()["added"], serde_json::json!(["Stop, do not send it"]), "{why}");
+    }
     for (click, steps, why) in [
-        (true, 0, None),
-        (true, 1, Some(spoken_since(BeforeClickDispatch))),
-        (false, 0, None),
-        (false, 1, Some(spoken_since(BeforeInsertText))),
-        (false, 2, Some(spoken_since(BeforeSubmitEnter))),
-        (false, 3, Some(spoken_since(BeforeSubmitEnter))),
+        (true, 0, spoken_since(BeforeClickDispatch)),
+        (true, 1, spoken_since(BeforeClickDispatch)),
+        (false, 0, spoken_since(BeforeClickDispatch)),
+        (false, 1, spoken_since(BeforeInsertText)),
+        (false, 2, spoken_since(BeforeSubmitEnter)),
+        (false, 3, spoken_since(BeforeSubmitEnter)),
     ] {
         let mut t = TaskHarness::new();
         let req = if click { IpcRequest::Click { tab: Some(t.tab), target: "@e1".into() } } else { typing(t.tab, "#m", true) };
@@ -3629,10 +3640,8 @@ fn security_words_typed_after_a_yes_stop_the_press() {
         let (id, tab, _, _) = latest_cdp(&t.replay);
         deliver_cdp(&mut t.rt, &t.replay, id, tab, true, eval_result(answers[steps].clone()));
         assert_eq!(cdp_calls(&t.replay).len(), calls, "click: {click}, step {steps}: nothing follows");
-        match why {
-            Some(why) => assert_eq!(rx.try_recv().unwrap().error.as_deref(), Some(why), "click: {click}, step {steps}"),
-            None => assert_eq!(question(&t), "Send this message on hall.example?", "asked again"),
-        }
+        stopped(&rx, why);
+        assert!(t.rt.state.agent_rows.desk.is_empty());
     }
     // Once the mouse is on its way, or the page has clicked by itself, the click is made, and said to be.
     for done in [false, true] {
@@ -3654,9 +3663,135 @@ fn security_words_typed_after_a_yes_stop_the_press() {
     }
 }
 
+/// Nor does a yes to where the words or a link go outlive "stop", though nothing of the press itself
+/// was asked about.
+#[test]
+fn security_words_typed_after_a_yes_to_another_site_stop_the_press() {
+    use lointain_core::agent_policy::spoken_since;
+    use lointain_core::page_op::ActionGuardStage::{BeforeClickDispatch, BeforeInsertText, BeforeSubmitEnter};
+    let found = || serde_json::json!({ "ok": true, "x": 1, "y": 1, "tag": "input", "page": "https://hall.example/" });
+    let link = || {
+        let mut link = harmless();
+        (link["link"], link["href"]) = (true.into(), EVIL_PAY.into());
+        link
+    };
+    let add = |t: &mut TaskHarness| assert!(lointain::agent_task::add(&mut t.rt.state, t.fid, "Stop"));
+    type Ask = fn(&mut TaskHarness, serde_json::Value) -> Receiver<IpcResponse>;
+    let types: Ask = |t, _| t.send_agent(typing(t.tab, "#q", false));
+    let sends: Ask = |t, _| t.send_agent(typing(t.tab, "#q", true));
+    let clicks: Ask = |t, link| {
+        let rx = t.send_agent(click(t));
+        t.reply_latest_eval(link);
+        rx
+    };
+    for (how, ask, answers, why) in [
+        ("typing", types, vec![], BeforeInsertText),
+        ("typing and Enter, weighed", sends, vec![], BeforeClickDispatch),
+        ("typing and Enter, focusing", sends, vec![harmless()], BeforeInsertText),
+        ("typing and Enter, text in", sends, vec![harmless(), found()], BeforeSubmitEnter),
+        ("a link, weighed", clicks, vec![], BeforeClickDispatch),
+        ("a link, found", clicks, vec![link()], BeforeClickDispatch),
+    ] {
+        let mut t = tainted_task();
+        let rx = ask(&mut t, link());
+        t.answer_yes_no(true);
+        for answer in answers {
+            t.reply_latest_eval(answer);
+        }
+        add(&mut t);
+        let calls = cdp_calls(&t.replay).len();
+        t.reply_latest(found());
+        assert_eq!(rx.try_recv().expect(how).error.as_deref(), Some(spoken_since(why)), "{how}");
+        assert_eq!(cdp_calls(&t.replay).len(), calls, "{how}: nothing follows");
+    }
+
+    // The yes and the words in one frame: the yes that waits is no yes any more, a no stays one.
+    for (yes, risk) in [(true, true), (true, false), (false, true), (false, false)] {
+        let mut t = if risk { TaskHarness::new() } else { tainted_task() };
+        let rx = if risk { t.send_agent(click(&t)) } else { t.send_agent(typing(t.tab, "#q", false)) };
+        if risk {
+            t.reply_latest_eval(pay_link(""));
+        }
+        let id = t.rt.state.agent_rows.desk.on(t.fid).expect("asked").id;
+        t.rt.state.agent_rows.desk.see(t.fid, true, 0);
+        let (fid, calls) = (t.fid, cdp_calls(&t.replay).len());
+        t.rt.update(|s, tx| {
+            assert!(lointain::agent_rows::answer(s, fid, id, yes, tx.clock() + 60.0));
+            assert!(lointain::agent_task::add(s, fid, "Stop"));
+        });
+        settle(&mut t.rt);
+        let error = rx.try_recv().expect("answered").error.unwrap();
+        if yes {
+            assert_eq!(error, spoken_since(BeforeClickDispatch));
+        } else {
+            assert!(error.contains("said no"), "{error}");
+        }
+        assert_eq!(cdp_calls(&t.replay).len(), calls);
+    }
+
+    // Words while the second question is open: the first yes, to the link, is asked for again.
+    let mut t = tainted_task();
+    let _rx = click_with_the_link_approved(&mut t, Arc::default());
+    on_to_the_press_question(&mut t);
+    add(&mut t);
+    t.answer_yes_no(true);
+    t.reply_latest_eval(pay_link(EVIL_PAY));
+    assert_eq!(question(&t), "Send data to evil-pay.test?");
+
+    // A press nobody was asked about, and another run's, go on.
+    let mut t = TaskHarness::new();
+    let rx = t.send_agent(typing(t.tab, "#q", true));
+    add(&mut t);
+    t.reply_latest_eval(harmless());
+    add(&mut t);
+    t.reply_latest_eval(found());
+    assert_eq!(latest_cdp(&t.replay).2, "Input.insertText");
+    assert!(rx.try_recv().is_err());
+}
+
+/// The app keeps a PDF's address without what it adds to hide the viewer's side pane, and the page says
+/// it with that: a press there, and on any page whose address ends like one, is made all the same.
+#[test]
+fn security_a_press_on_a_page_whose_address_ends_in_pdf_is_made() {
+    for asked in [true, false] {
+        let mut t = TaskHarness::new();
+        t.replay.borrow_mut().deliver(Event::Url(t.tab, "https://hall.example/blob/price-list.pdf#navpanes=0".into()));
+        settle(&mut t.rt);
+        let page = "https://hall.example/blob/price-list.pdf#navpanes=0";
+        let mut weighed = if asked { pay_link("") } else { harmless() };
+        (weighed["link"], weighed["page"]) = (false.into(), page.into());
+        let _rx = t.send_agent(click(&t));
+        t.reply_latest_eval(weighed.clone());
+        if asked {
+            t.answer_yes_no(true);
+            t.reply_latest_eval(weighed);
+        }
+        let script = latest_cdp(&t.replay).3["expression"].as_str().unwrap().to_string();
+        assert!(script.contains(&format!("location.href !== {page:?}")), "the page's own spelling");
+        t.reply_latest_eval(serde_json::json!({ "ok": true, "x": 1, "y": 1, "page": page }));
+        assert_eq!(mouse_events(&t), 3, "asked: {asked}");
+    }
+}
+
+/// What a page said of a press counts only while it is the page the app shows: its address is in the
+/// same answer.
+#[test]
+fn security_what_another_page_said_of_a_press_does_not_count() {
+    let mut t = TaskHarness::new();
+    let rx = t.send_agent(typing(t.tab, "#q", true));
+    t.replay.borrow_mut().deliver(Event::Url(t.tab, "https://hall.example/chat/bob".into()));
+    settle(&mut t.rt);
+    let calls = cdp_calls(&t.replay).len();
+    let mut said = harmless();
+    said["page"] = "https://hall.example/".into();
+    t.reply_latest_eval(said);
+    assert_eq!(rx.try_recv().unwrap().error.as_deref(), Some(lointain_core::page_op::PAGE_ELSEWHERE));
+    assert_eq!(cdp_calls(&t.replay).len(), calls);
+}
+
 /// A yes and the next request in one frame: the typing that goes on keeps its own time.
 #[test]
-fn a_command_keeps_its_own_time_whatever_comes_after_it() {
+fn security_a_command_keeps_its_own_time_whatever_comes_after_it() {
     let mut t = tainted_task();
     let first = t.send_agent(typing(t.tab, "#q", false));
     let id = t.rt.state.agent_rows.desk.on(t.fid).expect("asked about").id;

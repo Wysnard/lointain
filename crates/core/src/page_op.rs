@@ -51,6 +51,9 @@ pub const TAB_CRASHED: &str = "tab crashed: run `goto <url>` to load it again";
 /// The page was let go, or opened again in another jar, while a command waited on it.
 pub const TAB_SLEPT: &str = "tab went to sleep: try again";
 
+/// A page's script was to act, or looked, at another address than the one it was meant for.
+pub const PAGE_ELSEWHERE: &str = "nothing was done: the page is at another address now; read the page again before trying again";
+
 /// Canonical actionable error when a page command is run with no active tab.
 pub const NO_ACTIVE_TAB: &str = "no active tab; run `goto <url>` first";
 
@@ -1404,7 +1407,7 @@ mod tests {
     /// Only an answer that leads to a press has to say where it is from; an unreadable page says "".
     #[test]
     fn the_page_says_its_address_before_each_press() {
-        for script in [resolve_target_js("#q", None), focus_target_js("#q", true, None), state_js("#q")] {
+        for script in [resolve_target_js("#q", None), focus_target_js("#q", true, None), state_js("#q"), crate::cli::weigh_target_js("#q", true)] {
             assert_eq!(script.matches("page: location.href").count(), 2, "found or not, the script says where it ran");
         }
         // Where a script may act is looked at before it finds, scrolls, clicks or empties anything.

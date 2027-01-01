@@ -1632,7 +1632,7 @@ fn js_string(value: &str) -> String {
 fn target_js(target: &str, body: &str, only_on: Option<&str>) -> String {
     let target_json = js_string(target);
     let stay = only_on.map_or_else(String::new, |url| {
-        format!("  if (location.href !== {}) return {{ ok: false, elsewhere: true, error: 'nothing was done: the page is at another address now; read the page again before trying again', page: location.href }};\n", js_string(url))
+        format!("  if (location.href !== {}) return {{ ok: false, elsewhere: true, error: {}, page: location.href }};\n", js_string(url), js_string(crate::page_op::PAGE_ELSEWHERE))
     });
     format!(
         r#"(() => {{
@@ -1712,6 +1712,7 @@ const WEIGH_JS: &str = r#"  const near = el.closest('button,a,input,summary,labe
   const totals = few([...(document.body?.innerText || '').matchAll(due)].map((m) => m[1]));
   return {
     ok: true,
+    page: location.href,
     words: says(button),
     prices,
     totals,
