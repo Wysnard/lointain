@@ -1376,6 +1376,10 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                             return false;
                         }
                     };
+                    if let Err(e) = agent_policy::check_tab_limit(&s.runs, fid) {
+                        let _ = reply.send(IpcResponse::err(e));
+                        return false;
+                    }
                     if let Some(egress) = s.runs.egress(fid).and_then(|g| g.check(&lointain_core::agent_egress::EgressAction::Open { url: nav_url.clone() })) {
                         let _serving = Serving::start(token.0, None);
                         let caller = CALLER.with(|c| c.borrow().clone()).unwrap_or_default();

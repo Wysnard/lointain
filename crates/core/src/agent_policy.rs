@@ -804,4 +804,102 @@ mod tests {
             other => panic!("expected HoldRisk with consume_link_key, got {other:?}"),
         }
     }
+
+    #[test]
+    fn property_fuzz_scheme_safety_and_weigh_fail_closed_invariants() {
+        use proptest::prelude::*;
+
+        let bad_schemes = prop::sample::select(vec![
+            "javascript",
+            "data",
+            "vbscript",
+            "blob",
+            "file",
+            "chrome",
+            "chrome-extension",
+            "chrome-untrusted",
+            "devtools",
+            "lointain",
+            "view-source",
+            "ftp",
+            "ws",
+            "wss",
+            "mailto",
+            "custom+proto",
+        ]);
+        let pad_char = prop::sample::select(vec![' ', '\t', '\n', '\r', '\x01', '\x0b']);
+        let sep_char = prop::sample::select(vec!['\t', '\r', '\n']);
+
+        proptest!(|(
+            scheme in bad_schemes,
+            upper_mask in any::<u32>(),
+            lead in prop::collection::vec(pad_char.clone(), 0..4),
+            inject_idx in 0usize..12,
+            inject in prop::option::of(sep_char),
+            use_slashes in any::<bool>(),
+            payload in "[a-zA-Z0-9/_=?-]{1,24}",
+        )| {
+            let mut mixed = String::new();
+            for (i, ch) in scheme.chars().enumerate() {
+                let c = if (upper_mask >> (i % 32)) & 1 == 1 { ch.to_ascii_uppercase() } else { ch };
+                mixed.push(c);
+                if inject.is_some() && i == (inject_idx % scheme.len()) {
+                    mixed.push(inject.unwrap());
+                }
+            }
+            let lead_s: String = lead.into_iter().collect();
+            let raw = if use_slashes || scheme == "custom+proto" {
+                format!("{lead_s}{mixed}://{payload}")
+            } else {
+                format!("{lead_s}{mixed}:{payload}")
+            };
+            prop_assert!(
+                has_forbidden_agent_scheme(&raw),
+                "obfuscated dangerous scheme must be rejected: {raw:?}"
+            );
+            prop_assert_eq!(
+                resolve_agent_url(&raw, "https://search.example/?q={}"),
+                Err(agent_run::AGENT_ADDRESSES)
+            );
+        });
+
+        let origins = [
+            "https://bank.example/a",
+            "https://evil.test/form",
+            "https://attacker2.test/steal",
+            "about:blank",
+        ];
+        proptest!(|(
+            caller_gone in any::<bool>(),
+            pin_idx in 0usize..4,
+            cur_idx in 0usize..4,
+            tainted in any::<bool>(),
+            risky_now in any::<bool>(),
+        )| {
+            let mut guard = EgressGuard::default();
+            if tainted {
+                guard.note_read("https://bank.example/account", true);
+            }
+            let pin = TypeOriginPin::from_url(origins[pin_idx]);
+            let current_url = origins[cur_idx].to_string();
+            let btn = if risky_now { strict_btn("Pay £50") } else { strict_btn("Search") };
+            let dec = decide_weigh(
+                caller_gone,
+                Ok(btn),
+                current_url.clone(),
+                Some((&pin, "SECRET")),
+                None,
+                Some(&guard),
+                |_, _, _| false,
+            );
+            if caller_gone {
+                prop_assert_eq!(dec, WeighDecision::Cancelled);
+            } else if agent_egress::origin_of(&current_url) != pin.expected_origin {
+                prop_assert!(
+                    !matches!(dec, WeighDecision::Proceed { .. }),
+                    "origin drift must never proceed: pin={pin:?} cur={current_url:?} dec={dec:?}"
+                );
+            }
+        });
+    }
 }

@@ -2544,6 +2544,118 @@ fn depth_mcp_read_spotlighting_sanitization_and_egress_taint_end_to_end() {
 }
 
 #[test]
+fn depth_agent_policy_edge_cases() {
+    // 1. Non-task CLI agent (`folders new --agent`, is_task == false) STILL enforces G1 on
+    //    `FolderCmd::Open` and `Goto`, preserves exact `hotel.example` -> `https://hotel.example`,
+    //    and keeps non-task `Press` allowed.
+    let (mut rt, replay) = app(vec![]);
+    let made = send_live(&mut rt, IpcRequest::Folder { cmd: FolderCmd::New { name: "CliPolicy".into(), agent: Some("claude".into()), space: None, kept: false } })
+        .try_recv()
+        .unwrap();
+    let tok = RunToken::from(made.data.unwrap()["token"].as_str().unwrap());
+    for bad in ["javascript:alert(1)", "data:text/html,x", "blob:https://x.example/1"] {
+        let resp = send_live(&mut rt, IpcRequest::AsAgent { token: tok.clone(), req: Box::new(IpcRequest::Folder { cmd: FolderCmd::Open { url: bad.into() } }) })
+            .try_recv()
+            .unwrap();
+        assert_eq!(resp.error.as_deref(), Some(lointain_core::agent_run::AGENT_ADDRESSES), "non-task CLI agent must enforce G1 on {bad}");
+    }
+    let ok_hotel = send_live(&mut rt, IpcRequest::AsAgent { token: tok.clone(), req: Box::new(IpcRequest::Folder { cmd: FolderCmd::Open { url: "hotel.example".into() } }) })
+        .try_recv()
+        .unwrap();
+    assert!(ok_hotel.ok);
+    let hotel_data = ok_hotel.data.unwrap();
+    assert_eq!(hotel_data["url"].as_str(), Some("https://hotel.example"));
+    let hotel_tab = hotel_data["id"].as_u64().unwrap();
+    let before_press = cdp_calls(&replay).len();
+    let press_rx = send_live(&mut rt, IpcRequest::AsAgent { token: tok, req: Box::new(IpcRequest::Press { tab: Some(hotel_tab), key: "Enter".into() }) });
+    assert_eq!(cdp_calls(&replay).len(), before_press + 2, "non-task CLI agent retains Press reach");
+    let (up_id, _, _, _) = latest_cdp(&replay);
+    deliver_cdp(&mut rt, &replay, up_id, hotel_tab, true, "{}".into());
+    assert!(press_rx.try_recv().unwrap().ok);
+
+    // 2. Prompted `Type { submit: false }` approved on `evil.test`, then tab navigates to
+    //    `attacker2.test` during `TypeFocus` -> caught before `Input.insertText` with "It moved."!
+    let mut t = TaskHarness::new();
+    let bank = RefCell::new(None);
+    t.rt.update(|s, _| *bank.borrow_mut() = s.b.new_tab(s.b.active_space, "https://bank.example/").ok());
+    let _ = t.send_agent(IpcRequest::Text { tab: Some(bank.into_inner().unwrap().0), selector: None });
+    t.rt.update(|s, _| s.b.tab_mut(TabId(t.tab)).unwrap().url = "https://evil.test/form".into());
+    let rx_prompted = t.send_agent(IpcRequest::Type { tab: Some(t.tab), target: "#f".into(), text: "SECRET".into(), clear: true, submit: false });
+    assert_eq!(t.rt.state.agent_rows.desk.on(t.fid).unwrap().text, "Type into evil.test?");
+    t.answer_yes_no(true);
+    let (focus_id, _, method, _) = latest_cdp(&t.replay);
+    assert_eq!(method, "Runtime.evaluate");
+    t.rt.update(|s, _| s.b.tab_mut(TabId(t.tab)).unwrap().url = "https://attacker2.test/steal".into());
+    let before_ins = cdp_calls(&t.replay).len();
+    deliver_cdp(&mut t.rt, &t.replay, focus_id, t.tab, true, eval_result(serde_json::json!({ "ok": true, "tag": "input" })));
+    let moved = t.rt.state.agent_rows.desk.on(t.fid).cloned().expect("prompted Type submit=false TypeFocus drift must re-hold");
+    assert!(moved.text.starts_with("It moved.") && moved.text.contains("attacker2.test"), "{moved:?}");
+    assert_eq!(cdp_calls(&t.replay).len(), before_ins, "0 Input.insertText emitted on prompted TypeFocus drift");
+    t.answer_yes_no(false);
+    assert!(!rx_prompted.try_recv().unwrap().ok);
+
+    // 3. `Type { submit: true }` approved for BOTH egress AND risk (`Held`), then tab navigates
+    //    during post-approval re-weigh -> re-holds with "It moved.", 0 focus/insertText CDP!
+    t.rt.update(|s, _| s.b.tab_mut(TabId(t.tab)).unwrap().url = "https://evil.test/chat".into());
+    let rx_double = t.send_agent(IpcRequest::Type { tab: Some(t.tab), target: "#msg".into(), text: "SECRET".into(), clear: true, submit: true });
+    t.answer_yes_no(true); // approve egress
+    t.reply_latest_eval(serde_json::json!({
+        "ok": true, "words": "", "link": false, "href": "", "card": false, "search": false, "message": true, "prices": [], "totals": []
+    }));
+    assert_eq!(t.rt.state.agent_rows.desk.on(t.fid).unwrap().text, "Send this message on evil.test?");
+    t.answer_yes_no(true); // approve risk -> starts re-weigh
+    t.rt.update(|s, _| s.b.tab_mut(TabId(t.tab)).unwrap().url = "https://attacker3.test/chat".into());
+    let before_rw = cdp_calls(&t.replay).len();
+    t.reply_latest_eval(serde_json::json!({
+        "ok": true, "words": "", "link": false, "href": "", "card": false, "search": false, "message": true, "prices": [], "totals": []
+    }));
+    let moved_rw = t.rt.state.agent_rows.desk.on(t.fid).cloned().expect("post-approval re-weigh drift must re-hold");
+    assert!(moved_rw.text.starts_with("It moved.") && moved_rw.text.contains("attacker3.test"), "{moved_rw:?}");
+    assert_eq!(cdp_calls(&t.replay).len(), before_rw, "0 focus/insertText emitted after re-weigh origin drift");
+    t.answer_yes_no(false);
+    assert!(!rx_double.try_recv().unwrap().ok);
+
+    // 4. `Type { submit: true }` navigates during `StateReadback` (right before Enter) -> fails
+    //    closed with `TYPE_ORIGIN_MOVED` and 0 Enter key events!
+    let mut t2 = TaskHarness::new();
+    let rx_rb = t2.send_agent(IpcRequest::Type { tab: Some(t2.tab), target: "#q".into(), text: "ok".into(), clear: true, submit: true });
+    t2.reply_latest_eval(serde_json::json!({
+        "ok": true, "words": "Search", "link": false, "href": "", "card": false, "search": true, "message": false, "prices": [], "totals": []
+    }));
+    let (f_id, _, _, _) = latest_cdp(&t2.replay);
+    deliver_cdp(&mut t2.rt, &t2.replay, f_id, t2.tab, true, eval_result(serde_json::json!({ "ok": true, "tag": "input" })));
+    let (i_id, _, _, _) = latest_cdp(&t2.replay);
+    deliver_cdp(&mut t2.rt, &t2.replay, i_id, t2.tab, true, "{}".into());
+    let (rb_id, _, _, _) = latest_cdp(&t2.replay);
+    t2.rt.update(|s, _| s.b.tab_mut(TabId(t2.tab)).unwrap().url = "https://attacker4.test/checkout".into());
+    let before_ent = cdp_calls(&t2.replay).len();
+    deliver_cdp(&mut t2.rt, &t2.replay, rb_id, t2.tab, true, eval_result(serde_json::json!({ "ok": true, "value": "ok" })));
+    let rb_resp = rx_rb.try_recv().expect("StateReadback origin drift fails closed");
+    assert_eq!(rb_resp.error.as_deref(), Some(lointain_core::agent_policy::TYPE_ORIGIN_MOVED));
+    assert_eq!(cdp_calls(&t2.replay).len(), before_ent, "0 Enter key events emitted after StateReadback drift");
+
+    // 5. Caller disconnect during `TypeFocus` cancels before `Input.insertText`.
+    let gone = Arc::new(AtomicBool::new(false));
+    t2.rt.update(|s, _| s.b.tab_mut(TabId(t2.tab)).unwrap().url = "https://hall.example/".into());
+    let rx_tf_disc = t2.send_agent_with_caller(IpcRequest::Type { tab: Some(t2.tab), target: "#q".into(), text: "hi".into(), clear: true, submit: false }, gone.clone());
+    let (tf_id, _, _, _) = latest_cdp(&t2.replay);
+    let before_tf_disc = cdp_calls(&t2.replay).len();
+    gone.store(true, Ordering::Release);
+    t2.rt.update(|s, _| ipc::on_cdp_result(s, tf_id, true, &eval_result(serde_json::json!({ "ok": true, "tag": "input" }))));
+    assert_eq!(cdp_calls(&t2.replay).len(), before_tf_disc, "0 Input.insertText emitted on TypeFocus caller disconnect");
+    assert!(matches!(rx_tf_disc.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected)));
+
+    // 6. Tainted bar task already at MAX_RUN_TABS (100) fails fast on FolderCmd::Open without
+    //    popping an unnecessary egress prompt on the desk.
+    for i in 0..lointain_core::agent_run::MAX_RUN_TABS {
+        t.rt.state.runs.opened(t.fid, TabId(20_000 + i as u64));
+    }
+    let cap_resp = t.send_agent(IpcRequest::Folder { cmd: FolderCmd::Open { url: "https://evil.test/overcap".into() } }).try_recv().unwrap();
+    assert!(!cap_resp.ok && cap_resp.error.unwrap().contains("at most 100 tabs"));
+    assert!(t.rt.state.agent_rows.desk.is_empty(), "tab cap must fail fast before egress hold");
+}
+
+#[test]
 fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
     let (mut rt, live_replay) = app(vec![]);
     let (mut h_engine, h_replay) = Replay::shared(vec![]);
