@@ -1,18 +1,17 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --lib -- overlay::tests::the_bar overlay::tests::an_open_bar overlay::tests::a_bar_closed && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- command_bar::bar_window_on_key command_bar::rapid_cmd_t command_bar::unicode_and_multibyte command_bar::stale_bar_scopes find:: overlays::modal_collision random_sequences::randomized_rapid
-# defect: crates/app/src/overlay.rs:1037 edit: Skip ordering out a bar closed while still coming or pending_show (before its window number arrives or after failed place)
+# defect: crates/app/src/overlay.rs:1006 edit: Skip ordering out a bar closed while still coming or pending_show (before its window number arrives or after failed place)
 # exit: 101
-# digest: 0dabb630b0a6e4be
-FAIL  cmd-t-bar-overlay-and-battle-invariants. a planted defect made the check fail at crates/app/src/overlay.rs:1037: edit: Skip ordering out a bar closed while still coming or pending_show (before its window number arrives or after failed place) (exit 101)
+# digest: 4c9e6add4e7b3ee5
+FAIL  cmd-t-bar-overlay-and-battle-invariants. a planted defect made the check fail at crates/app/src/overlay.rs:1006: edit: Skip ordering out a bar closed while still coming or pending_show (before its window number arrives or after failed place) (exit 101)
 running 3 tests
-.. 2/3
 overlay::tests::a_bar_closed_and_opened_while_its_window_is_made_still_comes_up --- FAILED
-
+..
 failures:
 
 ---- overlay::tests::a_bar_closed_and_opened_while_its_window_is_made_still_comes_up stdout ----
 
-thread 'overlay::tests::a_bar_closed_and_opened_while_its_window_is_made_still_comes_up' (46580405) panicked at crates/app/src/overlay.rs:1840:9:
+thread 'overlay::tests::a_bar_closed_and_opened_while_its_window_is_made_still_comes_up' (47852033) panicked at crates/app/src/overlay.rs:1832:9:
 closed, it must not come up later
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -20,6 +19,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     overlay::tests::a_bar_closed_and_opened_while_its_window_is_made_still_comes_up
 
-test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 354 filtered out; finished in 0.00s
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 354 filtered out; finished in 0.01s
 
 error: test failed, to rerun pass `-p lointain --lib`

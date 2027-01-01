@@ -1928,6 +1928,12 @@ mod tests {
         assert_eq!(placed.len(), Overlay::PLACE_ORDER.len() + 1, "no overlay is placed twice");
         assert_eq!(placed, Overlay::ALL.into_iter().filter(|o| o.is_child()).collect());
         assert_eq!(Overlay::PLACE_ORDER.last(), Some(&Overlay::Bar));
+        // The order the base branch placed them in: two shown on the same frame stack in it.
+        use Overlay as O;
+        assert_eq!(
+            Overlay::PLACE_ORDER,
+            [O::Preview, O::Peek, O::NavHistory, O::Hover, O::Status, O::Agent, O::Report, O::Toast, O::Bar]
+        );
     }
 
     #[test]

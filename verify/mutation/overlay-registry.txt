@@ -1,11 +1,16 @@
 $ sh verify/cargo-test.sh -q -p lointain --lib -- overlay:: overlay_caller_tests overlay_window_tests toast_overlay_tests
 mutate overlay-registry
 files crates/app/src/overlay.rs, crates/app/src/lib.rs, crates/app/src/sidebar_peek.rs, crates/app/src/link_status.rs, crates/app/src/report.rs, crates/app/src/state/actions.rs
-planted 56 edits from the list you wrote.
-killed    56. The check failed on a planted defect.
-survived  0. The check passed with the defect in place.
+planted 63 edits from the list you wrote.
+killed    62. The check failed on a planted defect.
+survived  1. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     56 of 56 caught of the defects that ran, 100%.
+score     62 of 63 caught of the defects that ran, 98.4%.
+
+survivors. Each is a defect the check did not notice.
+  crates/app/src/overlay.rs:169  edit: Place the agent's card after the toast, so a card shown on the same frame covers it
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,59 +18,66 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/overlay.rs:288  edit: Treat standalone Quick window as a child overlay. exit 101
-  killed    crates/app/src/overlay.rs:865  edit: Allow claiming exclusion without a registered window. exit 101
-  killed    crates/app/src/overlay.rs:631  edit: Forget to reset excluded flag on slot reclamation. exit 101
-  killed    crates/app/src/overlay.rs:768  edit: Allow marking an unplaced panel attached when rect is None. exit 101
-  killed    crates/app/src/overlay.rs:782  edit: Wipe preserved exit/retry rect in set_panel_unattached. exit 101
-  killed    crates/app/src/overlay.rs:822  edit: Leave attached=true after take_rect clears rect. exit 101
-  killed    crates/app/src/overlay.rs:844  edit: Keep stale excluded/attached/rect/shadows when replacing a live window. exit 101
-  killed    crates/app/src/overlay.rs:889  edit: Drop bar.coming and pending_show from is_overlay_shown_or_placed so idle reclaim closes a rising bar. exit 101
-  killed    crates/app/src/overlay.rs:1639  edit: Leave stale BarOverlayState after reclaiming Bar. exit 101
-  killed    crates/app/src/overlay.rs:1685  edit: Keep expired shadow entries at exact deadline clock == until + later. exit 101
-  killed    crates/app/src/lib.rs:1299  edit: Skip re-raising floating child overlays after switching Chromium page tabs. exit 101
-  killed    crates/app/src/overlay.rs:1247  edit: Open native overlay windows even when placer.can_open() is false. exit 101
-  killed    crates/app/src/overlay.rs:1266  edit: Skip initial wake_after after lazily opening an overlay window. exit 101
-  killed    crates/app/src/overlay.rs:1306  edit: Never emit DressOverlay for non-bar child overlays. exit 101
-  killed    crates/app/src/overlay.rs:1418  edit: Skip deferred window_number retry wake in step_hud. exit 101
-  killed    crates/app/src/overlay.rs:1418  edit: Spin HUD 8ms retry wakes even when window_number is already bound. exit 101
-  killed    crates/app/src/overlay.rs:1321  edit: Drop MAX_WINDOW_READY_RETRIES cap and spin 8ms wakes forever in schedule_ready_retry. exit 101
-  killed    crates/app/src/overlay.rs:1332  edit: Drop slow 250ms fallback wake after MAX_WINDOW_READY_RETRIES. exit 101
-  killed    crates/app/src/overlay.rs:1390  edit: Skip re-placing an active HUD when window dimensions change in step_hud. exit 101
-  killed    crates/app/src/overlay.rs:1391  edit: Skip steady-state zero-work fast path in step_hud. exit 101
-  killed    crates/app/src/overlay.rs:1431  edit: Pass raise=true even when hiding a full-window HUD. exit 101
-  killed    crates/app/src/overlay.rs:1518  edit: Allow headless step_panel to report placed_step=true with no native window. exit 101
-  killed    crates/app/src/overlay.rs:1571  edit: Leave stale pending shadow entry when hide_panel orders a panel out. exit 101
-  killed    crates/app/src/overlay.rs:1656  edit: Accept non-finite shadow deadlines in schedule_shadow. exit 101
-  killed    crates/app/src/overlay.rs:1476  edit: Drop exit-fade keep-alive in step_panel and hide immediately. exit 101
-  killed    crates/app/src/overlay.rs:1536  edit: Skip deferred window_number retry wake in step_panel. exit 101
-  killed    crates/app/src/overlay.rs:1536  edit: Spin panel 8ms retry wakes even when window_number is already bound. exit 101
-  killed    crates/app/src/overlay.rs:1517  edit: Skip hiding a child panel cancelled while still waiting for window_number. exit 101
-  killed    crates/app/src/overlay.rs:1649  edit: Clear Preview rect on mark_all_child_unattached (re-introduces hide-after-unattach bug). exit 101
-  killed    crates/app/src/overlay.rs:1577  edit: Skip ordering out the native window in hide_panel. exit 101
-  killed    crates/app/src/overlay.rs:1607  edit: Leak reclaimed overlay handles instead of closing them in reclaim_idle. exit 101
-  killed    crates/app/src/overlay.rs:1615  edit: Skip scheduling the earliest idle-reclamation wake in reclaim_idle. exit 101
-  killed    crates/app/src/overlay.rs:909  edit: Skip restack_above completely when a lower-tier overlay raises. exit 101
-  killed    crates/app/src/overlay.rs:911  edit: Skip within-tier restacking in restack_above so Toast can cover Drag or Agent can cover Report. exit 101
-  killed    crates/app/src/overlay.rs:931  edit: Skip emitting detached PeekWindow/NavHistoryWindow(None) when restack_above place fails. exit 101
-  killed    crates/app/src/overlay.rs:946  edit: Skip re-raising Bar on top in restack_above when a lower overlay rises. exit 101
-  killed    crates/app/src/overlay.rs:946  edit: Reintroduce BarOverlay(n, true) / makeKeyWindow() focus steal from another app inside restack_above. exit 101
+  killed    crates/app/src/overlay.rs:282  edit: Treat standalone Quick window as a child overlay. exit 101
+  killed    crates/app/src/overlay.rs:859  edit: Allow claiming exclusion without a registered window. exit 101
+  killed    crates/app/src/overlay.rs:625  edit: Forget to reset excluded flag on slot reclamation. exit 101
+  killed    crates/app/src/overlay.rs:762  edit: Allow marking an unplaced panel attached when rect is None. exit 101
+  killed    crates/app/src/overlay.rs:776  edit: Wipe preserved exit/retry rect in set_panel_unattached. exit 101
+  killed    crates/app/src/overlay.rs:816  edit: Leave attached=true after take_rect clears rect. exit 101
+  killed    crates/app/src/overlay.rs:838  edit: Keep stale excluded/attached/rect/shadows when replacing a live window. exit 101
+  killed    crates/app/src/overlay.rs:883  edit: Drop bar.coming and pending_show from is_overlay_shown_or_placed so idle reclaim closes a rising bar. exit 101
+  killed    crates/app/src/overlay.rs:1610  edit: Leave stale BarOverlayState after reclaiming Bar. exit 101
+  killed    crates/app/src/overlay.rs:1674  edit: Keep expired shadow entries at exact deadline clock == until + later. exit 101
+  killed    crates/app/src/lib.rs:1307  edit: Skip re-raising floating child overlays after switching Chromium page tabs. exit 101
+  killed    crates/app/src/overlay.rs:1217  edit: Open native overlay windows even when placer.can_open() is false. exit 101
+  killed    crates/app/src/overlay.rs:1236  edit: Skip initial wake_after after lazily opening an overlay window. exit 101
+  killed    crates/app/src/overlay.rs:1276  edit: Never emit DressOverlay for non-bar child overlays. exit 101
+  killed    crates/app/src/overlay.rs:1388  edit: Skip deferred window_number retry wake in step_hud. exit 101
+  killed    crates/app/src/overlay.rs:1388  edit: Spin HUD 8ms retry wakes even when window_number is already bound. exit 101
+  killed    crates/app/src/overlay.rs:1291  edit: Drop MAX_WINDOW_READY_RETRIES cap and spin 8ms wakes forever in schedule_ready_retry. exit 101
+  killed    crates/app/src/overlay.rs:1302  edit: Drop slow 250ms fallback wake after MAX_WINDOW_READY_RETRIES. exit 101
+  killed    crates/app/src/overlay.rs:1360  edit: Skip re-placing an active HUD when window dimensions change in step_hud. exit 101
+  killed    crates/app/src/overlay.rs:1361  edit: Skip steady-state zero-work fast path in step_hud. exit 101
+  killed    crates/app/src/overlay.rs:1401  edit: Pass raise=true even when hiding a full-window HUD. exit 101
+  killed    crates/app/src/overlay.rs:1488  edit: Allow headless step_panel to report placed_step=true with no native window. exit 101
+  killed    crates/app/src/overlay.rs:1542  edit: Leave stale pending shadow entry when hide_panel orders a panel out. exit 101
+  killed    crates/app/src/overlay.rs:1645  edit: Accept non-finite shadow deadlines in schedule_shadow. exit 101
+  killed    crates/app/src/overlay.rs:1446  edit: Drop exit-fade keep-alive in step_panel and hide immediately. exit 101
+  killed    crates/app/src/overlay.rs:1506  edit: Skip deferred window_number retry wake in step_panel. exit 101
+  killed    crates/app/src/overlay.rs:1506  edit: Spin panel 8ms retry wakes even when window_number is already bound. exit 101
+  killed    crates/app/src/overlay.rs:1487  edit: Skip hiding a child panel cancelled while still waiting for window_number. exit 101
+  killed    crates/app/src/overlay.rs:1620  edit: Clear Preview rect on mark_all_child_unattached (re-introduces hide-after-unattach bug). exit 101
+  killed    crates/app/src/overlay.rs:1548  edit: Skip ordering out the native window in hide_panel. exit 101
+  killed    crates/app/src/overlay.rs:1578  edit: Leak reclaimed overlay handles instead of closing them in reclaim_idle. exit 101
+  killed    crates/app/src/overlay.rs:1586  edit: Skip scheduling the earliest idle-reclamation wake in reclaim_idle. exit 101
+  killed    crates/app/src/overlay.rs:902  edit: Raise nothing back after a raise. exit 101
+  killed    crates/app/src/overlay.rs:902  edit: Raise every other child window after a raise, not only what stays over it. exit 101
+  killed    crates/app/src/overlay.rs:262  edit: Let the sidebar peek cover the toast and the hover card. exit 101
+  killed    crates/app/src/overlay.rs:261  edit: Let a child window raised later cover the bar. exit 101
+  killed    crates/app/src/overlay.rs:915  edit: Ask for the bar's keys again when it only goes back on top. exit 101
   killed    crates/app/src/lib.rs:368  edit: Swap PeekWindow and NavHistoryWindow mapping inside apply_overlay_host_effect. exit 101
-  killed    crates/app/src/overlay.rs:984  edit: Allow Agent/Report to steal AgentKeys while Bar is active or up. exit 101
-  killed    crates/app/src/overlay.rs:1005  edit: Consume wants_keys before checking can_grant_keys in grant_panel_keys. exit 101
-  killed    crates/app/src/overlay.rs:1112  edit: Reintroduce BarOverlay(n, true) / makeKeyWindow() focus steal on page-switch re-attach in sync_bar. exit 101
-  killed    crates/app/src/overlay.rs:970  edit: Drop PeekWindow host binding emission in emit_panel_host_binding. exit 101
-  killed    crates/app/src/overlay.rs:1118  edit: Clear Bar pending_show on failed first numbered place so close fails to hide it. exit 101
-  killed    crates/app/src/overlay.rs:1093  edit: Skip steady-frame zero-work fast path in sync_bar. exit 101
-  killed    crates/app/src/overlay.rs:1164  edit: Spam show_standalone(true) on every retry while Quick waits for window_number. exit 101
-  killed    crates/app/src/overlay.rs:1232  edit: Skip emitting QuickWindow(n, None) and hiding window in hide_standalone. exit 101
-  killed    crates/app/src/lib.rs:1227  edit: Drop toast exit-fade keep-alive in toast_presentation caller. exit 101
-  killed    crates/app/src/lib.rs:1158  edit: Drop agent growing_until shadow deadline in agent_presentation caller. exit 101
+  killed    crates/app/src/overlay.rs:949  edit: Allow Agent/Report to steal AgentKeys while Bar is active or up. exit 101
+  killed    crates/app/src/overlay.rs:970  edit: Consume wants_keys before checking can_grant_keys in grant_panel_keys. exit 101
+  killed    crates/app/src/overlay.rs:1082  edit: Reintroduce BarOverlay(n, true) / makeKeyWindow() focus steal on page-switch re-attach in sync_bar. exit 101
+  killed    crates/app/src/overlay.rs:935  edit: Drop PeekWindow host binding emission in emit_panel_host_binding. exit 101
+  killed    crates/app/src/overlay.rs:1088  edit: Clear Bar pending_show on failed first numbered place so close fails to hide it. exit 101
+  killed    crates/app/src/overlay.rs:1062  edit: Skip steady-frame zero-work fast path in sync_bar. exit 101
+  killed    crates/app/src/overlay.rs:1134  edit: Spam show_standalone(true) on every retry while Quick waits for window_number. exit 101
+  killed    crates/app/src/overlay.rs:1202  edit: Skip emitting QuickWindow(n, None) and hiding window in hide_standalone. exit 101
+  killed    crates/app/src/lib.rs:1228  edit: Drop toast exit-fade keep-alive in toast_presentation caller. exit 101
+  killed    crates/app/src/lib.rs:1159  edit: Drop agent growing_until shadow deadline in agent_presentation caller. exit 101
   killed    crates/app/src/lib.rs:570  edit: Drop Toast logical activity in overlay_logically_active. exit 101
   killed    crates/app/src/sidebar_peek.rs:469  edit: Drop Peek exit-fade keep-alive in sidebar_peek::panel_presentation caller. exit 101
-  killed    crates/app/src/lib.rs:1339  edit: Drop real hover_preview visibility check in hover_presentation caller. exit 101
-  killed    crates/app/src/lib.rs:1335  edit: Drop drag prewarm and sidebar-edge crossing visibility in drag_presentation caller. exit 101
+  killed    crates/app/src/lib.rs:1347  edit: Drop real hover_preview visibility check in hover_presentation caller. exit 101
+  killed    crates/app/src/lib.rs:1343  edit: Drop drag prewarm and sidebar-edge crossing visibility in drag_presentation caller. exit 101
   killed    crates/app/src/link_status.rs:262  edit: Drop bar_inline gate in link_status::hud_presentation caller. exit 101
-  killed    crates/app/src/lib.rs:485  edit: Reverse child overlay placement loop order in place_child_overlays_with. exit 101
+  killed    crates/app/src/lib.rs:485  edit: Reverse the order the child overlays are placed in. exit 101
   killed    crates/app/src/report.rs:1034  edit: Drop open-card guard in report::asks_for_keys. exit 101
   killed    crates/app/src/state/actions.rs:600  edit: Skip OverlayRegistry::hide_standalone in State::hide_quick_window. exit 101
+  killed    crates/app/src/overlay.rs:1059  edit: Drop one-shot display-resync confirm refocus in sync_bar. exit 101
+  killed    crates/app/src/lib.rs:1253  edit: Drop app_active guard in handle_display_resync so background display resync steals focus. exit 101
+  killed    crates/app/src/overlay.rs:1517  edit: Leave the peek over the toast when it only moved. exit 101
+  killed    crates/app/src/overlay.rs:1517  edit: Restack after any panel that only moved. exit 101
+  killed    crates/app/src/overlay.rs:913  edit: Keep a window marked attached when raising it again failed. exit 101
+  killed    crates/app/src/overlay.rs:915  edit: Forget the bar's new size when a raise also resizes it. exit 101
+  survived  crates/app/src/overlay.rs:169  edit: Place the agent's card after the toast, so a card shown on the same frame covers it

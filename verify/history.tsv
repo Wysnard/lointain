@@ -8768,3 +8768,5 @@ ts	id	event	commit	hash	note	result
 2027-01-01T09:57:05Z	cmd-t-bar-overlay-and-battle-invariants	run	6a0c8614	0ade6eff99f7d31e	exit 0, 8.5 s	holds
 2027-01-01T09:59:13Z	cmd-t-bar-overlay-and-battle-invariants	mutate	6a0c8614	0ade6eff99f7d31e	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/cmd-t-bar-overlay-and-battle-invariants.txt	killed 4 of 4
 2027-01-01T09:59:13Z	cmd-t-bar-overlay-and-battle-invariants	sync	6a0c8614	0ade6eff99f7d31e	PR C3 Review Round 1 fixes: synced on final overlay.rs (4/4 killed)	holds
+2027-01-01T11:15:17Z	overlay-registry	mutate	92254b91	1b5534e4208ca074	killed 62, survived 1, invalid 0. 63 planted. Report in verify/mutation/overlay-registry.txt	killed 62 of 63
+2027-01-01T11:23:21Z	cmd-t-bar-overlay-and-battle-invariants	mutate	92254b91	41283e0387999e24	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/cmd-t-bar-overlay-and-battle-invariants.txt	killed 4 of 4
