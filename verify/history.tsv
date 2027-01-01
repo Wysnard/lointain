@@ -9611,3 +9611,54 @@ ts	id	event	commit	hash	note	result
 2027-01-01T14:01:35Z	surface-escape-focus	mutate	07b718be	2776bd5c5cd06a82	killed 38, survived 0, invalid 0. 38 planted. Report in verify/mutation/surface-escape-focus.txt	killed 38 of 38
 2027-01-01T14:16:09Z	seam-sweep	mutate	07b718be	9f5bdcfe3a3be3ef	killed 25, survived 2, invalid 0. 27 planted. Report in verify/mutation/seam-sweep.txt	killed 25 of 27
 2027-01-01T14:20:24Z	seam-events-sweep	mutate	07b718be	9fda9a0eaad97aa4	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/seam-events-sweep.txt	killed 4 of 4
+2027-01-01T14:50:57Z	seam-flows	run	e2f4723b	90450415efe1b9f4	exit 0, 49.3 s	holds
+2027-01-01T14:51:47Z	seam-flows	sync	e2f4723b	90450415efe1b9f4	PR B3 on main 72ec7bd6: read the diff of the covered files (round 3: a redrawn folder field no longer claims the keys); check rerun green	holds
+2027-01-01T14:51:47Z	seam-app-side	run	e2f4723b	5b5839d436cfe292	exit 0, 3.1 s	holds
+2027-01-01T14:51:50Z	seam-app-side	sync	e2f4723b	5b5839d436cfe292	PR B3 on main 72ec7bd6: read the diff of the covered files (round 3: a redrawn folder field no longer claims the keys); check rerun green	holds
+2027-01-01T14:51:50Z	seam-sweep	run	e2f4723b	12989f8eb38663f3	exit 0, 31.9 s	holds
+2027-01-01T14:52:22Z	seam-sweep	sync	e2f4723b	12989f8eb38663f3	PR B3 on main 72ec7bd6: read the diff of the covered files (round 3: a redrawn folder field no longer claims the keys); check rerun green	holds
+2027-01-01T14:52:22Z	drag-flows	run	e2f4723b	c9cf2f40d007d5ee	exit 0, 21.5 s	holds
+2027-01-01T14:52:44Z	drag-flows	sync	e2f4723b	c9cf2f40d007d5ee	PR B3 on main 72ec7bd6: read the diff of the covered files (round 3: a redrawn folder field no longer claims the keys); check rerun green	holds
+2027-01-01T14:52:44Z	private-no-leak	run	e2f4723b	4e3c3828cc782617	exit 0, 13.7 s	holds
+2027-01-01T14:52:58Z	private-no-leak	sync	e2f4723b	4e3c3828cc782617	PR B3 on main 72ec7bd6: read the diff of the covered files (round 3: a redrawn folder field no longer claims the keys); check rerun green	holds
+2027-01-01T14:52:58Z	tab-row-memo	run	e2f4723b	a8582839d4e83a7a	exit 0, 0.8 s	holds
+2027-01-01T14:52:59Z	tab-row-memo	sync	e2f4723b	a8582839d4e83a7a	PR B3 on main 72ec7bd6: read the diff of the covered files (round 3: a redrawn folder field no longer claims the keys); check rerun green	holds
+2027-01-01T14:52:59Z	extensions-dock	run	e2f4723b	fce62c12c7efa827	exit 0, 2.7 s	holds
+2027-01-01T14:53:02Z	extensions-dock	sync	e2f4723b	fce62c12c7efa827	PR B3 on main 72ec7bd6: read the diff of the covered files (round 3: a redrawn folder field no longer claims the keys); check rerun green	holds
+2027-01-01T14:53:02Z	folder-app-flows	run	e2f4723b	74ce5cfebcc82b43	exit 0, 1.6 s	holds
+2027-01-01T14:53:04Z	folder-app-flows	sync	e2f4723b	74ce5cfebcc82b43	PR B3 on main 72ec7bd6: read the diff of the covered files (round 3: a redrawn folder field no longer claims the keys); check rerun green	holds
+2027-01-01T14:53:04Z	agent-run-tokens	run	e2f4723b	9514749df60ef49c	exit 0, 42.4 s	holds
+2027-01-01T14:53:47Z	agent-run-tokens	sync	e2f4723b	9514749df60ef49c	PR B3 on main 72ec7bd6: read the diff of the covered files (round 3: a redrawn folder field no longer claims the keys); check rerun green	holds
+2027-01-01T14:53:47Z	agent-words-kept	run	e2f4723b	e8b549623656b2ac	exit 0, 8.7 s	holds
+2027-01-01T14:53:56Z	agent-words-kept	sync	e2f4723b	e8b549623656b2ac	PR B3 on main 72ec7bd6: read the diff of the covered files (round 3: a redrawn folder field no longer claims the keys); check rerun green	holds
+2027-01-01T14:53:56Z	agent-card-stays	run	e2f4723b	cc5b2c1e6fb59e44	exit 0, 7.1 s	holds
+2027-01-01T14:54:03Z	agent-card-stays	sync	e2f4723b	cc5b2c1e6fb59e44	PR B3 on main 72ec7bd6: read the diff of the covered files (round 3: a redrawn folder field no longer claims the keys); check rerun green	holds
+2027-01-01T14:54:03Z	space-dots-under-pointer	run	e2f4723b	7b7ab35e320ac6f5	exit 0, 1.5 s	holds
+2027-01-01T14:54:04Z	space-dots-under-pointer	sync	e2f4723b	7b7ab35e320ac6f5	PR B3 on main 72ec7bd6: read the diff of the covered files (round 3: a redrawn folder field no longer claims the keys); check rerun green	holds
+2027-01-01T14:54:05Z	report-only-a-real-crash	run	e2f4723b	cf7be7359eb0d0bd	exit 0, 20.9 s	holds
+2027-01-01T14:54:25Z	report-only-a-real-crash	sync	e2f4723b	cf7be7359eb0d0bd	PR B3 on main 72ec7bd6: read the diff of the covered files (round 3: a redrawn folder field no longer claims the keys); check rerun green	holds
+2027-01-01T14:54:26Z	report-sent-as-shown	run	e2f4723b	35b0be4d6ba4a613	exit 0, 0.7 s	holds
+2027-01-01T14:54:26Z	report-sent-as-shown	sync	e2f4723b	35b0be4d6ba4a613	PR B3 on main 72ec7bd6: read the diff of the covered files (round 3: a redrawn folder field no longer claims the keys); check rerun green	holds
+2027-01-01T14:54:26Z	report-send-ends	run	e2f4723b	35b0be4d6ba4a613	exit 0, 0.3 s	holds
+2027-01-01T14:54:27Z	report-send-ends	sync	e2f4723b	35b0be4d6ba4a613	PR B3 on main 72ec7bd6: read the diff of the covered files (round 3: a redrawn folder field no longer claims the keys); check rerun green	holds
+2027-01-01T14:54:27Z	dark-screens	run	e2f4723b	bc872ff89f95518d	exit 0, 4.6 s	holds
+2027-01-01T14:54:31Z	dark-screens	sync	e2f4723b	bc872ff89f95518d	PR B3 on main 72ec7bd6: read the diff of the covered files (round 3: a redrawn folder field no longer claims the keys); check rerun green	holds
+2027-01-01T14:54:32Z	page-automation-live-headless	run	e2f4723b	713c007debcec1a3	exit 0, 4.6 s	holds
+2027-01-01T14:54:36Z	page-automation-live-headless	sync	e2f4723b	713c007debcec1a3	PR B3 on main 72ec7bd6: read the diff of the covered files (round 3: a redrawn folder field no longer claims the keys); check rerun green	holds
+2027-01-01T14:54:36Z	page-lifecycle-app	run	e2f4723b	9b33f6dc0862da03	exit 0, 0.7 s	holds
+2027-01-01T14:54:37Z	page-lifecycle-app	sync	e2f4723b	9b33f6dc0862da03	PR B3 on main 72ec7bd6: read the diff of the covered files (round 3: a redrawn folder field no longer claims the keys); check rerun green	holds
+2027-01-01T14:54:37Z	overlay-registry	run	e2f4723b	c019146d12f97f88	exit 0, 0.3 s	holds
+2027-01-01T14:54:38Z	overlay-registry	sync	e2f4723b	c019146d12f97f88	PR B3 on main 72ec7bd6: read the diff of the covered files (round 3: a redrawn folder field no longer claims the keys); check rerun green	holds
+2027-01-01T14:54:38Z	surface-coordination-matrix	run	e2f4723b	6ed4c1045a8ae77e	exit 0, 1 s	holds
+2027-01-01T14:54:39Z	surface-coordination-matrix	sync	e2f4723b	6ed4c1045a8ae77e	PR B3 on main 72ec7bd6: read the diff of the covered files (round 3: a redrawn folder field no longer claims the keys); check rerun green	holds
+2027-01-01T14:54:39Z	surface-coordinator-policy	run	e2f4723b	8799dfaafeec37f4	exit 0, 1.4 s	holds
+2027-01-01T14:54:40Z	surface-coordinator-policy	sync	e2f4723b	8799dfaafeec37f4	PR B3 on main 72ec7bd6: read the diff of the covered files (round 3: a redrawn folder field no longer claims the keys); check rerun green	holds
+2027-01-01T14:54:40Z	surface-escape-focus	run	e2f4723b	2d67b81db1a2e9d5	exit 0, 1.3 s	holds
+2027-01-01T14:54:42Z	surface-escape-focus	sync	e2f4723b	2d67b81db1a2e9d5	PR B3 on main 72ec7bd6: read the diff of the covered files (round 3: a redrawn folder field no longer claims the keys); check rerun green	holds
+2027-01-01T14:57:21Z	surface-escape-focus	amend	e2f4723b	484278e2f851c75c	was {"property":"Single-table EscapeLayer::ORDER drives both Escape dispatch and non-Escape surface key routing with verbatim 25-layer precedence, AgentPill gating on TabMenu/PageMenu, quiet pending copy_hint fall-through, and IME preedit protection at the window level on Bar, AgentPill, Renaming, CreatingSpace, FolderEditor and DownloadsDrawer (the focused folder field is protected by Rune, pinned by a test); FocusClose/decide_focus_restore never steals focus on quiet teardown, returns focus to a visible kept duplicate FolderEditor on explicit modal cancel (falling back to FocusPage when the sidebar is hidden, and on Bar action/commit/blur, PageMenu or Switcher blur and Shortcuts/ImportBookmarks), and TabMenu::anchors_tab re-anchors beside shifted selection rows; Teardown triggers centralize quiet surface cleanup across blur, peek, drag, sidebar hide, navigation and native pages","covers":"crates/app/src/surfaces.rs,crates/app/src/lib.rs,crates/app/src/agent_pill.rs,crates/app/src/agent_task.rs,crates/app/src/bar.rs,crates/app/src/page_menu.rs,crates/app/src/switcher.rs,crates/app/src/tab_menu.rs,crates/app/src/state/actions.rs,crates/app/src/state/bar.rs,crates/app/src/state/tabs.rs,crates/app/src/view/rows.rs,crates/app/src/view/sidebar.rs","command":"sh verify/cargo-test.sh -q -p lointain --lib surfaces:: && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- surface_lifecycle:: surface_matrix::","level":"sampled"} evidence: Round 3: the feedback card ends a kept draft's claim too (report::take_keys), and the folder field's focus hook is gone	unchecked
+2027-01-01T14:57:21Z	surface-escape-focus	run	e2f4723b	484278e2f851c75c	exit 0, 4.7 s	holds
+2027-01-01T14:59:08Z	seam-sweep	mutate	e2f4723b	12989f8eb38663f3	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/seam-sweep.txt	killed 2 of 2
+2027-01-01T15:13:46Z	surface-escape-focus	mutate	e2f4723b	484278e2f851c75c	killed 38, survived 0, invalid 0. 38 planted. Report in verify/mutation/surface-escape-focus.txt	killed 38 of 38
+2027-01-01T15:27:00Z	surface-escape-focus	mutate	e2f4723b	484278e2f851c75c	killed 38, survived 0, invalid 0. 38 planted. Report in verify/mutation/surface-escape-focus.txt	killed 38 of 38
+2027-01-01T15:28:47Z	seam-sweep	mutate	e2f4723b	12989f8eb38663f3	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/seam-sweep.txt	killed 2 of 2
+2027-01-01T15:28:47Z	surface-escape-focus	sync	e2f4723b	484278e2f851c75c	PR B3 round 3: feedback card ends a kept draft's claim, folder field focus hook removed; 38 of 38 planted defects caught	holds

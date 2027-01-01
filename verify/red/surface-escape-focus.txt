@@ -2,17 +2,17 @@
 # command: sh verify/cargo-test.sh -q -p lointain --lib surfaces:: && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- surface_lifecycle:: surface_matrix::
 # defect: crates/app/src/surfaces.rs:481 edit: reorders SidebarKeys after SiteInfo in the declared Escape order
 # exit: 101
-# digest: 9bf432a23e070fed
+# digest: 4426340361d37c45
 FAIL  surface-escape-focus. a planted defect made the check fail at crates/app/src/surfaces.rs:481: edit: reorders SidebarKeys after SiteInfo in the declared Escape order (exit 101)
 running 11 tests
-..... 5/11
+....... 7/11
 surfaces::tests::escape_order_is_complete_unique_and_decide_escape_enforces_precedence_and_ime_guards --- FAILED
-.....
+...
 failures:
 
 ---- surfaces::tests::escape_order_is_complete_unique_and_decide_escape_enforces_precedence_and_ime_guards stdout ----
 
-thread 'surfaces::tests::escape_order_is_complete_unique_and_decide_escape_enforces_precedence_and_ime_guards' (50439355) panicked at crates/app/src/surfaces.rs:2109:9:
+thread 'surfaces::tests::escape_order_is_complete_unique_and_decide_escape_enforces_precedence_and_ime_guards' (51696332) panicked at crates/app/src/surfaces.rs:2109:9:
 assertion `left == right` failed
   left: [Confirm, Switcher, Bar, LinkPreview, TabMenu, PageMenu, AgentPill, Renaming, CreatingSpace, FolderEditor, ShortcutRecording, SiteInfo, SidebarKeys, ZoomPopover, NavHistory, DownloadsDrawer, CopyHint, HoverPreview, Drag, TabSelection, Peek, Settings, History, Toast, PrivateInfo]
  right: [Confirm, Switcher, Bar, LinkPreview, TabMenu, PageMenu, AgentPill, Renaming, CreatingSpace, FolderEditor, ShortcutRecording, SidebarKeys, SiteInfo, ZoomPopover, NavHistory, DownloadsDrawer, CopyHint, HoverPreview, Drag, TabSelection, Peek, Settings, History, Toast, PrivateInfo]

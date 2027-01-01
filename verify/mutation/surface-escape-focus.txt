@@ -1,6 +1,6 @@
 $ sh verify/cargo-test.sh -q -p lointain --lib surfaces:: && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- surface_lifecycle:: surface_matrix::
 mutate surface-escape-focus
-files crates/app/src/surfaces.rs, crates/app/src/view/rows.rs, crates/app/src/state/bar.rs, crates/app/src/state/tabs.rs, crates/app/src/bar.rs, crates/app/src/agent_pill.rs, crates/app/src/agent_task.rs, crates/app/src/page_menu.rs, crates/app/src/switcher.rs, crates/app/src/state/actions.rs, crates/app/src/tab_menu.rs, crates/app/src/view/sidebar.rs, crates/app/src/lib.rs
+files crates/app/src/surfaces.rs, crates/app/src/view/rows.rs, crates/app/src/state/bar.rs, crates/app/src/state/tabs.rs, crates/app/src/bar.rs, crates/app/src/agent_pill.rs, crates/app/src/agent_task.rs, crates/app/src/page_menu.rs, crates/app/src/switcher.rs, crates/app/src/state/actions.rs, crates/app/src/tab_menu.rs, crates/app/src/view/sidebar.rs, crates/app/src/lib.rs, crates/app/src/report.rs
 planted 38 edits from the list you wrote.
 killed    38. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
@@ -46,8 +46,8 @@ every defect
   killed    crates/app/src/surfaces.rs:1559  edit: keeps the draft's claim after the page opens a foreground tab. exit 101
   killed    crates/app/src/surfaces.rs:1070  edit: keeps the draft's claim across a tab switch. exit 101
   killed    crates/app/src/surfaces.rs:1470  edit: keeps the draft's claim after the bar sends the keys to a page. exit 101
-  killed    crates/app/src/view/sidebar.rs:877  edit: loses the claim when the field is focused again. exit 101
-  killed    crates/app/src/view/sidebar.rs:882  edit: loses the claim when the field is typed in again. exit 101
+  killed    crates/app/src/view/sidebar.rs:877  edit: loses the claim when the field is typed in again. exit 101
   killed    crates/app/src/lib.rs:687  edit: gives the keys to a folder field scrolled out of sight. exit 101
   killed    crates/app/src/agent_pill.rs:678  edit: keeps the draft's claim after the agent card asks for the keys. exit 101
   killed    crates/app/src/agent_pill.rs:755  edit: keeps the draft's claim after the agent card's window gets the keys. exit 101
+  killed    crates/app/src/report.rs:1027  edit: keeps the draft's claim after the feedback card asks for the keys. exit 101
