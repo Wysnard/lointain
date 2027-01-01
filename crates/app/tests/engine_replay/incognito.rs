@@ -762,4 +762,3 @@ fn end_private_tears_down_live_held_and_preview_pages_before_end_private_while_p
     );
     assert_eq!(rt.state.downloads.iter().map(|d| d.id).collect::<Vec<_>>(), vec![801], "late private download must not reappear while private is closed");
 }
-

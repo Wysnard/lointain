@@ -43,8 +43,8 @@
   },
   {
     "file": "crates/engine/src/lib.rs",
-    "find": "    if closing_restricted {\n        left.insert(to, false);\n    }\n",
-    "replace": "    let _ = closing_restricted;\n",
+    "find": "        if restricted {\n            left.insert(to, false);\n        }\n",
+    "replace": "        let _ = restricted;\n",
     "why": "a page that saved nothing when closed saves again once held"
   },
   {
@@ -97,8 +97,8 @@
   },
   {
     "file": "crates/engine/src/lib.rs",
-    "find": "    scope.0 && scope.1 != PRIVATE_GEN.load(std::sync::atomic::Ordering::Acquire)\n",
-    "replace": "    false && scope.0\n",
+    "find": "    if !private || session == PRIVATE_GEN.load(std::sync::atomic::Ordering::Acquire) {\n",
+    "replace": "    if !private || session != 0 {\n",
     "why": "an ended private session still reports its downloads"
   },
   {
@@ -112,5 +112,17 @@
     "find": "        page.preview_host = None;\n",
     "replace": "",
     "why": "a promoted preview is still taken for its window's preview"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "    LEFT_TABS.lock().unwrap().retain(|k, _| !tabs.contains(k));\n",
+    "replace": "",
+    "why": "a run page brought back keeps a left entry of its own, and is free when the run ends"
+  },
+  {
+    "file": "crates/engine/src/lib.rs",
+    "find": "    if !is_run_tab(key)\n        && let",
+    "replace": "    if let",
+    "why": "the agent's navigation takes a run page over"
   }
 ]

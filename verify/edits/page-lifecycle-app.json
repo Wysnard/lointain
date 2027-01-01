@@ -232,5 +232,11 @@
     "find": "        self.tabs.contains_key(&id) || self.left.contains(&id)\n",
     "replace": "        self.left.contains(&id)\n",
     "why": "a finished run's unseen tab comes back saving again"
+  },
+  {
+    "file": "crates/app/src/agent_task.rs",
+    "find": "        left.insert(*id);\n        false\n    });\n",
+    "replace": "        false\n    });\n",
+    "why": "a closed run tab brought back with a new page saves again"
   }
 ]

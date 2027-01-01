@@ -168,9 +168,12 @@ pub(crate) fn set_left_tabs(tabs: Vec<TabKey>) {
     }
 }
 
-/// The person did something with `key`'s page: what it saves from here on is theirs.
+/// The person did something with `key`'s page: what it saves from here on is theirs. Not while a
+/// run works in it: then the navigation is the agent's.
 pub(crate) fn person_acted(key: TabKey) {
-    if let Some(acted) = LEFT_TABS.lock().unwrap().get_mut(&key) {
+    if !is_run_tab(key)
+        && let Some(acted) = LEFT_TABS.lock().unwrap().get_mut(&key)
+    {
         *acted = true;
     }
 }
@@ -202,6 +205,9 @@ pub(crate) fn saves_nothing(key: TabKey) -> bool {
 }
 
 pub(crate) fn set_run_tabs(tabs: Vec<TabKey>) {
+    // A page a run works in has no past of its own in the left list: when the run ends it starts
+    // there untouched.
+    LEFT_TABS.lock().unwrap().retain(|k, _| !tabs.contains(k));
     *RUN_TABS.lock().unwrap() = tabs.into_iter().collect();
 }
 
@@ -210,16 +216,18 @@ pub fn is_run_tab(key: TabKey) -> bool {
     RUN_TABS.lock().unwrap().contains(&key)
 }
 
-/// A page that takes another key takes what the person did with it along. One that saved nothing
-/// when it was closed still saves nothing once it is back.
+/// What the left list says of a page goes with it. A page held for a closed tab keeps saving
+/// nothing if it saved nothing, and the tab's own entry stays: the app still lists the tab, and
+/// the next page under it may be a new one.
 fn rekey_left_tab(from: TabKey, to: TabKey) {
-    let closing_restricted = is_held_key(to) && saves_nothing(from);
+    let restricted = saves_nothing(from);
     let mut left = LEFT_TABS.lock().unwrap();
-    if let Some(acted) = left.remove(&from) {
+    if is_held_key(to) {
+        if restricted {
+            left.insert(to, false);
+        }
+    } else if let Some(acted) = left.remove(&from) {
         left.insert(to, acted);
-    }
-    if closing_restricted {
-        left.insert(to, false);
     }
 }
 
@@ -1493,7 +1501,8 @@ fn jar_ready(jar: u64) {
     if let Some(ctx) = live_jar_context(jar) {
         set_up_profile(&ctx, jar);
     }
-    let waiting = take_queued(jar);
+    // A held jar's pages stay queued until [`release_jar`].
+    let waiting = if is_held(jar) { Vec::new() } else { take_queued(jar) };
     if debug() {
         eprintln!("[jar] ready jar={jar} waiting={}", waiting.len());
     }
@@ -1882,10 +1891,12 @@ thread_local! {
 
 static PRIVATE_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
-/// Whether a download scope belongs to a private session that has ended. Its downloads say nothing
-/// more: a private session opened since is another one.
-pub(crate) fn from_ended_private_session(scope: (bool, u64)) -> bool {
-    scope.0 && scope.1 != PRIVATE_GEN.load(std::sync::atomic::Ordering::Acquire)
+/// A download's news for the app. An ended private session's says nothing more: a private session
+/// opened since is another one.
+pub(crate) fn emit_download((private, session): (bool, u64), download: Download) {
+    if !private || session == PRIVATE_GEN.load(std::sync::atomic::Ordering::Acquire) {
+        emit(Event::Download(download));
+    }
 }
 
 thread_local! {
@@ -2088,6 +2099,11 @@ fn take_unblocked() -> Vec<(TabKey, String, Jar)> {
 pub fn flush_pending() -> bool {
     if !ready() {
         return false;
+    }
+    // A held jar's profile opens while its pages wait, as [`hold_jar`] says.
+    let held: Vec<u64> = QUEUED.with(|q| q.borrow().iter().filter_map(|(_, _, j)| match j { Jar::Space(n @ 1..) if is_held(*n) => Some(*n), _ => None }).collect());
+    for jar in held {
+        jar_context(jar);
     }
     expire_jar_waits();
     let late = LATE_MADE.with(|l| l.replace(false));
@@ -4376,6 +4392,20 @@ mod tests {
         set_run_tabs(vec![]);
         close_tab(held_key);
         assert!(!saves_nothing(held_key), "a held page that goes takes it along");
+
+        // Brought back while its run still works: the agent's navigation lifts nothing, and the
+        // page is left untouched when the run ends.
+        set_run_tabs(vec![tab]);
+        promote_tab(tab, held_key);
+        set_run_tabs(vec![]);
+        promote_tab(held_key, tab);
+        person_acted(tab); // the agent's `goto`, before the run is listed again
+        set_run_tabs(vec![tab]);
+        person_acted(tab); // and after
+        set_left_tabs(vec![tab]);
+        set_run_tabs(vec![]);
+        assert!(saves_nothing(tab), "the run left it untouched");
+        set_left_tabs(vec![]);
     }
 
     /// Calling `hold_tab` for a key with no live page cleans up queued state and immediately
@@ -4418,12 +4448,17 @@ mod tests {
         assert!(!is_held(j1));
 
         QUEUED.with(|q| q.borrow_mut().push((703, "https://priv.example/".into(), Jar::Private)));
-        let scope = (true, PRIVATE_GEN.load(Ordering::Acquire));
-        assert!(!from_ended_private_session(scope));
+        let running = Download { id: 9, tab: 703, name: "a.zip".into(), path: "/tmp/a.zip".into(), received: 1, total: 2, speed: 1, state: DownloadState::Going, url: String::new(), private: true };
+        let session = (true, PRIVATE_GEN.load(Ordering::Acquire));
+        take_events();
+        emit_download(session, running.clone());
+        assert_eq!(take_events().len(), 1);
         end_private();
         assert_eq!(queued(), vec![702]);
-        assert!(from_ended_private_session(scope), "its downloads say nothing more");
-        assert!(!from_ended_private_session((false, 0)) && !from_ended_private_session((false, j2)));
+        emit_download(session, running.clone());
+        assert_eq!(take_events(), vec![], "an ended session's downloads say nothing more");
+        emit_download((false, j2), running);
+        assert_eq!(take_events().len(), 1, "a jar's number is no private session");
 
         drop_jar(j2);
     }

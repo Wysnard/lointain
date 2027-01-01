@@ -634,13 +634,13 @@ fn closing_and_undoing_an_agent_run_tab_resyncs_run_tabs_and_preserves_run_left_
     assert_eq!(left(&replay), [agent_tab]);
 }
 
-/// A finished run's untouched tab, closed and brought back by Undo with its page, is in
-/// `Host::RunLeft`: its page still saves nothing until the person touches it. Both for a tab
-/// looked at after the run and for one never looked at.
+/// A finished run's untouched tab, closed and brought back by Undo, is in `Host::RunLeft`: its
+/// page still saves nothing until the person touches it, whether the page itself comes back or a
+/// new one, and whether the tab was looked at after the run or not.
 #[test]
 fn undo_brings_a_finished_runs_untouched_tab_back_saving_nothing() {
     use lointain_engine::HELD_BASE;
-    for looked in [true, false] {
+    for (looked, typed) in [(true, true), (false, true), (true, false), (false, false)] {
         let (mut rt, replay) = app(vec![lointain_engine::seam::Step::Got(Event::Ready)]);
         settle(&mut rt);
 
@@ -666,8 +666,10 @@ fn undo_brings_a_finished_runs_untouched_tab_back_saving_nothing() {
         settle(&mut rt);
         let sent = replay.borrow().sent[sent_before..].to_vec();
         assert!(sent.contains(&Command::HoldTab { tab: agent_tab, hold: HELD_BASE + 1, req: 1 }), "closed finished-run tab is held: {sent:?}");
-        replay.borrow_mut().deliver(Event::BusyReason { tab: HELD_BASE + 1, req: 1, why: "typing".into() });
-        replay.borrow_mut().deliver(Event::Busy { tab: HELD_BASE + 1, req: 1, busy: true });
+        if typed {
+            replay.borrow_mut().deliver(Event::BusyReason { tab: HELD_BASE + 1, req: 1, why: "typing".into() });
+        }
+        replay.borrow_mut().deliver(Event::Busy { tab: HELD_BASE + 1, req: 1, busy: typed });
         settle(&mut rt);
         assert_eq!(left(&replay), Vec::<u64>::new(), "closing finished-run tab drops it from Host::RunLeft");
 
@@ -675,7 +677,8 @@ fn undo_brings_a_finished_runs_untouched_tab_back_saving_nothing() {
         rt.update(|s, _| s.undo_move());
         settle(&mut rt);
         let sent = replay.borrow().sent[sent_before..].to_vec();
-        assert!(sent.contains(&Command::PromoteTab { from: HELD_BASE + 1, to: agent_tab }), "Undo promotes finished-run held page: {sent:?}");
-        assert_eq!(left(&replay), [agent_tab], "looked={looked}: it saves nothing again");
+        let came_back = sent.contains(&Command::PromoteTab { from: HELD_BASE + 1, to: agent_tab });
+        assert_eq!(came_back, typed, "only a page that held something comes back itself: {sent:?}");
+        assert_eq!(left(&replay), [agent_tab], "looked={looked} typed={typed}: it saves nothing again");
     }
 }
