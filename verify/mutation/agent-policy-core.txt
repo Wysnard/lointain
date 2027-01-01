@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain-core --lib agent_policy::
 mutate agent-policy-core
 files crates/core/src/agent_policy.rs
-planted 24 edits from the list you wrote.
-killed    24. The check failed on a planted defect.
+planted 26 edits from the list you wrote.
+killed    26. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     24 of 24 caught of the defects that ran, 100%.
+score     26 of 26 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -22,18 +22,20 @@ every defect
   killed    crates/core/src/agent_policy.rs:266  edit: G1 non-blank about: schemes (about:srcdoc) slip past has_forbidden_agent_scheme. exit 101
   killed    crates/core/src/agent_policy.rs:268  edit: G1 non-authority dangerous schemes (javascript:, data:, blob:) slip past has_forbidden_agent_scheme. exit 101
   killed    crates/core/src/agent_policy.rs:209  edit: G2 raw IPC Eval is excluded from is_agent_read egress tainting. exit 101
-  killed    crates/core/src/agent_policy.rs:318  edit: G2 PageRequest::Eval is excluded from is_page_request_read completion re-tainting. exit 101
-  killed    crates/core/src/agent_policy.rs:341  edit: should_retaint_on_read_complete never triggers on mid-read origin navigation. exit 101
-  killed    crates/core/src/agent_policy.rs:353  edit: M4 unread pre-existing tab URLs are not redacted to origin. exit 101
-  killed    crates/core/src/agent_policy.rs:512  edit: BeforeClickDispatch allows same-origin URL drift before mouse dispatch. exit 101
-  killed    crates/core/src/agent_policy.rs:509  edit: BeforeClickDispatch allows cross-origin drift before mouse dispatch. exit 101
-  killed    crates/core/src/agent_policy.rs:524  edit: G4 BeforeSubmitEnter sends Enter after cross-origin navigation. exit 101
-  killed    crates/core/src/agent_policy.rs:568  edit: G5 decide_weigh ignores disconnected caller and still proceeds. exit 101
-  killed    crates/core/src/agent_policy.rs:616  edit: risky-to-harmless target mutation after approval proceeds instead of failing closed. exit 101
-  killed    crates/core/src/agent_policy.rs:455  edit: a link yes survives a newly sensitive read. exit 101
-  killed    crates/core/src/agent_policy.rs:456  edit: a link yes is never honoured, so a risky link asks for ever. exit 101
+  killed    crates/core/src/agent_policy.rs:319  edit: G2 PageRequest::Eval is excluded from is_page_request_read completion re-tainting. exit 101
+  killed    crates/core/src/agent_policy.rs:345  edit: should_retaint_on_read_complete never triggers on mid-read origin navigation. exit 101
+  killed    crates/core/src/agent_policy.rs:357  edit: M4 unread pre-existing tab URLs are not redacted to origin. exit 101
+  killed    crates/core/src/agent_policy.rs:522  edit: BeforeClickDispatch allows same-origin URL drift before mouse dispatch. exit 101
+  killed    crates/core/src/agent_policy.rs:519  edit: BeforeClickDispatch allows cross-origin drift before mouse dispatch. exit 101
+  killed    crates/core/src/agent_policy.rs:534  edit: G4 BeforeSubmitEnter sends Enter after cross-origin navigation. exit 101
+  killed    crates/core/src/agent_policy.rs:578  edit: G5 decide_weigh ignores disconnected caller and still proceeds. exit 101
+  killed    crates/core/src/agent_policy.rs:626  edit: risky-to-harmless target mutation after approval proceeds instead of failing closed. exit 101
+  killed    crates/core/src/agent_policy.rs:465  edit: a link yes survives a newly sensitive read. exit 101
+  killed    crates/core/src/agent_policy.rs:466  edit: a link yes is never honoured, so a risky link asks for ever. exit 101
   killed    crates/core/src/agent_policy.rs:192  edit: a bar task runs its own script past every gate. exit 101
-  killed    crates/core/src/agent_policy.rs:328  edit: a typed field's value reaches the agent without counting as a read. exit 101
-  killed    crates/core/src/agent_policy.rs:395  edit: a navigation already under way to another origin is ignored. exit 101
-  killed    crates/core/src/agent_policy.rs:611  edit: a link hold drops a typing's origin pin. exit 101
-  killed    crates/core/src/agent_policy.rs:626  edit: a long host is cut from the right in the press question, hiding who owns the site. exit 101
+  killed    crates/core/src/agent_policy.rs:331  edit: a typed field's value reaches the agent without counting as a read. exit 101
+  killed    crates/core/src/agent_policy.rs:399  edit: a navigation already under way to another origin is ignored. exit 101
+  killed    crates/core/src/agent_policy.rs:621  edit: a link hold drops a typing's origin pin. exit 101
+  killed    crates/core/src/agent_policy.rs:636  edit: a long host is cut from the right in the press question, hiding who owns the site. exit 101
+  killed    crates/core/src/agent_policy.rs:333  edit: a scroll to a selector tells what is on the page without counting as a read. exit 101
+  killed    crates/core/src/agent_policy.rs:428  edit: a move from http to https on one host names it twice. exit 101
