@@ -185,7 +185,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             root = root.child(crate::sidebar_peek::card_view(s, cx, true));
         }
     }
-    // In headless runs (no live drag_window), draw the lifted card on root so snapshots and
+    // In headless runs (no live Overlay::Drag window), draw the lifted card on root so snapshots and
     // replay tests see it; in the live app, `drag_overlay` draws it in a click-through child
     // window above the native CEF page windows. Only read `cx.active_app_drag()` while a drag is
     // active so idle frames never rebuild.
@@ -198,22 +198,22 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                     is_pulling_out_for(s, d_live) && !crate::split::can_accept(s, tab)
                 })
             });
-        // Draw inline in headless mode (no drag_window) and until the click-through overlay window
+        // Draw inline in headless mode (no live Overlay::Drag window) and until the click-through overlay window
         // is actually attached above CEF, so the floating card never flashes blank on handoff or
         // gets drawn twice.
-        if (s.drag_window.is_none() || !s.drag_overlay_attached)
+        if (!s.overlays.has_window(crate::Overlay::Drag) || !s.overlays.is_attached(crate::Overlay::Drag))
             && let Some(card) = lifted(s, &l, live_at, (win_w, win_h))
         {
             root = root.child(card);
         }
         root = root.cursor(if not_allowed { Cursor::NotAllowed } else { Cursor::Grabbing });
     }
-    if s.nav_history.overlay_window.is_none()
+    if !s.overlays.has_window(crate::Overlay::NavHistory)
         && let Some(rail) = crate::split::controls(s, &l, true, reduced_transparency)
     {
         root = root.child(rail);
     }
-    if (s.nav_history.overlay_window.is_none() || !s.nav_history.overlay_attached)
+    if (!s.overlays.has_window(crate::Overlay::NavHistory) || !s.overlays.is_attached(crate::Overlay::NavHistory))
         && let Some(card) = crate::nav_history::panel(s, &l, (win_w, win_h), true)
     {
         root = root.child(card);
@@ -261,7 +261,7 @@ fn window_buttons(s: &State, l: &Look, cx: &mut Cx<State>) -> Option<El> {
 pub fn drag_overlay(s: &State, cx: &mut Cx<State>) -> El {
     crate::motion::still(cx);
     let mut root = el().w_full().h_full();
-    if s.drag_overlay_shown && s.drag.is_some() {
+    if s.overlays.is_shown(crate::Overlay::Drag) && s.drag.is_some() {
         let l = look(s);
         if let Some(card) = lifted(s, &l, None, cx.window_size()) {
             root = root.child(card);

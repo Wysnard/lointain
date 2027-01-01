@@ -1,0 +1,92 @@
+[
+  {
+    "file": "crates/app/src/held.rs",
+    "find": "    fn fits(&self, h: &Held, id: TabId) -> bool {\n        self.b.tab(id).is_some_and(|t| t.open) && self.b.tab_jar(id) == h.jar\n    }",
+    "replace": "    fn fits(&self, _h: &Held, id: TabId) -> bool {\n        self.b.tab(id).is_some_and(|t| t.open)\n    }",
+    "why": "held page restores into a tab in a different cookie jar"
+  },
+  {
+    "file": "crates/app/src/held.rs",
+    "find": "            zoom: self.zoom.get(&id).copied(),",
+    "replace": "            zoom: None,",
+    "why": "hold_or_close drops zoom metadata across hold and promote"
+  },
+  {
+    "file": "crates/app/src/held.rs",
+    "find": "    pub(crate) fn release_held_private(&mut self) {\n        self.release_held_if(|h| h.jar.is_none());\n    }",
+    "replace": "    pub(crate) fn release_held_private(&mut self) {}",
+    "why": "end_private leaks held private pages instead of closing them before EndPrivate"
+  },
+  {
+    "file": "crates/app/src/held.rs",
+    "find": "    pub(crate) fn release_held_in(&mut self, jar: JarId) {\n        self.release_held_if(|h| h.jar == Some(jar));\n    }",
+    "replace": "    pub(crate) fn release_held_in(&mut self, _jar: JarId) {\n        self.release_held_if(|h| h.jar.is_some());\n    }",
+    "why": "dropping one Space's jar wrongly releases other Spaces' held pages"
+  },
+  {
+    "file": "crates/app/src/held.rs",
+    "find": "            Event::Crashed(_) | Event::LoadFailed(..) => {\n                let h = self.held.pages.remove(i);\n                self.let_held_go(h);\n            }",
+    "replace": "            Event::Crashed(_) => {\n                let h = self.held.pages.remove(i);\n                self.let_held_go(h);\n            }",
+    "why": "LoadFailed on a held page fails to release it"
+  },
+  {
+    "file": "crates/app/src/held.rs",
+    "find": "        // A page let go already still reports its end.\n        let Some(i) = self.held.pages.iter().position(|h| h.key == key) else { return true };",
+    "replace": "        // A page let go already still reports its end.\n        let Some(i) = self.held.pages.iter().position(|h| h.key == key) else { return false };",
+    "why": "late events for released held keys leak past on_held_event"
+  },
+  {
+    "file": "crates/app/src/held.rs",
+    "find": "        let page = self.hold_or_close(&tab, 0);\n        self.nav.remove(&id);",
+    "replace": "        let page = self.hold_or_close(&tab, 0);",
+    "why": "set_newer_page_aside fails to remove nav on kept-link swap"
+  },
+  {
+    "file": "crates/app/src/state/folders.rs",
+    "find": "        self.zoom.remove(&id);\n        self.hinted.retain(|(t, _)| *t != id);",
+    "replace": "        self.zoom.remove(&id);\n        self.download_jars.clear();\n        self.hinted.retain(|(t, _)| *t != id);",
+    "why": "forget_tab clears download_jars breaking Retry jar preservation"
+  },
+  {
+    "file": "crates/app/src/agent_task.rs",
+    "find": "        s.tasks.told = now.clone();\n        s.engine.host(Host::RunTabs(now));",
+    "replace": "        s.tasks.told = now;",
+    "why": "agent_task fails to sync Host::RunTabs after close/undo"
+  },
+  {
+    "file": "crates/app/src/state/actions.rs",
+    "find": "        // Replace any existing in-app preview cleanly without leaking its CEF browser.\n        self.close_link_preview_quiet();",
+    "replace": "        // Replace any existing in-app preview cleanly without leaking its CEF browser.\n        self.link_preview = None;",
+    "why": "replacing LinkPreview leaks previous preview without CloseTab"
+  },
+  {
+    "file": "crates/app/src/state/actions.rs",
+    "find": "        if self.b.tab_jar(id) == made_in {\n            self.created.insert(id);\n            self.note_page_jar(id, made_in);\n            self.engine.send(Command::PromoteTab { from, to: id.0 });\n        } else {",
+    "replace": "        if true {\n            self.created.insert(id);\n            self.note_page_jar(id, made_in);\n            self.engine.send(Command::PromoteTab { from, to: id.0 });\n        } else {",
+    "why": "promoting QuickPreview or LinkPreview ignores jar mismatch"
+  },
+  {
+    "file": "crates/app/src/jars.rs",
+    "find": "        for id in view.into_iter().flatten().filter(|id| moved.contains(id)) {\n            self.ensure_engine_tab(id);\n            self.engine.send(Command::FocusPage(id.0));\n        }",
+    "replace": "        let _ = view;",
+    "why": "rehome_pages drops visible moved tabs without recreating them in their new jar"
+  },
+  {
+    "file": "crates/app/src/state/tabs.rs",
+    "find": "        // Nothing of the session waits to come back either.\n        self.release_held_private();\n        self.engine.send(Command::EndPrivate);",
+    "replace": "        // Nothing of the session waits to come back either.\n        self.engine.send(Command::EndPrivate);\n        self.release_held_private();",
+    "why": "end_private sends EndPrivate before closing held private pages"
+  },
+  {
+    "file": "crates/app/src/state/events.rs",
+    "find": "                let id = TabId(k);\n                if !self.has_live_page(id) {\n                    return false;\n                }\n                if std::env::var_os(\"LOINTAIN_DEBUG\")",
+    "replace": "                let id = TabId(k);\n                if std::env::var_os(\"LOINTAIN_DEBUG\")",
+    "why": "late Event::Url for a slept or closed tab is no longer ignored"
+  },
+  {
+    "file": "crates/app/src/sleep.rs",
+    "find": "    s.recovery.remove(&id);\n    s.pending.remove(&id);\n    s.zoom.remove(&id);",
+    "replace": "    s.pending.remove(&id);\n    s.zoom.remove(&id);",
+    "why": "put_to_sleep leaks recovery state instead of clearing it"
+  }
+]

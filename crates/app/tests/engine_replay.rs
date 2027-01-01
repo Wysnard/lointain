@@ -16,6 +16,8 @@ mod held_pages;
 mod history_sweep;
 #[path = "engine_replay/incognito.rs"]
 mod incognito;
+#[path = "engine_replay/page_automation.rs"]
+mod page_automation;
 #[path = "engine_replay/prefs_notices_pdfs.rs"]
 mod prefs_notices_pdfs;
 #[path = "engine_replay/sidebar_moves.rs"]
