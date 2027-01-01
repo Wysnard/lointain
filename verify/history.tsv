@@ -9962,3 +9962,65 @@ ts	id	event	commit	hash	note	result
 2027-01-01T16:22:15Z	surface-escape-focus	mutate	cb8cef5e	431558dfaa759b32	killed 16, survived 4, invalid 0. 20 planted. Report in verify/mutation/surface-escape-focus.txt	killed 16 of 20
 2027-01-01T16:24:12Z	seam-sweep	mutate	cb8cef5e	e5ee57fcf1c8074d	killed 3, survived 1, invalid 0. 4 planted. Report in verify/mutation/seam-sweep.txt	killed 3 of 4
 2027-01-01T16:25:54Z	seam-events-sweep	mutate	cb8cef5e	b11f41b2d3894b0b	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/seam-events-sweep.txt	killed 2 of 2
+2027-01-01T16:48:34Z	surface-escape-focus	amend	4b1dce7d	336fcb15889db3ab	was {"property":"Each Teardown closes exactly the surfaces and supporting hints it names, moving no keys; give_keys hands a closed surface's keys to the queued element or to a page that is on screen; Escape reaching the window while an input method composes in a name field, the agent card, the Downloads filter, the bar or Find closes nothing","covers":"crates/app/src/surfaces.rs,crates/app/src/lib.rs","command":"sh verify/cargo-test.sh -q -p lointain --test ui_flows --test engine_replay","level":"sampled"} evidence: Rework review: Settings, Welcome and History close what is in the way where they open; tests and defects added for the teardown claims the review found unproven	unchecked
+2027-01-01T16:52:01Z	seam-open-page	run	4b1dce7d	a145df6ab75f9d94	exit 0, 21.2 s	holds
+2027-01-01T16:52:22Z	seam-open-page	sync	4b1dce7d	a145df6ab75f9d94	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:52:22Z	seam-flows	run	4b1dce7d	46c32558bf9df949	exit 0, 0.5 s	holds
+2027-01-01T16:52:23Z	seam-flows	sync	4b1dce7d	46c32558bf9df949	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:52:23Z	seam-app-side	run	4b1dce7d	8577d8a9d84d5c76	exit 0, 0.4 s	holds
+2027-01-01T16:52:23Z	seam-app-side	sync	4b1dce7d	8577d8a9d84d5c76	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:52:23Z	seam-host	run	4b1dce7d	c78b444c66e73713	exit 0, 0.4 s	holds
+2027-01-01T16:52:24Z	seam-host	sync	4b1dce7d	c78b444c66e73713	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:52:24Z	seam-events	run	4b1dce7d	44b3be97e9b9be27	exit 0, 0.4 s	holds
+2027-01-01T16:52:24Z	seam-events	sync	4b1dce7d	44b3be97e9b9be27	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:52:24Z	seam-sweep	run	4b1dce7d	ba19ec814b7906ee	exit 0, 22.4 s	holds
+2027-01-01T16:52:47Z	seam-sweep	sync	4b1dce7d	ba19ec814b7906ee	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:52:47Z	ui-idle-no-work	run	4b1dce7d	2cb03c5b197d9dd3	exit 0, 4.1 s	holds
+2027-01-01T16:52:51Z	ui-idle-no-work	sync	4b1dce7d	2cb03c5b197d9dd3	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:52:51Z	split-flows	run	4b1dce7d	1fed1cf6f724d42c	exit 0, 0.4 s	holds
+2027-01-01T16:52:52Z	split-flows	sync	4b1dce7d	1fed1cf6f724d42c	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:52:52Z	private-no-leak	run	4b1dce7d	77ae45b5a40c1782	exit 0, 8.8 s	holds
+2027-01-01T16:53:01Z	private-no-leak	sync	4b1dce7d	77ae45b5a40c1782	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:53:01Z	private-flow	run	4b1dce7d	54f58b84e9342185	exit 0, 0.4 s	holds
+2027-01-01T16:53:01Z	private-flow	sync	4b1dce7d	54f58b84e9342185	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:53:01Z	settings-config-edit	run	4b1dce7d	28676c1dd7cc973c	exit 0, 8.9 s	holds
+2027-01-01T16:53:10Z	settings-config-edit	sync	4b1dce7d	28676c1dd7cc973c	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:53:10Z	minimal-icons	run	4b1dce7d	3c079193a2c77460	exit 101, 1.7 s	broken
+2027-01-01T16:53:12Z	settings-parity	run	4b1dce7d	2c5bb635567bbca7	exit 0, 1.2 s	holds
+2027-01-01T16:53:13Z	settings-parity	sync	4b1dce7d	2c5bb635567bbca7	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:53:14Z	folder-app-flows	run	4b1dce7d	1aac8bd9600058dc	exit 0, 1 s	holds
+2027-01-01T16:53:15Z	folder-app-flows	sync	4b1dce7d	1aac8bd9600058dc	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:53:15Z	cmd-t-bar-overlay-and-battle-invariants	run	4b1dce7d	c22b9e15d0977a5b	exit 0, 1 s	holds
+2027-01-01T16:53:16Z	cmd-t-bar-overlay-and-battle-invariants	sync	4b1dce7d	c22b9e15d0977a5b	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:53:16Z	list-wiring	run	4b1dce7d	45057b43062f13d1	exit 0, 1.6 s	holds
+2027-01-01T16:53:18Z	list-wiring	sync	4b1dce7d	45057b43062f13d1	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:53:18Z	report-only-a-real-crash	run	4b1dce7d	c96f8e7a47dc23ac	exit 0, 1.8 s	holds
+2027-01-01T16:53:20Z	report-only-a-real-crash	sync	4b1dce7d	c96f8e7a47dc23ac	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:53:20Z	report-sent-as-shown	run	4b1dce7d	13dec6731338bb43	exit 0, 0.7 s	holds
+2027-01-01T16:53:20Z	report-sent-as-shown	sync	4b1dce7d	13dec6731338bb43	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:53:20Z	report-send-ends	run	4b1dce7d	13dec6731338bb43	exit 0, 0.3 s	holds
+2027-01-01T16:53:21Z	report-send-ends	sync	4b1dce7d	13dec6731338bb43	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:53:21Z	settings-places	run	4b1dce7d	dd3e27733d441c38	exit 0, 0.7 s	holds
+2027-01-01T16:53:22Z	settings-places	sync	4b1dce7d	dd3e27733d441c38	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:53:22Z	settings-fields	run	4b1dce7d	41a306d4839d6492	exit 0, 0.5 s	holds
+2027-01-01T16:53:22Z	settings-fields	sync	4b1dce7d	41a306d4839d6492	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:53:22Z	dark-follows-the-mac	run	4b1dce7d	93c6b6bda678fd30	exit 0, 0.3 s	holds
+2027-01-01T16:53:23Z	dark-follows-the-mac	sync	4b1dce7d	93c6b6bda678fd30	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:53:23Z	settings-event-routes	run	4b1dce7d	b6ca72b0bbd64cd2	exit 0, 0.4 s	holds
+2027-01-01T16:53:23Z	settings-event-routes	sync	4b1dce7d	b6ca72b0bbd64cd2	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:53:23Z	page-lifecycle-app	run	4b1dce7d	80e0ca807dbdae02	exit 0, 0.7 s	holds
+2027-01-01T16:53:24Z	page-lifecycle-app	sync	4b1dce7d	80e0ca807dbdae02	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:53:24Z	app-page-lifecycle	run	4b1dce7d	b17fd880d2eb50cc	exit 0, 0.3 s	holds
+2027-01-01T16:53:25Z	app-page-lifecycle	sync	4b1dce7d	b17fd880d2eb50cc	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:53:25Z	page-automation-live-headless	run	4b1dce7d	8fd5477ba6e804aa	exit 0, 4.5 s	holds
+2027-01-01T16:53:29Z	page-automation-live-headless	sync	4b1dce7d	8fd5477ba6e804aa	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:53:29Z	overlay-registry	run	4b1dce7d	f9c4602759bf8c8b	exit 0, 0.3 s	holds
+2027-01-01T16:53:30Z	overlay-registry	sync	4b1dce7d	f9c4602759bf8c8b	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:53:30Z	surface-coordination-matrix	run	4b1dce7d	c88666c2fcd3de3b	exit 0, 0.9 s	holds
+2027-01-01T16:53:31Z	surface-coordination-matrix	sync	4b1dce7d	c88666c2fcd3de3b	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T16:53:31Z	surface-coordinator-policy	run	4b1dce7d	757dfbd31aa48c75	exit 0, 1.2 s	holds
+2027-01-01T16:53:32Z	surface-coordinator-policy	sync	4b1dce7d	757dfbd31aa48c75	PR B3 rework review fixes: read the diff of the covered files (pages close what is in the way, one focus rule, composing card checked first); check rerun green	holds
+2027-01-01T17:02:59Z	surface-escape-focus	mutate	4b1dce7d	336fcb15889db3ab	killed 21, survived 4, invalid 0. 25 planted. Report in verify/mutation/surface-escape-focus.txt	killed 21 of 25
+2027-01-01T17:04:27Z	seam-sweep	mutate	4b1dce7d	ba19ec814b7906ee	killed 0, survived 1, invalid 0. 1 planted. Report in verify/mutation/seam-sweep.txt	killed 0 of 1
+2027-01-01T17:05:48Z	minimal-icons	run	4b1dce7d	3c079193a2c77460	exit 0, 14.5 s	holds
+2027-01-01T17:06:03Z	minimal-icons	sync	4b1dce7d	3c079193a2c77460	Failed once under load 40 (welcome::tests::the_choice_is_asked_the_first_time_only), passed 6 of 6 alone and on this rerun; the only covered change is open_welcome calling the native-page teardown	holds

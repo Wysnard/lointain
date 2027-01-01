@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain --test ui_flows --test engine_replay
 mutate surface-escape-focus
-files crates/app/src/lib.rs, crates/app/src/surfaces.rs
-planted 20 edits from the list you wrote.
-killed    16. The check failed on a planted defect.
+files crates/app/src/lib.rs, crates/app/src/surfaces.rs, crates/app/src/settings/mod.rs, crates/app/src/state/tabs.rs, crates/app/src/state/folders.rs
+planted 25 edits from the list you wrote.
+killed    21. The check failed on a planted defect.
 survived  4. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     16 of 20 caught of the defects that ran, 80%.
+score     21 of 25 caught of the defects that ran, 84%.
 
 survivors. Each is a defect the check did not notice.
   crates/app/src/surfaces.rs:737  edit: a drag leaves the tab menu open
@@ -22,9 +22,9 @@ The automatic edits read JavaScript and TypeScript. --edits takes a list of edit
 
 every defect
   killed    crates/app/src/lib.rs:1405  edit: window Escape closes Find while an input method composes. exit 101
-  killed    crates/app/src/lib.rs:1413  edit: window Escape passes a composing agent card and closes what is under it. exit 101
-  killed    crates/app/src/lib.rs:1431  edit: window Escape cancels a name field mid-composition. exit 101
-  killed    crates/app/src/lib.rs:1464  edit: window Escape closes Downloads mid-composition. exit 101
+  killed    crates/app/src/lib.rs:1408  edit: window Escape passes a composing agent card and closes what is under it. exit 101
+  killed    crates/app/src/lib.rs:1429  edit: window Escape cancels a name field mid-composition. exit 101
+  killed    crates/app/src/lib.rs:1462  edit: window Escape closes Downloads mid-composition. exit 101
   survived  crates/app/src/surfaces.rs:737  edit: a drag leaves the tab menu open
   killed    crates/app/src/surfaces.rs:738  edit: a dismissed peek leaves the folder editor. exit 101
   killed    crates/app/src/surfaces.rs:739  edit: a background press leaves the site panel. exit 101
@@ -41,3 +41,8 @@ every defect
   killed    crates/app/src/surfaces.rs:781  edit: closing a menu or confirmation queues no element for the main window. exit 101
   killed    crates/app/src/surfaces.rs:787  edit: keys go to a named tab that is no longer open, or nowhere on an empty Space. exit 101
   killed    crates/app/src/surfaces.rs:773  edit: letting a folder go leaves its menu open. exit 101
+  killed    crates/app/src/surfaces.rs:744  edit: Settings comes up under the tab menu and the site panel. exit 101
+  killed    crates/app/src/settings/mod.rs:288  edit: Settings opens with whatever was over it. exit 101
+  killed    crates/app/src/settings/mod.rs:306  edit: a Settings section opens with whatever was over it. exit 101
+  killed    crates/app/src/state/tabs.rs:191  edit: a new tab leaves the old page's history list. exit 101
+  killed    crates/app/src/state/folders.rs:61  edit: going back to a kept tab's address leaves the history list. exit 101
