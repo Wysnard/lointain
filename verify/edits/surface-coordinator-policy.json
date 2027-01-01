@@ -208,5 +208,29 @@
     "find": "self.has_page_covering_modal() || self.link_preview.is_some() || self.site_info.is_some()",
     "replace": "self.has_page_covering_modal() || self.link_preview.is_some() || self.site_info.is_some() || self.creating_space.is_some()",
     "why": "a half-typed new Space holds back a queued move"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "active.covers_page() => Refuse,",
+    "replace": "active.covers_page() && active != next => Refuse,",
+    "why": "a page's late ⌘L takes what is typed in the bar"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "active.covers_page() => Refuse,",
+    "replace": "active.covers_page() && next != DownloadsDrawer => Refuse,",
+    "why": "a page opens the Downloads drawer under the bar"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "matches!(boundary, Boundary::TabSwitch | Boundary::EndPrivate)",
+    "replace": "boundary != Boundary::SpaceSwitch",
+    "why": "entering private browsing hides the peeking sidebar"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "            crate::agent_pill::leave_keys(self);\n            self.focused_tab = None;\n        }",
+    "replace": "            self.focused_tab = None;\n        }\n        if next.covers_page() {\n            crate::agent_pill::leave_keys(self);\n        }",
+    "why": "a question takes the keys of the agent's card"
   }
 ]

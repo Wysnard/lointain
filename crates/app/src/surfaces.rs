@@ -451,6 +451,16 @@ mod tests {
         }
     }
 
+    /// Not even the one that is up: a page's late ⌘L would take what is typed in the bar.
+    #[test]
+    fn a_page_opens_nothing_under_what_covers_it() {
+        for over in [Bar, Find, Confirm, Switcher, TabMenu, PageMenu] {
+            for next in Surface::ALL {
+                assert_eq!(policy(over, next, OpenOrigin::ChromiumEvent), Reaction::Refuse, "{next:?} under {over:?}");
+            }
+        }
+    }
+
     /// The Downloads drawer stays beside all but the sidebar's keys, whose rows it covers. Opened, it
     /// closes what hangs on the sidebar, and leaves what lies over the page.
     #[test]
@@ -475,6 +485,15 @@ mod tests {
         let over_the_page = [Bar, Find, Confirm, Switcher, PageMenu, LinkPreview, SidebarKeys];
         for s in Surface::ALL {
             assert_eq!(s.is_in_sidebar(), !over_the_page.contains(&s), "{s:?}");
+        }
+        for (b, stays) in
+            [(Boundary::TabSwitch, false), (Boundary::SpaceSwitch, true), (Boundary::OpenPrivate, true), (Boundary::EndPrivate, false)]
+        {
+            let mut s = State::demo();
+            (s.sidebar, s.sidebar_shown) = (false, 0.0);
+            s.peek.show_sticky();
+            s.dismiss_for_boundary(b);
+            assert_eq!(s.peek.is_visible(), stays, "{b:?}");
         }
         let mut s = State::demo();
         s.downloads_drawer.open = true;

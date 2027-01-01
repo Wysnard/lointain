@@ -34,5 +34,17 @@
     "find": "            tx.focus(\"new-space-button\", false);\n",
     "replace": "",
     "why": "Escape in a new Space's name leaves the keys nowhere"
+  },
+  {
+    "file": "crates/app/src/zoom.rs",
+    "find": "        if reveal && !self.bar.open {\n            self.open_zoom_popover(id, true, tx);",
+    "replace": "        if reveal && !self.bar.open {\n            self.close_link_preview_quiet();\n            self.open_zoom_popover(id, true, tx);",
+    "why": "⌘+ closes the link preview that is read"
+  },
+  {
+    "file": "crates/app/src/nav_history.rs",
+    "find": "        || s.would_refuse_open(crate::surfaces::Surface::NavHistory)\n    {\n        s.close_nav_history();",
+    "replace": "        || s.would_refuse_open(crate::surfaces::Surface::NavHistory)\n    {\n        s.close_link_preview_quiet();\n        s.close_nav_history();",
+    "why": "a pointer resting on Back closes the link preview"
   }
 ]

@@ -624,6 +624,18 @@ fn dismissal_vs_cancellation_cleanup_and_queued_moves() {
         assert!(!r.borrow().sent[sent_before..].iter().any(|c| matches!(c, Command::FocusPage(_) | Command::FocusUi)));
     }
 
+    // A second page menu answers the first.
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let tab = rt.state.b.current().active.unwrap();
+        for req in [1, 2] {
+            rt.update(|s, tx| assert!(s.open_page_menu(page_menu_at(req, tab.0), tx)));
+        }
+        let cancels: Vec<_> = replay.borrow().sent.iter().filter(|c| matches!(c, Command::PageMenuCancel { .. })).cloned().collect();
+        assert_eq!(cancels, [Command::PageMenuCancel { req: 1 }]);
+    }
+
     // `cancel_confirm` on `DeleteShelved { return_filter: Some(...) }` restores shelf bar + filter.
     {
         let mut rt = main_runtime(|_| {}, STANDARD);
@@ -881,6 +893,23 @@ fn inline_rename_half_typed_text_commit_vs_discard() {
         click_point(&mut rt, r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
         assert!(rt.state.renaming.is_none());
         assert_eq!(rt.state.b.space(sp).unwrap().name, "Zed", "clicking site-info commits half-typed Space name");
+    }
+
+    // Right-clicking a tab row commits "Zed" before opening `tab_menu`.
+    {
+        let (mut rt, _replay, sp, active, _fid) = setup();
+        right_click_key(&mut rt, &format!("tab-{}", active.0));
+        assert!(rt.state.renaming.is_none() && rt.state.tab_menu.is_some());
+        assert_eq!(rt.state.b.space(sp).unwrap().name, "Zed", "right-clicking tab commits half-typed rename");
+    }
+
+    // Page `Event::Shortcut("bar.open")` commits "Zed" before opening `bar`.
+    {
+        let (mut rt, replay, sp, _active, _fid) = setup();
+        replay.borrow_mut().deliver(Event::Shortcut("bar.open".into()));
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.renaming.is_none() && rt.state.bar.open);
+        assert_eq!(rt.state.b.space(sp).unwrap().name, "Zed", "page bar.open shortcut commits half-typed rename");
     }
 
     // Empty inline rename cancels quietly without changing Space name.
@@ -1391,6 +1420,27 @@ fn focus_returns_after_escape_agent_pill() {
     rt.frame(0.5);
     click_point(&mut rt, pill_rect[0] + pill_rect[2] * 0.5, pill_rect[1] + pill_rect[3] * 0.5);
     assert!(lointain::agent_pill::card_open(&rt.state), "pill click opens card once settled");
+}
+
+/// The bar and Find take the keys from the agent's card as they open; a question leaves that to the
+/// window the keys go to.
+#[test]
+fn opening_a_question_does_not_drop_the_cards_keys_itself() {
+    for question in [true, false] {
+        let mut rt = run_scene("agent-pill", STANDARD, |_| {});
+        send_key(&mut rt, Key::Enter, Mods { alt: true, ..Mods::default() });
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
+        assert!(lointain::agent_pill::has_keys(&rt.state));
+        rt.update(|s, tx| {
+            if question {
+                assert!(s.open_archive_space_popup(s.b.active_space, None, tx));
+            } else {
+                lointain::find::open(s, tx);
+            }
+            assert_eq!(lointain::agent_pill::has_keys(s), question);
+        });
+    }
 }
 
 #[test]
@@ -1931,6 +1981,54 @@ fn downloads_drawer_coexistence_and_late_space_shortcuts_under_confirm() {
             let _ = s.on_engine(Event::Shortcut("app.quit".into()), tx);
         });
         assert!(rt.state.quitting, "app.quit must still work under Confirm");
+    }
+}
+
+#[test]
+fn a_link_preview_stays_through_zoom_and_a_pointer_resting_on_back() {
+    // Pressing ⌘= (page.zoom_in) while LinkPreview is open keeps LinkPreview open (no CloseTab)
+    //    and shows ZoomPopover beside it.
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let active = rt.state.b.current().active.unwrap();
+        rt.state.pages.set_nav(active, lointain::state::Nav { back: true, ..rt.state.pages.nav(active).unwrap_or_default() });
+        rt.state.seed_zoom(100, true, true, false);
+        rt.update(|s, tx| s.open_link_preview(Some(active), "https://example.org/article", false, tx));
+        let lp_key = rt.state.link_preview.as_ref().expect("link_preview open").key;
+        replay.borrow_mut().sent.clear();
+
+        rt.update(|s, tx| s.shortcut("page.zoom_in", tx));
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.link_preview.is_some(), "⌘= must keep LinkPreview open");
+        assert!(rt.state.zoom_popover.is_some(), "⌘= reveals ZoomPopover beside LinkPreview");
+        assert!(
+            !replay.borrow().sent.iter().any(|c| matches!(c, Command::CloseTab(k) if *k == lp_key)),
+            "⌘= must NOT send CloseTab for LinkPreview"
+        );
+    }
+
+    // Resting the pointer on Back for >350ms while LinkPreview is open refuses NavHistory and
+    //    keeps LinkPreview open (no CloseTab).
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let active = rt.state.b.current().active.unwrap();
+        rt.state.pages.set_nav(active, lointain::state::Nav { back: true, ..rt.state.pages.nav(active).unwrap_or_default() });
+        rt.update(|s, tx| s.open_link_preview(Some(active), "https://example.org/read", false, tx));
+        let lp_key = rt.state.link_preview.as_ref().expect("link_preview open").key;
+        replay.borrow_mut().sent.clear();
+
+        let back = rect_of(&rt, "nav-back").expect("nav-back");
+        rt.pointer_move(back[0] + back[2] * 0.5, back[1] + back[3] * 0.5);
+        rt.frame(1.0 / 60.0);
+        rt.frame(0.45);
+        assert!(rt.state.link_preview.is_some(), "hovering Back must keep LinkPreview open");
+        assert!(!rt.state.nav_history.is_open() && rt.state.nav_history.pending_open.is_none());
+        assert!(
+            !replay.borrow().sent.iter().any(|c| matches!(c, Command::CloseTab(k) if *k == lp_key)),
+            "hovering Back must NOT send CloseTab for LinkPreview"
+        );
     }
 }
 
