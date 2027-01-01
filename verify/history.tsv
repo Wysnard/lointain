@@ -8618,3 +8618,52 @@ ts	id	event	commit	hash	note	result
 2026-12-31T15:54:53Z	surface-coordination-matrix	mutate	56daf1d5	0f8b3a413b0481f1	killed 14, survived 1, invalid 0. 15 planted. Report in verify/mutation/surface-coordination-matrix.txt	killed 14 of 15
 2026-12-31T15:59:08Z	surface-coordination-matrix	mutate	34b3d2ab	0f8b3a413b0481f1	killed 15, survived 0, invalid 0. 15 planted. Report in verify/mutation/surface-coordination-matrix.txt	killed 15 of 15
 2026-12-31T15:59:08Z	surface-coordination-matrix	run	34b3d2ab	0f8b3a413b0481f1	exit 0, 23.2 s	holds
+2027-01-01T04:27:27Z	surface-coordinator-policy	add	d3b57da9	90c45d04f340fb64	Single app-level surface coordinator (policy, decide_open, would_refuse, boundary_reaction, prepare_open, dismiss_for_boundary): late Chromium surface opens refuse under all 6 page-covering modals without blocking app.quit or non-surface shortcuts; Confirm refuses non-modals; Bar/Find refuse NavHistory/ZoomPopover; inline editors refuse NavHistory hover; SidebarKeys pauses under its 6 targets; DownloadsDrawer coexists; Renaming/FolderEditor commit valid edits via shared helpers (including on TabSwitch, notifying on duplicate folder names) while CreatingSpace cancels quietly with zero phantom Spaces; SpaceSwitch/OpenPrivate/EndPrivate dismiss Confirm and Find with exact cleanup hooks	unchecked
+2027-01-01T04:27:27Z	surface-coordinator-policy	run	d3b57da9	90c45d04f340fb64	exit 0, 82.7 s	holds
+2027-01-01T04:34:40Z	surface-coordinator-policy	mutate	d3b57da9	90c45d04f340fb64	killed 16, survived 0, invalid 0. 16 planted. Report in verify/mutation/surface-coordinator-policy.txt	killed 16 of 16
+2027-01-01T04:34:52Z	surface-coordination-matrix	run	d3b57da9	9d3429fb6c99aa08	exit 0, 4.7 s	holds
+2027-01-01T04:34:57Z	surface-coordination-matrix	sync	d3b57da9	9d3429fb6c99aa08	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:34:58Z	seam-open-page	run	d3b57da9	011ca7504a5a29b3	exit 0, 21.5 s	holds
+2027-01-01T04:35:19Z	seam-open-page	sync	d3b57da9	011ca7504a5a29b3	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:35:20Z	seam-find	run	d3b57da9	d4c55271b2e76dd1	exit 0, 0.6 s	holds
+2027-01-01T04:35:20Z	seam-find	sync	d3b57da9	d4c55271b2e76dd1	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:35:21Z	seam-flows	run	d3b57da9	1e3835d4b5ad62c2	exit 0, 1 s	holds
+2027-01-01T04:35:22Z	seam-flows	sync	d3b57da9	1e3835d4b5ad62c2	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:35:22Z	seam-app-side	run	d3b57da9	599ad5a9aaebc6f6	exit 0, 1 s	holds
+2027-01-01T04:35:23Z	seam-app-side	sync	d3b57da9	599ad5a9aaebc6f6	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:35:23Z	seam-host	run	d3b57da9	54a9683c1a0e1103	exit 0, 0.6 s	holds
+2027-01-01T04:35:24Z	seam-host	sync	d3b57da9	54a9683c1a0e1103	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:35:24Z	seam-events	run	d3b57da9	b49ba82e55abecbc	exit 0, 0.8 s	holds
+2027-01-01T04:35:25Z	seam-events	sync	d3b57da9	b49ba82e55abecbc	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:35:25Z	seam-events-sweep	run	d3b57da9	0832dcfc2aeb4d94	exit 0, 49.8 s	holds
+2027-01-01T04:36:16Z	seam-events-sweep	sync	d3b57da9	0832dcfc2aeb4d94	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:36:16Z	seam-sweep	run	d3b57da9	3ab7517161503c9d	exit 0, 42.9 s	holds
+2027-01-01T04:36:59Z	seam-sweep	sync	d3b57da9	3ab7517161503c9d	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:37:00Z	ui-idle-no-work	run	d3b57da9	6e13dd2192028ab5	exit 0, 14.4 s	holds
+2027-01-01T04:37:14Z	ui-idle-no-work	sync	d3b57da9	6e13dd2192028ab5	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:37:15Z	split-layout	run	d3b57da9	20167a97880f2f4a	exit 0, 1.6 s	holds
+2027-01-01T04:37:16Z	split-layout	sync	d3b57da9	20167a97880f2f4a	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:37:17Z	split-flows	run	d3b57da9	a6032035ec26e252	exit 0, 1.8 s	holds
+2027-01-01T04:37:19Z	split-flows	sync	d3b57da9	a6032035ec26e252	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:37:20Z	private-no-leak	run	d3b57da9	b5f0a5a3e05edba1	exit 0, 36.7 s	holds
+2027-01-01T04:37:57Z	private-no-leak	sync	d3b57da9	b5f0a5a3e05edba1	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:37:57Z	private-flow	run	d3b57da9	9a35d76859ed51fd	exit 0, 0.9 s	holds
+2027-01-01T04:37:58Z	private-flow	sync	d3b57da9	9a35d76859ed51fd	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:37:58Z	bar-scope	run	d3b57da9	dca105ea354a28e3	exit 0, 74.2 s	holds
+2027-01-01T04:39:12Z	bar-scope	sync	d3b57da9	dca105ea354a28e3	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:39:13Z	jar-move-hint	run	d3b57da9	a02f43d5f832b84d	exit 0, 77.2 s	holds
+2027-01-01T04:40:30Z	jar-move-hint	sync	d3b57da9	a02f43d5f832b84d	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:40:30Z	folder-app-flows	run	d3b57da9	1078974a6eb143f9	exit 0, 12.7 s	holds
+2027-01-01T04:40:43Z	folder-app-flows	sync	d3b57da9	1078974a6eb143f9	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:40:44Z	agent-run-tokens	run	d3b57da9	708686565649d296	exit 101, 29.4 s	broken
+2027-01-01T04:41:22Z	agent-run-tokens	run	d3b57da9	708686565649d296	exit 0, 15.4 s	holds
+2027-01-01T04:41:38Z	agent-run-tokens	sync	d3b57da9	708686565649d296	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:41:38Z	cmd-t-bar-overlay-and-battle-invariants	run	d3b57da9	16a1f6a0b9774ae4	exit 0, 8.2 s	holds
+2027-01-01T04:41:47Z	cmd-t-bar-overlay-and-battle-invariants	sync	d3b57da9	16a1f6a0b9774ae4	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:41:47Z	browser-break-scenarios	run	d3b57da9	0c6e434b64ba5d02	exit 0, 8.2 s	holds
+2027-01-01T04:41:56Z	browser-break-scenarios	sync	d3b57da9	0c6e434b64ba5d02	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:41:56Z	list-wiring	run	d3b57da9	890fab521878a172	exit 0, 3.4 s	holds
+2027-01-01T04:41:59Z	list-wiring	sync	d3b57da9	890fab521878a172	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:42:00Z	dark-follows-the-mac	run	d3b57da9	f9550e3600deddaf	exit 0, 1.1 s	holds
+2027-01-01T04:42:01Z	dark-follows-the-mac	sync	d3b57da9	f9550e3600deddaf	Verified after PR B2 surface coordinator wiring at d3b57da9	holds
+2027-01-01T04:42:10Z	surface-coordinator-policy	run	d3b57da9	90c45d04f340fb64	exit 0, 6.2 s	holds
