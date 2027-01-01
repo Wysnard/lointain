@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain-core --lib page_op::
 mutate page-op-state-machine
 files crates/core/src/page_op.rs
-planted 24 edits from the list you wrote.
-killed    24. The check failed on a planted defect.
+planted 25 edits from the list you wrote.
+killed    25. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     24 of 24 caught of the defects that ran, 100%.
+score     25 of 25 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -37,3 +37,4 @@ every defect
   killed    crates/core/src/page_op.rs:694  edit: GotoVerify ignores chrome-error:// failure and reports ok:true (R2 F3). exit 101
   killed    crates/core/src/page_op.rs:709  edit: WaitPoll ignores SyntaxError on invalid CSS selector and hangs until timeout (R2 F9). exit 101
   killed    crates/core/src/page_op.rs:314  edit: an approved message is sent without asking where the page is. exit 101
+  killed    crates/core/src/page_op.rs:302  edit: the agent is told its text went in when Chromium refused it. exit 101

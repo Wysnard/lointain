@@ -10245,3 +10245,45 @@ ts	id	event	commit	hash	note	result
 2027-01-01T20:42:27Z	agent-held-press	mutate	77aa080f	70ad938aeddca682	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/agent-held-press.txt	killed 6 of 6
 2027-01-01T20:48:21Z	page-op-state-machine	mutate	77aa080f	4d289001bcab65e0	killed 24, survived 0, invalid 0. 24 planted. Report in verify/mutation/page-op-state-machine.txt	killed 24 of 24
 2027-01-01T20:59:05Z	agent-policy-core	mutate	77aa080f	c45cc9c39bb61e18	killed 33, survived 0, invalid 0. 33 planted. Report in verify/mutation/agent-policy-core.txt	killed 33 of 33
+2027-01-01T21:12:28Z	agent-security-gates	mutate	b7d2167f	8ec646ffb79da3e5	killed 33, survived 0, invalid 0. 33 planted. Report in verify/mutation/agent-security-gates.txt	killed 33 of 33
+2027-01-01T21:15:43Z	page-op-state-machine	mutate	b7d2167f	214e474772e82ac8	killed 25, survived 0, invalid 0. 25 planted. Report in verify/mutation/page-op-state-machine.txt	killed 25 of 25
+2027-01-01T21:15:55Z	agent-policy-core	run	b7d2167f	c45cc9c39bb61e18	exit 0, 5.8 s	holds
+2027-01-01T21:16:01Z	page-op-state-machine	run	b7d2167f	214e474772e82ac8	exit 0, 0.5 s	holds
+2027-01-01T21:16:01Z	mcp-bounded	run	b7d2167f	36b565cc952bd4ad	exit 0, 0.4 s	holds
+2027-01-01T21:16:02Z	mcp-no-token-out	run	b7d2167f	36b565cc952bd4ad	exit 0, 0.5 s	holds
+2027-01-01T21:16:03Z	mcp-run-token	run	b7d2167f	36b565cc952bd4ad	exit 0, 0.9 s	holds
+2027-01-01T21:16:04Z	agent-held-press	run	b7d2167f	8ccab80136f20e95	exit 0, 55 s	holds
+2027-01-01T21:16:59Z	task-run-tabs	run	b7d2167f	11c30e5416381a78	exit 0, 2 s	holds
+2027-01-01T21:17:01Z	agent-security-gates	run	b7d2167f	8ec646ffb79da3e5	exit 0, 45.5 s	holds
+2027-01-01T21:17:47Z	page-automation-live-headless	run	b7d2167f	53c7415f13c6b6c2	exit 0, 4.5 s	holds
+2027-01-01T21:17:52Z	page-lifecycle-app	run	b7d2167f	bc02014cb605c72e	exit 0, 13.7 s	holds
+2027-01-01T21:18:06Z	agent-words-kept	run	b7d2167f	96dd3f4ca6a4eb9f	exit 0, 13.1 s	holds
+2027-01-01T21:18:19Z	agent-run-tokens	run	b7d2167f	a12a63f16ac5283f	exit 0, 25.3 s	holds
+2027-01-01T21:18:45Z	folder-app-flows	run	b7d2167f	fcc01dc2326f5e94	exit 0, 2.4 s	holds
+2027-01-01T21:18:47Z	settings-parity	run	b7d2167f	f5b03c8cc900e76c	exit 0, 42.3 s	holds
+2027-01-01T21:19:36Z	agent-policy-core	sync	b7d2167f	c45cc9c39bb61e18	Read: an approved press keeps the exact page (tab address, where it heads, the page's own answer), a yes to the agent's own question keeps its page, a typed no ends it, ask says to ask from the page with the button. Nothing else this row promises changed	holds
+2027-01-01T21:19:36Z	agent-policy-core	run	b7d2167f	c45cc9c39bb61e18	exit 0, 0.5 s	holds
+2027-01-01T21:19:37Z	page-op-state-machine	sync	b7d2167f	214e474772e82ac8	Read: an approved press keeps the exact page (tab address, where it heads, the page's own answer), a yes to the agent's own question keeps its page, a typed no ends it, ask says to ask from the page with the button. Nothing else this row promises changed	holds
+2027-01-01T21:19:38Z	page-op-state-machine	run	b7d2167f	214e474772e82ac8	exit 0, 0.6 s	holds
+2027-01-01T21:19:38Z	mcp-bounded	sync	b7d2167f	36b565cc952bd4ad	Read: an approved press keeps the exact page (tab address, where it heads, the page's own answer), a yes to the agent's own question keeps its page, a typed no ends it, ask says to ask from the page with the button. Nothing else this row promises changed	holds
+2027-01-01T21:19:39Z	mcp-bounded	run	b7d2167f	36b565cc952bd4ad	exit 0, 0.4 s	holds
+2027-01-01T21:19:39Z	mcp-no-token-out	sync	b7d2167f	36b565cc952bd4ad	Read: an approved press keeps the exact page (tab address, where it heads, the page's own answer), a yes to the agent's own question keeps its page, a typed no ends it, ask says to ask from the page with the button. Nothing else this row promises changed	holds
+2027-01-01T21:19:39Z	mcp-no-token-out	run	b7d2167f	36b565cc952bd4ad	exit 0, 0.3 s	holds
+2027-01-01T21:19:40Z	mcp-run-token	sync	b7d2167f	36b565cc952bd4ad	Read: an approved press keeps the exact page (tab address, where it heads, the page's own answer), a yes to the agent's own question keeps its page, a typed no ends it, ask says to ask from the page with the button. Nothing else this row promises changed	holds
+2027-01-01T21:19:40Z	mcp-run-token	run	b7d2167f	36b565cc952bd4ad	exit 0, 0.3 s	holds
+2027-01-01T21:19:40Z	agent-held-press	sync	b7d2167f	8ccab80136f20e95	Read: an approved press keeps the exact page (tab address, where it heads, the page's own answer), a yes to the agent's own question keeps its page, a typed no ends it, ask says to ask from the page with the button. Nothing else this row promises changed	holds
+2027-01-01T21:19:41Z	agent-held-press	run	b7d2167f	8ccab80136f20e95	exit 0, 1.5 s	holds
+2027-01-01T21:19:42Z	task-run-tabs	sync	b7d2167f	11c30e5416381a78	Read: an approved press keeps the exact page (tab address, where it heads, the page's own answer), a yes to the agent's own question keeps its page, a typed no ends it, ask says to ask from the page with the button. Nothing else this row promises changed	holds
+2027-01-01T21:19:43Z	task-run-tabs	run	b7d2167f	11c30e5416381a78	exit 0, 1.5 s	holds
+2027-01-01T21:19:45Z	agent-security-gates	sync	b7d2167f	8ec646ffb79da3e5	Read: an approved press keeps the exact page (tab address, where it heads, the page's own answer), a yes to the agent's own question keeps its page, a typed no ends it, ask says to ask from the page with the button. Nothing else this row promises changed	holds
+2027-01-01T21:19:45Z	agent-security-gates	run	b7d2167f	8ec646ffb79da3e5	exit 0, 2.6 s	holds
+2027-01-01T21:19:47Z	page-automation-live-headless	sync	b7d2167f	53c7415f13c6b6c2	Read: an approved press keeps the exact page (tab address, where it heads, the page's own answer), a yes to the agent's own question keeps its page, a typed no ends it, ask says to ask from the page with the button. Nothing else this row promises changed	holds
+2027-01-01T21:19:47Z	page-automation-live-headless	run	b7d2167f	53c7415f13c6b6c2	exit 0, 4.1 s	holds
+2027-01-01T21:19:52Z	page-lifecycle-app	sync	b7d2167f	bc02014cb605c72e	Read: an approved press keeps the exact page (tab address, where it heads, the page's own answer), a yes to the agent's own question keeps its page, a typed no ends it, ask says to ask from the page with the button. Nothing else this row promises changed	holds
+2027-01-01T21:19:52Z	page-lifecycle-app	run	b7d2167f	bc02014cb605c72e	exit 0, 1.4 s	holds
+2027-01-01T21:19:54Z	agent-run-tokens	sync	b7d2167f	a12a63f16ac5283f	Read: an approved press keeps the exact page, and a yes to the agent's own question keeps the page it was asked on. This row's part of the covered files is unchanged	holds
+2027-01-01T21:19:54Z	agent-run-tokens	run	b7d2167f	a12a63f16ac5283f	exit 0, 9.5 s	holds
+2027-01-01T21:20:03Z	folder-app-flows	sync	b7d2167f	fcc01dc2326f5e94	Read: an approved press keeps the exact page, and a yes to the agent's own question keeps the page it was asked on. This row's part of the covered files is unchanged	holds
+2027-01-01T21:20:04Z	folder-app-flows	run	b7d2167f	fcc01dc2326f5e94	exit 0, 3.8 s	holds
+2027-01-01T21:20:08Z	settings-parity	sync	b7d2167f	f5b03c8cc900e76c	Read: an approved press keeps the exact page, and a yes to the agent's own question keeps the page it was asked on. This row's part of the covered files is unchanged	holds
+2027-01-01T21:20:08Z	settings-parity	run	b7d2167f	f5b03c8cc900e76c	exit 0, 2 s	holds
