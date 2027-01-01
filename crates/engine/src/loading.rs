@@ -3,33 +3,26 @@
 //! site answers and while a dark one gets ready to draw, so there it is the grey of the card behind the
 //! page until the site's first paint.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::sync::Mutex;
 
 use cef::{Browser, BrowserHost, BrowserView, ImplBrowser, ImplBrowserHost, ImplView, browser_view_get_for_browser};
 
-use crate::TabKey;
 use crate::site_cdp::{PENDING_SITE_CDP, SiteCdpOp, next_site_cdp_id};
+use crate::{TabKey, page};
 
 const WHITE: u32 = 0xFF_FF_FF_FF;
 
 /// The colour to wait on, or `None` for white.
 static COLOUR: Mutex<Option<[u8; 3]>> = Mutex::new(None);
 
-#[derive(Clone, Debug, Default)]
-struct WaitingPage {
+#[derive(Default)]
+pub(crate) struct WaitingPage {
     arrived: bool,
     colored: bool,
     /// DevTools `frameId` of the main frame, learned from `Page.frameNavigated` (where `parentId`
     /// is absent). Matching DevTools `frameId` against DevTools `frameId` avoids comparing against
     /// CEF's incompatible `Frame::identifier()` format.
     main_frame: Option<String>,
-}
-
-thread_local! {
-    /// The pages whose site has not drawn yet.
-    static WAITING: RefCell<HashMap<TabKey, WaitingPage>> = RefCell::new(HashMap::new());
 }
 
 /// For pages made from now on.
@@ -39,7 +32,7 @@ pub fn set_loading_colour(colour: Option<[u8; 3]>) {
 
 /// The ground of `key` as it is now, for Chromium to be given again when it changes it by itself.
 pub(crate) fn ground(key: TabKey) -> u32 {
-    let waits = WAITING.with(|w| w.borrow().contains_key(&key));
+    let waits = page::existing(key, |p| p.waiting.is_some()) == Some(true);
     match *COLOUR.lock().unwrap() {
         Some([r, g, b]) if waits => 0xFF << 24 | u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b),
         _ => WHITE,
@@ -49,7 +42,7 @@ pub(crate) fn ground(key: TabKey) -> u32 {
 /// The page `key` was just made: nothing of its site is there yet.
 pub(crate) fn begin(key: TabKey, view: &BrowserView) {
     let colored = COLOUR.lock().unwrap().is_some();
-    WAITING.with(|w| w.borrow_mut().insert(key, WaitingPage { arrived: false, colored, main_frame: None }));
+    page::update(key, |p| p.waiting = Some(WaitingPage { arrived: false, colored, main_frame: None }));
     let ground = ground(key);
     if ground != WHITE {
         view.set_background_color(ground);
@@ -76,11 +69,7 @@ fn send(key: TabKey, host: &BrowserHost, method: &str, params: serde_json::Value
 /// The site of `key` answered, at `url`. The empty page every tab starts on is not a site.
 pub(crate) fn arrived(key: TabKey, url: &str) {
     if !url.is_empty() && url != "about:blank" {
-        WAITING.with(|w| {
-            if let Some(p) = w.borrow_mut().get_mut(&key) {
-                p.arrived = true;
-            }
-        });
+        page::existing(key, |p| p.waiting.as_mut().map(|w| w.arrived = true));
     }
 }
 
@@ -92,15 +81,11 @@ pub(crate) fn on_dev_tools_event(key: TabKey, method: &str, params: &[u8]) -> bo
             && v["frame"].get("parentId").is_none_or(|p| p.is_null())
             && let Some(id) = v["frame"]["id"].as_str()
         {
-            WAITING.with(|w| {
-                if let Some(p) = w.borrow_mut().get_mut(&key) {
-                    p.main_frame = Some(id.to_string());
-                }
-            });
+            page::existing(key, |p| p.waiting.as_mut().map(|w| w.main_frame = Some(id.to_string())));
         }
         return false;
     }
-    let main_id = WAITING.with(|w| w.borrow().get(&key).and_then(|p| p.main_frame.clone()));
+    let main_id = page::existing(key, |p| p.waiting.as_ref().and_then(|w| w.main_frame.clone())).flatten();
     is_first_paint(method, params, main_id.as_deref())
 }
 
@@ -150,28 +135,7 @@ pub(crate) fn painted(key: TabKey, browser: &mut Browser, reason: &str) {
 
 /// Stops waiting for a site that has arrived; returns `Some(was_colored)` when it was waited for.
 fn settle(key: TabKey) -> Option<bool> {
-    WAITING.with(|w| {
-        let mut w = w.borrow_mut();
-        if w.get(&key).is_some_and(|p| p.arrived) {
-            w.remove(&key).map(|p| p.colored)
-        } else {
-            None
-        }
-    })
-}
-
-/// The page `from` now goes by `to` (a preview that is kept).
-pub(crate) fn rekey(from: TabKey, to: TabKey) {
-    WAITING.with(|w| {
-        let mut w = w.borrow_mut();
-        if let Some(here) = w.remove(&from) {
-            w.insert(to, here);
-        }
-    });
-}
-
-pub(crate) fn closed(key: TabKey) {
-    WAITING.with(|w| w.borrow_mut().remove(&key));
+    page::existing(key, |p| p.waiting.take_if(|w| w.arrived).map(|w| w.colored)).flatten()
 }
 
 #[cfg(test)]
@@ -182,7 +146,7 @@ mod tests {
     fn a_page_waits_on_the_colour_until_its_site_has_painted() {
         const GREY: u32 = 0xFF_25_25_28;
         assert_eq!(ground(7), WHITE);
-        WAITING.with(|w| w.borrow_mut().insert(7, WaitingPage { arrived: false, colored: true, main_frame: None }));
+        page::update(7, |p| p.waiting = Some(WaitingPage { arrived: false, colored: true, main_frame: None }));
         assert_eq!(ground(7), WHITE, "in the light");
         set_loading_colour(Some([0x25, 0x25, 0x28]));
         assert_eq!((ground(7), ground(8)), (GREY, WHITE), "only the page that waits");
@@ -190,7 +154,7 @@ mod tests {
         assert!(settle(7).is_none() && ground(7) == GREY, "the empty page it starts on paints too");
         arrived(7, "https://dark.example/");
         assert_eq!(ground(7), GREY, "it answered, and has drawn nothing yet");
-        rekey(7, 9);
+        page::rekey(7, 9);
         assert_eq!((ground(7), ground(9)), (WHITE, GREY));
         // Even if the app switches back to light mode before first paint, `settle` remembers it was colored
         // and `should_reset` still resets Chromium's background back to WHITE.
@@ -216,13 +180,12 @@ mod tests {
 
         // DevTools Page.frameNavigated learns the real DevTools main-frame id (ignoring subframes
         // that carry parentId), then filters firstPaint using that exact DevTools id.
-        WAITING.with(|w| w.borrow_mut().insert(42, WaitingPage { arrived: true, colored: true, main_frame: None }));
+        page::update(42, |p| p.waiting = Some(WaitingPage { arrived: true, colored: true, main_frame: None }));
         assert!(!on_dev_tools_event(42, "Page.frameNavigated", br#"{"frame":{"id":"DEVTOOLS_MAIN_HEX","url":"https://example.com"}}"#));
         assert!(!on_dev_tools_event(42, "Page.frameNavigated", br#"{"frame":{"id":"SUBFRAME_HEX","parentId":"DEVTOOLS_MAIN_HEX","url":"https://ads.example"}}"#));
         assert!(!on_dev_tools_event(42, "Page.lifecycleEvent", br#"{"frameId":"SUBFRAME_HEX","name":"firstPaint"}"#), "subframe paint ignored");
         assert!(on_dev_tools_event(42, "Page.lifecycleEvent", br#"{"frameId":"DEVTOOLS_MAIN_HEX","name":"firstPaint"}"#), "main-frame paint accepted");
-        closed(42);
-        assert!(!WAITING.with(|w| w.borrow().contains_key(&42)), "closed() removes the page from WAITING");
+        page::remove(42);
         assert_eq!(ground(42), WHITE, "closed page returns WHITE ground");
     }
 }

@@ -96,13 +96,11 @@ pub struct Tasks {
     /// What was handed over, newest last.
     pub handed: Vec<(FolderId, String)>,
     /// Pages a run works in, and ones it left that were not looked at since: they save nothing.
+    /// The engine goes on keeping a page that leaves this list from saving, until the person
+    /// touches it.
     tabs: BTreeMap<TabId, FolderId>,
-    /// Pages a run left that the person has been shown since: the engine keeps them from saving
-    /// until the person touches them.
-    left: BTreeSet<TabId>,
-    /// The two lists as the engine was last told them.
+    /// The list as the engine was last told it.
     told: Vec<u64>,
-    told_left: Vec<u64>,
     /// Pages refused a download that their agent has not heard of.
     refused: BTreeSet<TabId>,
     /// Endings whose notice waits for the person to read them, or for their pill to come into view.
@@ -747,7 +745,7 @@ pub fn run_of(s: &State, id: TabId) -> Option<FolderId> {
 /// Takes in the runs' tabs, lets go of the ones a finished run left once the person has looked at
 /// them, and of closed ones, and tells the engine when the list changed.
 pub fn sync_tabs(s: &mut State) {
-    if s.tasks.tabs.is_empty() && s.runs.is_empty() && s.tasks.told.is_empty() && s.tasks.told_left.is_empty() && s.tasks.left.is_empty() {
+    if s.tasks.tabs.is_empty() && s.runs.is_empty() && s.tasks.told.is_empty() {
         return;
     }
     let live: Vec<FolderId> = s.b.spaces.iter().flat_map(|sp| sp.folders.iter()).filter(|f| f.agent_running() && s.runs.owns(f.id)).map(|f| f.id).collect();
@@ -758,27 +756,12 @@ pub fn sync_tabs(s: &mut State) {
     }
     let seen = crate::sleep::in_view(s);
     let (b, runs) = (&s.b, &s.runs);
-    let left = &mut s.tasks.left;
-    s.tasks.tabs.retain(|id, fid| {
-        let shown_after = !runs.owns(*fid) && seen.contains(&Some(*id));
-        if shown_after {
-            left.insert(*id);
-        }
-        b.tab(*id).is_some() && !shown_after
-    });
-    let tabs = &s.tasks.tabs;
-    s.tasks.left.retain(|id| b.tab(*id).is_some() && !tabs.contains_key(id));
+    s.tasks.tabs.retain(|id, fid| b.tab(*id).is_some() && (runs.owns(*fid) || !seen.contains(&Some(*id))));
     s.tasks.refused.retain(|id| s.tasks.tabs.contains_key(id));
     tell_engine(s);
 }
 
 fn tell_engine(s: &mut State) {
-    // The left pages first: a page moving from one list to the other is in neither never.
-    let left: Vec<u64> = s.tasks.left.iter().map(|t| t.0).collect();
-    if left != s.tasks.told_left {
-        s.tasks.told_left = left.clone();
-        s.engine.host(Host::RunLeft(left));
-    }
     let now: Vec<u64> = s.tasks.tabs.keys().map(|t| t.0).collect();
     if now != s.tasks.told {
         s.tasks.told = now.clone();
@@ -789,8 +772,8 @@ fn tell_engine(s: &mut State) {
 /// A run's page tried to save a file and was refused.
 pub fn refused(s: &mut State, id: TabId) {
     if !s.tasks.tabs.contains_key(&id) {
-        // A page the run left, on screen but untouched since: say what to do.
-        if s.tasks.left.contains(&id) && crate::sleep::in_view(s).contains(&Some(id)) {
+        // The engine refuses no other page that is on screen: a run left it, untouched since.
+        if crate::sleep::in_view(s).contains(&Some(id)) {
             s.notify("Not saved: click in this page, then download it again");
         }
         return;

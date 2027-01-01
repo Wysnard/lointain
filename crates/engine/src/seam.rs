@@ -207,11 +207,9 @@ pub enum Host {
     /// Page windows attach to the key window, once it exists.
     ParentFromKeyWindowOnce,
     /// The pages agents' runs work in (all of them, each time): downloads refused, no window of
-    /// their own, and nothing asked of the person while out of view.
+    /// their own, and nothing asked of the person while out of view. A page that leaves the
+    /// list still saves nothing until the person clicks or types in it, or sends it somewhere.
     RunTabs(Vec<TabKey>),
-    /// The pages runs have left that the person has been shown since (all of them, each time):
-    /// they still save nothing until the person clicks or types in one, or sends it somewhere.
-    RunLeft(Vec<TabKey>),
     /// Moves the browser window (a restored place).
     SetWindowFrame([f64; 4]),
     CornerRadius(f64),
@@ -433,7 +431,6 @@ impl Engine for Cef {
             Host::ManagerConsent(on) => crate::manager_consent(on),
             Host::ManagerFolder(folder) => crate::set_manager_folder(folder),
             Host::RunTabs(tabs) => crate::set_run_tabs(tabs),
-            Host::RunLeft(tabs) => crate::set_left_tabs(tabs),
         }
     }
 

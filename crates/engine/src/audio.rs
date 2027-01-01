@@ -3,26 +3,10 @@ use super::*;
 // ---------------------------------------------------------------------------------------------
 // Tab audio mute & event-driven audio signals (CefBrowserHost::SetAudioMuted + CDP Media/WebAudio)
 
-thread_local! {
-    /// Desired mute state for tabs before `on_after_created` finishes (or while queued in `PENDING`).
-    pub(crate) static PENDING_MUTE: RefCell<HashMap<TabKey, bool>> = RefCell::new(HashMap::new());
-    /// DevTools observer registrations created on `on_after_created` for event-driven audio signals.
-    pub(crate) static AUDIO_CDP_REG: RefCell<HashMap<TabKey, Registration>> = RefCell::new(HashMap::new());
-}
-
-static AUDIO_TRACKERS: LazyLock<Mutex<HashMap<TabKey, TabAudioTracker>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
-
 /// Mutes (`true`) or unmutes (`false`) `key`'s Chromium page via `CefBrowserHost::SetAudioMuted`.
 /// If the browser is still starting, the state is remembered and applied in `on_after_created`.
 pub fn set_audio_muted(key: TabKey, muted: bool) {
-    PENDING_MUTE.with(|m| {
-        if muted {
-            m.borrow_mut().insert(key, true);
-        } else {
-            m.borrow_mut().remove(&key);
-        }
-    });
+    page::update(key, |p| p.muted = muted);
     with_browser(key, |b| {
         if let Some(h) = b.host() {
             h.set_audio_muted(if muted { 1 } else { 0 });
@@ -38,17 +22,12 @@ pub fn set_audio_muted(key: TabKey, muted: bool) {
 /// internal `SITE_CDP_BASE` responses). Returns `true` if the observer was newly attached.
 pub(crate) fn ensure_devtools_observer(shared: &SharedKey, host: &BrowserHost) -> bool {
     let key = key_of(shared);
-    AUDIO_CDP_REG.with(|regs| {
-        if regs.borrow().contains_key(&key) {
-            return false;
-        }
-        let mut obs = LointainDevToolsObserver::new(shared.clone());
-        if let Some(reg) = host.add_dev_tools_message_observer(Some(&mut obs)) {
-            regs.borrow_mut().insert(key, reg);
-            return true;
-        }
-        false
-    })
+    if page::existing(key, |p| p.observer.is_some()) == Some(true) {
+        return false;
+    }
+    let mut obs = LointainDevToolsObserver::new(shared.clone());
+    let Some(reg) = host.add_dev_tools_message_observer(Some(&mut obs)) else { return false };
+    page::update(key, |p| p.observer = Some(reg)).is_some()
 }
 
 /// Attaches the DevTools observer and subscribes to `Media.enable` and `WebAudio.enable` so
@@ -70,24 +49,14 @@ pub(crate) fn subscribe_audio_events(shared: &SharedKey, host: &BrowserHost) {
 /// Clears tracked audio state for `key` (navigation, crash, or close). When `emit_stop` is true
 /// and the tab was previously reported as playing, emits `Event::Audio { tab: key, playing: false }`.
 pub(crate) fn clear_tab_audio(key: TabKey, emit_stop: bool) {
-    let was_playing = AUDIO_TRACKERS.lock().unwrap().remove(&key).is_some_and(|t| t.emitted_playing);
+    let was_playing = page::existing(key, |p| std::mem::take(&mut p.audio).emitted_playing) == Some(true);
     if emit_stop && was_playing {
         emit(Event::Audio { tab: key, playing: false });
     }
 }
 
-/// The page kept its sound state under `from`; it now goes by `to` ([`promote_tab`]).
-pub(crate) fn rekey_tab_audio(from: TabKey, to: TabKey) {
-    let mut map = AUDIO_TRACKERS.lock().unwrap();
-    if let Some(t) = map.remove(&from) {
-        map.insert(to, t);
-    }
-}
-
 pub(crate) fn on_audio_cdp_event(key: TabKey, method: &str, params_json: &str) -> Option<bool> {
-    let mut map = AUDIO_TRACKERS.lock().unwrap();
-    let tracker = map.entry(key).or_default();
-    let changed = tracker.handle_event(method, params_json);
+    let changed = page::update(key, |p| p.audio.handle_event(method, params_json)).flatten();
     if let Some(playing) = changed && debug() {
         eprintln!("[audio] tab={key} playing={playing} ({method})");
     }
@@ -105,7 +74,7 @@ struct MediaPlayerState {
 /// Pure, event-driven per-tab tracker combining Chromium's CDP `Media` and `WebAudio` events.
 /// Returns `Some(playing)` strictly when the tab's aggregate audible state transitions.
 #[derive(Default)]
-struct TabAudioTracker {
+pub(crate) struct TabAudioTracker {
     players: HashMap<String, MediaPlayerState>,
     webaudio_running: std::collections::HashSet<String>,
     emitted_playing: bool,
