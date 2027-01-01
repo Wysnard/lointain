@@ -51,6 +51,36 @@ fn pending_vs_visible_states_distinguish_armed_loading_and_shown_phases() {
         );
     }
 
+    // `site_info`: monotonic `site_info_req` + `Command::InspectSite`.
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        rt.update(|s, tx| s.toggle_site_info(tx));
+        let req1 = rt.state.site_info_req;
+        assert!(req1 >= 1 && rt.state.site_info.as_ref().is_some_and(|i| i.req == req1 && i.permissions.is_none()));
+        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::InspectSite { req, .. } if *req == req1)));
+        rt.update(|s, tx| s.toggle_site_info(tx));
+        assert!(rt.state.site_info.is_none());
+        rt.update(|s, tx| s.toggle_site_info(tx));
+        assert!(rt.state.site_info_req > req1);
+    }
+
+    // `switcher`: `Armed` (< 140ms) vs `Visible` (>= 140ms), plus `Host::SwitcherActive`.
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let original = rt.state.b.current().active.unwrap();
+        rt.update(|s, tx| lointain::switcher::step(s, false, tx));
+        assert!(rt.state.switcher.is_active() && !rt.state.switcher.is_visible());
+        assert!(replay.borrow().host.iter().any(|h| matches!(h, Host::SwitcherActive(true))));
+        rt.update(|s, tx| lointain::switcher::commit(s, tx));
+        assert!(!rt.state.switcher.is_active() && rt.state.b.current().active != Some(original));
+        assert_eq!(
+            replay.borrow().host.iter().rev().find_map(|h| match h { Host::SwitcherActive(v) => Some(*v), _ => None }),
+            Some(false)
+        );
+    }
+
     // `copy_hint`: real hover arming -> Pending (< 650ms, does NOT swallow Escape) vs crossing
     //    the real 650ms delay -> Visible (>= 650ms, consumes Escape and preserves toast below).
     {
@@ -604,6 +634,26 @@ fn dismissal_vs_cancellation_cleanup_and_queued_moves() {
         assert!(rt.state.open_delete_shelved_popup(item, Some("wor".into()), None, &mut tx));
         assert!(rt.state.cancel_confirm(&mut tx));
         assert!(rt.state.bar.open && rt.state.bar.query.text == "wor");
+    }
+
+    // `zoom_popover`: `revealed_peek` auto-hides peek on close and syncs `Host::ZoomPopoverOpen`.
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| {
+            s.engine = engine;
+            s.sidebar = false;
+            s.sidebar_shown = 0.0;
+        }, STANDARD);
+        let tab = rt.state.b.current().active.unwrap();
+        rt.update(|s, tx| s.open_zoom_popover(tab, false, tx));
+        assert!(rt.state.zoom_popover.as_ref().unwrap().revealed_peek && rt.state.peek.is_visible());
+        assert!(replay.borrow().host.iter().any(|h| matches!(h, Host::ZoomPopoverOpen(true))));
+        assert!(rt.state.close_zoom_popover());
+        assert!(!rt.state.peek.is_visible());
+        assert_eq!(
+            replay.borrow().host.iter().rev().find_map(|h| match h { Host::ZoomPopoverOpen(v) => Some(*v), _ => None }),
+            Some(false)
+        );
     }
 
     // `bar` mode transitions + `find::poll` clearing highlights on original `find.tab` on tab switch.
@@ -1817,8 +1867,8 @@ fn folder_editor_with_tab_selection_preserves_selection_for_tab_menu_and_move_bu
 
 #[test]
 fn downloads_drawer_coexistence_and_late_space_shortcuts_under_confirm() {
-    // 1. DownloadsDrawer coexists with Bar, Confirm, and LinkPreview; replaces sidebar popovers
-    //    and TabMenu; and is dismissed when SidebarKeys opens.
+    // 1. DownloadsDrawer coexists with Bar, Confirm, and LinkPreview; replaces the site panel; and
+    //    is dismissed when SidebarKeys opens.
     {
         let mut rt = main_runtime(|_| {}, STANDARD);
         let tab = rt.state.b.current().active.unwrap();
@@ -1830,7 +1880,7 @@ fn downloads_drawer_coexistence_and_late_space_shortcuts_under_confirm() {
         assert!(rt.state.bar.open && rt.state.downloads_drawer.open);
         rt.update(|s, tx| s.close_bar(tx));
 
-        // Opening DownloadsDrawer dismisses TabMenu and SiteInfo.
+        // Opening DownloadsDrawer dismisses SiteInfo.
         rt.state.downloads_drawer.open = false;
         rt.update(|s, tx| s.toggle_site_info(tx));
         assert!(rt.state.site_info.is_some());

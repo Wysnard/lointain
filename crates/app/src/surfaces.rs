@@ -451,6 +451,39 @@ mod tests {
         }
     }
 
+    /// The Downloads drawer stays beside all but the sidebar's keys, whose rows it covers. Opened, it
+    /// closes what hangs on the sidebar, and leaves what lies over the page.
+    #[test]
+    fn what_the_downloads_drawer_goes_with() {
+        for s in Surface::ALL {
+            let over_it = if s == SidebarKeys { Reaction::DismissQuiet } else { Reaction::Coexist };
+            assert_eq!(policy(DownloadsDrawer, s, OpenOrigin::WindowUi), over_it, "{s:?} opens over it");
+            let under_it = match s {
+                Confirm => Reaction::Refuse,
+                Bar | Find | Switcher | PageMenu | LinkPreview | DownloadsDrawer => Reaction::Coexist,
+                Renaming | FolderEditor => Reaction::CommitOrCancelInline,
+                TabMenu | SiteInfo | ZoomPopover | NavHistory | SidebarKeys | CreatingSpace => Reaction::DismissQuiet,
+            };
+            assert_eq!(policy(s, DownloadsDrawer, OpenOrigin::WindowUi), under_it, "it opens over {s:?}");
+        }
+    }
+
+    /// A peeking sidebar stays for what hangs on it and goes for everything else. The drawer alone
+    /// does not hold it.
+    #[test]
+    fn what_keeps_a_peeking_sidebar_out() {
+        let over_the_page = [Bar, Find, Confirm, Switcher, PageMenu, LinkPreview, SidebarKeys];
+        for s in Surface::ALL {
+            assert_eq!(s.is_in_sidebar(), !over_the_page.contains(&s), "{s:?}");
+        }
+        let mut s = State::demo();
+        s.downloads_drawer.open = true;
+        assert!(!s.has_peek_holding_surface() && !s.blocks_queued_moves());
+        s.downloads_drawer.open = false;
+        s.creating_space = Some(rune::TextEdit::new("Draft"));
+        assert!(s.has_peek_holding_surface() && !s.blocks_queued_moves());
+    }
+
     #[test]
     fn what_only_waits_to_come_up_holds_nothing_back() {
         let mut s = State::demo();

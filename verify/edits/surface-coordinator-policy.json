@@ -172,5 +172,41 @@
     "find": "        let sp = ed.space;",
     "replace": "        let sp = self.b.active_space;",
     "why": "ignores FolderEditor::space and writes the folder into whichever Space is active instead of the editor's owning Space"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "(Bar | Find | Switcher | PageMenu | LinkPreview, DownloadsDrawer) => Coexist,",
+    "replace": "(Bar | Find | Switcher | PageMenu | LinkPreview | TabMenu, DownloadsDrawer) => Coexist,",
+    "why": "a sidebar menu stays over the Downloads drawer"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "(Bar | Find | Switcher | PageMenu | LinkPreview, DownloadsDrawer) => Coexist,",
+    "replace": "(Bar | Find | Switcher | PageMenu | LinkPreview | SidebarKeys, DownloadsDrawer) => Coexist,",
+    "why": "the keys stay on tab rows the Downloads drawer covers"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "matches!(self, TabMenu | SiteInfo | ZoomPopover |",
+    "replace": "matches!(self, TabMenu | SiteInfo |",
+    "why": "the zoom popover hides the peek it hangs on"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "matches!(self, TabMenu | SiteInfo | ZoomPopover |",
+    "replace": "matches!(self, LinkPreview | TabMenu | SiteInfo | ZoomPopover |",
+    "why": "a link preview comes up beside a peeking sidebar"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "s.is_in_sidebar() && s != DownloadsDrawer && self.is_surface_up(s)",
+    "replace": "s.is_in_sidebar() && self.is_surface_up(s)",
+    "why": "an open Downloads drawer pins the peek"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "self.has_page_covering_modal() || self.link_preview.is_some() || self.site_info.is_some()",
+    "replace": "self.has_page_covering_modal() || self.link_preview.is_some() || self.site_info.is_some() || self.creating_space.is_some()",
+    "why": "a half-typed new Space holds back a queued move"
   }
 ]

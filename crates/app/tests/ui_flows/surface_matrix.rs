@@ -182,8 +182,12 @@ impl Surface {
 
 /// What `SURFACE_GRID` says of opening `b` over `a`.
 fn expected(a: Surface, b: Surface) -> &'static str {
-    let row = SURFACE_GRID.lines().nth(1 + a as usize).expect("a row for each surface");
-    row.split_whitespace().nth(1 + b as usize).expect("a cell for each surface")
+    let named = |word: &str, s: Surface| format!("{s:?}").to_lowercase().starts_with(&word.replace('_', ""));
+    let mut lines = SURFACE_GRID.lines();
+    let column = lines.next().and_then(|l| l.split_whitespace().nth(b as usize)).expect("a name for each column");
+    let mut row = lines.nth(a as usize).expect("a row for each surface").split_whitespace();
+    assert!(named(row.next().expect("the row's name"), a) && named(column, b), "the grid is not in the order of `Surface`");
+    row.nth(b as usize).expect("a cell for each surface")
 }
 
 // ---- Real-UI test harness (with bare-window control) --------------------------------------------
@@ -641,6 +645,7 @@ fn verify_row(a: Surface) {
             _ => "ref",
         };
         let expected = expected(a, b);
+        assert_ne!(expected, "both", "{label}: no two may be up that were never meant to be");
         if actual != expected {
             mismatches.push(format!("  {label}: `{actual}`, the grid says `{expected}`; direct ({direct_a}, {direct_b}), {cells:?}"));
         }
