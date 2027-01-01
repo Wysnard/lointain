@@ -1,111 +1,165 @@
 [
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "    if matches!(origin, OpenOrigin::ChromiumEvent) && active.covers_page() {\n        return Reaction::Refuse;\n    }",
-    "replace": "    if false && matches!(origin, OpenOrigin::ChromiumEvent) && active.covers_page() {\n        return Reaction::Refuse;\n    }",
-    "why": "drops late Chromium event refusal while a page-covering WindowModal is active"
+    "find": "        _ if origin == OpenOrigin::ChromiumEvent && active.covers_page() => Refuse,\n",
+    "replace": "",
+    "why": "a late event from the page opens under a dialog or the bar"
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "    if matches!(active, Surface::Confirm) && !matches!(next.kind(), SurfaceKind::WindowModal) {\n        return Reaction::Refuse;\n    }",
-    "replace": "    if false && matches!(active, Surface::Confirm) && !matches!(next.kind(), SurfaceKind::WindowModal) {\n        return Reaction::Refuse;\n    }",
-    "why": "drops Confirm refusal of non-modal surfaces"
+    "find": "        (Confirm, _) if !next.covers_page() => Refuse,\n",
+    "replace": "",
+    "why": "a question on screen closes for a popover"
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "    if matches!(active, Surface::Bar | Surface::Find)\n        && matches!(next, Surface::NavHistory | Surface::ZoomPopover)\n    {\n        return Reaction::Refuse;\n    }",
-    "replace": "    if false && matches!(active, Surface::Bar | Surface::Find)\n        && matches!(next, Surface::NavHistory | Surface::ZoomPopover)\n    {\n        return Reaction::Refuse;\n    }",
-    "why": "drops Bar/Find refusal of NavHistory and ZoomPopover"
+    "find": " | (Bar | Find, ZoomPopover) => Refuse,",
+    "replace": " => Refuse,",
+    "why": "the zoom popover closes the bar"
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "    if matches!(active.kind(), SurfaceKind::InlineEditor) && matches!(next, Surface::NavHistory) {\n        return Reaction::Refuse;\n    }",
-    "replace": "    if false && matches!(active.kind(), SurfaceKind::InlineEditor) && matches!(next, Surface::NavHistory) {\n        return Reaction::Refuse;\n    }",
-    "why": "allows Back/Forward hover to steal active inline editors while typing"
+    "find": "(Bar | Find | LinkPreview | Renaming | CreatingSpace | FolderEditor, NavHistory)",
+    "replace": "(Bar | Find | LinkPreview, NavHistory)",
+    "why": "a pointer resting on Back takes a name field away"
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "    if matches!(active, Surface::LinkPreview) && matches!(next, Surface::NavHistory) {\n        return Reaction::Refuse;\n    }",
-    "replace": "    if false && matches!(active, Surface::LinkPreview) && matches!(next, Surface::NavHistory) {\n        return Reaction::Refuse;\n    }",
-    "why": "allows Back/Forward hover to close an open LinkPreview"
+    "find": "(Bar | Find | LinkPreview | Renaming | CreatingSpace | FolderEditor, NavHistory)",
+    "replace": "(Bar | Find | Renaming | CreatingSpace | FolderEditor, NavHistory)",
+    "why": "a pointer resting on Back closes a link preview"
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "    if matches!(active, Surface::LinkPreview) && matches!(next, Surface::ZoomPopover) {\n        return Reaction::Coexist;\n    }",
-    "replace": "    if false && matches!(active, Surface::LinkPreview) && matches!(next, Surface::ZoomPopover) {\n        return Reaction::Coexist;\n    }",
-    "why": "destroys an open LinkPreview when pressing Cmd+ to zoom"
+    "find": "        (LinkPreview, ZoomPopover) => Coexist,\n",
+    "replace": "",
+    "why": "⌘+ closes the preview that is read"
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "    if matches!(active, Surface::SidebarKeys) && next.pauses_sidebar_keys() {\n        return Reaction::Coexist;\n    }",
-    "replace": "    if false && matches!(active, Surface::SidebarKeys) && next.pauses_sidebar_keys() {\n        return Reaction::Coexist;\n    }",
-    "why": "breaks intentional sidebar_keys pause coexistence under menus/popovers/switcher"
+    "find": "        (SidebarKeys, _) if next.pauses_sidebar_keys() => Coexist,\n",
+    "replace": "",
+    "why": "a menu ends the sidebar's keys"
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "    if matches!(active, Surface::DownloadsDrawer) && !matches!(next, Surface::SidebarKeys) {\n        return Reaction::Coexist;\n    }",
-    "replace": "    if false && matches!(active, Surface::DownloadsDrawer) && !matches!(next, Surface::SidebarKeys) {\n        return Reaction::Coexist;\n    }",
-    "why": "breaks DownloadsDrawer coexistence when opening other surfaces"
+    "find": "        (DownloadsDrawer, _) if next != SidebarKeys => Coexist,\n",
+    "replace": "",
+    "why": "the bar closes the Downloads drawer"
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "    if matches!(active, Surface::Renaming | Surface::FolderEditor) {\n        return Reaction::CommitOrCancelInline;\n    }",
-    "replace": "    if matches!(active, Surface::Renaming | Surface::FolderEditor | Surface::CreatingSpace) {\n        return Reaction::CommitOrCancelInline;\n    }",
-    "why": "treats CreatingSpace as CommitOrCancelInline instead of cancelling quietly"
+    "find": "        (Bar | Find | Switcher | PageMenu | LinkPreview, DownloadsDrawer) => Coexist,\n",
+    "replace": "",
+    "why": "the Downloads drawer closes the bar"
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "    if matches!(active, Surface::Renaming | Surface::FolderEditor) {\n        return Reaction::CommitOrCancelInline;\n    }",
-    "replace": "    if false && matches!(active, Surface::Renaming | Surface::FolderEditor) {\n        return Reaction::CommitOrCancelInline;\n    }",
-    "why": "discards valid in-place Renaming and FolderEditor edits instead of committing them"
+    "find": "        (Renaming | FolderEditor, _) => CommitOrCancelInline,",
+    "replace": "        (Renaming | FolderEditor | CreatingSpace, _) => CommitOrCancelInline,",
+    "why": "a half-typed new Space counts as named"
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "                Reaction::Refuse => return OpenPlan::Refused(active),",
-    "replace": "                Reaction::Refuse => {},",
-    "why": "breaks decide_open atomic refusal across multiple active surfaces"
+    "find": "        (Renaming | FolderEditor, _) => CommitOrCancelInline,\n",
+    "replace": "",
+    "why": "a half-typed name is lost"
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "        Surface::Confirm => {\n            if matches!(boundary, Boundary::TabSwitch) {\n                Reaction::Coexist\n            } else {\n                Reaction::DismissQuiet\n            }\n        }",
-    "replace": "        Surface::Confirm => Reaction::Coexist,",
-    "why": "leaves Confirm open across SpaceSwitch/OpenPrivate/EndPrivate boundaries"
+    "find": "        if self.would_refuse_open_with_origin(next, origin) {\n            return false;\n        }\n",
+    "replace": "",
+    "why": "what refuses stays and the rest closes"
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "        Surface::Renaming | Surface::FolderEditor => {\n            if matches!(boundary, Boundary::TabSwitch | Boundary::SpaceSwitch) {\n                Reaction::CommitOrCancelInline\n            } else {\n                Reaction::DismissQuiet\n            }\n        }",
-    "replace": "        Surface::Renaming | Surface::FolderEditor => Reaction::DismissQuiet,",
-    "why": "silently discards typed FolderEditor/Renaming names on TabSwitch and SpaceSwitch"
+    "find": "        Confirm if boundary == Boundary::TabSwitch => Coexist,",
+    "replace": "        Confirm => Coexist,",
+    "why": "a question stays over another Space"
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "pub const fn boundary_hides_peek(boundary: Boundary) -> bool {\n    matches!(boundary, Boundary::TabSwitch | Boundary::EndPrivate)\n}",
-    "replace": "pub const fn boundary_hides_peek(_boundary: Boundary) -> bool {\n    true\n}",
-    "why": "hides peeking sidebar on SpaceSwitch/OpenPrivate instead of preserving peek"
+    "find": "        Renaming | FolderEditor if !private => CommitOrCancelInline,\n",
+    "replace": "",
+    "why": "a half-typed name is lost with the tab"
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "            Surface::Confirm => self.confirm.is_some(),",
-    "replace": "            Surface::Confirm => self.confirm.is_some() || self.pending_move.is_some(),",
-    "why": "treats pending_move (Confirm::Pending) as active Confirm, falsely triggering refusal"
+    "find": "        Find if !private => Coexist,",
+    "replace": "        Find if boundary == Boundary::TabSwitch => Coexist,",
+    "why": "Find closes on a Space switch"
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "            Surface::Find => {\n                if self.bar.open && self.bar.mode == BarMode::Find {\n                    crate::find::stop_active(self);\n                    self.dismiss_bar_quiet();\n                }\n            }",
-    "replace": "            Surface::Find => {\n                if self.bar.open && self.bar.mode == BarMode::Find {\n                    self.dismiss_bar_quiet();\n                }\n            }",
-    "why": "drops StopFinding Chromium cleanup when quietly dismissing Find"
+    "find": "        Find if !private => Coexist,",
+    "replace": "        Find => Coexist,",
+    "why": "Find crosses the edge of private browsing"
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "            Surface::PageMenu => self.dismiss_page_menu_quiet(),",
-    "replace": "            Surface::PageMenu => { self.page_menu = None; },",
-    "why": "drops PageMenuCancel callback cleanup when quietly dismissing PageMenu"
+    "find": "matches!(boundary, Boundary::TabSwitch | Boundary::EndPrivate)",
+    "replace": "true",
+    "why": "a Space switch hides the peeking sidebar"
   },
   {
     "file": "crates/app/src/surfaces.rs",
-    "find": "        if next.leaves_agent_pill_keys() {\n            crate::agent_pill::leave_keys(self);\n        }",
-    "replace": "        if next.leaves_agent_pill_keys() {\n            crate::agent_pill::give_back(self, tx);\n        }",
-    "why": "steals focus back to the page via agent_pill::give_back instead of leave_keys when Bar/Find opens"
+    "find": "            Confirm => self.confirm.is_some(),",
+    "replace": "            Confirm => self.confirm.is_some() || self.pending_move.is_some(),",
+    "why": "a move that only waits counts as a question"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "self.nav_history.is_open() || self.nav_history.pending_open.is_some()",
+    "replace": "self.nav_history.is_open()",
+    "why": "a pointer resting on Back opens its list over the bar"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "                crate::find::stop_active(self);\n",
+    "replace": "",
+    "why": "Find closed for another leaves its highlights"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "            PageMenu => self.dismiss_page_menu_quiet(),",
+    "replace": "            PageMenu => self.page_menu = None,",
+    "why": "a page menu closed for another never answers Chromium"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "            crate::agent_pill::leave_keys(self);",
+    "replace": "            crate::agent_pill::leave_keys(self);\n            self.focus_page_or_ui(self.b.current().active);",
+    "why": "the page takes the keys as the bar opens"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "            crate::agent_pill::leave_keys(self);\n",
+    "replace": "",
+    "why": "the card keeps the keys under the bar"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "boundary == Boundary::EndPrivate && ordinary",
+    "replace": "false && ordinary",
+    "why": "ending private browsing closes a preview of an ordinary page"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "boundary == Boundary::TabSwitch, boundary == Boundary::SpaceSwitch",
+    "replace": "false, boundary == Boundary::SpaceSwitch",
+    "why": "a folder name already taken is lost on a tab switch"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "self.keep_name_quiet(*s, next == TabMenu, stays, false);",
+    "replace": "self.keep_name_quiet(*s, next == TabMenu, false, false);",
+    "why": "a folder name already taken is lost behind the bar"
+  },
+  {
+    "file": "crates/app/src/surfaces.rs",
+    "find": "self.keep_name_quiet(*s, next == TabMenu, stays, false);",
+    "replace": "self.keep_name_quiet(*s, false, stays, false);",
+    "why": "the selection's own menu loses the selection"
   },
   {
     "file": "crates/app/src/state/tabs.rs",
@@ -118,17 +172,5 @@
     "find": "        let sp = ed.space;",
     "replace": "        let sp = self.b.active_space;",
     "why": "ignores FolderEditor::space and writes the folder into whichever Space is active instead of the editor's owning Space"
-  },
-  {
-    "file": "crates/app/src/surfaces.rs",
-    "find": "            if matches!(boundary, Boundary::TabSwitch | Boundary::SpaceSwitch) {\n                Reaction::Coexist",
-    "replace": "            if matches!(boundary, Boundary::TabSwitch) {\n                Reaction::Coexist",
-    "why": "closes Find on a Space switch"
-  },
-  {
-    "file": "crates/app/src/surfaces.rs",
-    "find": "            if matches!(boundary, Boundary::TabSwitch | Boundary::SpaceSwitch) {\n                Reaction::Coexist",
-    "replace": "            if true {\n                Reaction::Coexist",
-    "why": "Find crosses the edge of private browsing"
   }
 ]

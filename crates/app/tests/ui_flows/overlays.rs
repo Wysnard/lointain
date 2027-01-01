@@ -1,102 +1,13 @@
 //! One overlay at a time: the command bar, Find, a confirmation, the switcher, the tab menu and the
 //! page menu replace each other and clean up after themselves, whatever order they open in.
 //!
-//! For the full 14-surface interactive taxonomy, 182-transition direct + real-UI collision matrix,
-//! and 91-pair classification, see `tests/ui_flows/surface_matrix.rs`. For pending-vs-visible
-//! phases, full Escape precedence, IME preedit guards, cleanup, focus restoration, navigation
-//! teardown, and supporting surfaces, see `tests/ui_flows/surface_lifecycle.rs`.
+//! Every pair of them: `surface_matrix.rs`. One at a time: `surface_lifecycle.rs`.
 
 use crate::common::*;
 use lointain::state::{BarMode, State};
 use lointain_engine::Event;
 use lointain_engine::seam::{Command, Replay};
 use rune::{Key, KeyEvent, Mods, Tx};
-
-#[test]
-fn modal_collision_matrix_enforces_exclusivity_and_cleanup() {
-    let kinds = ["bar", "find", "confirm", "switcher", "tab_menu", "page_menu"];
-    for a in kinds {
-        for b in kinds {
-            let (engine, replay) = Replay::shared(vec![]);
-            let mut rt = main_runtime(
-                |s| {
-                    s.engine = engine;
-                },
-                (1320.0, 860.0),
-            );
-            let active_tab = rt.state.b.current().active.unwrap();
-            let active_space = rt.state.b.active_space;
-
-            let open_modal = |rt: &mut rune::Runtime<State>, name: &str, req: u64| {
-                let mut tx = Tx::default();
-                match name {
-                    "bar" => rt.state.open_bar(BarMode::NewTab, &mut tx),
-                    "find" => {
-                        lointain::find::open(&mut rt.state, &mut tx);
-                        rt.state.bar.query = rune::TextEdit::new("needle");
-                        rt.frame(1.0 / 60.0);
-                    }
-                    "confirm" => {
-                        let _ = rt.state.open_archive_space_popup(active_space, None, &mut tx);
-                    }
-                    "switcher" => {
-                        lointain::switcher::step(&mut rt.state, false, &mut tx);
-                        rt.frame(0.0);
-                        rt.frame(0.25);
-                    }
-                    "tab_menu" => {
-                        right_click_key(rt, &format!("tab-{}", active_tab.0));
-                    }
-                    "page_menu" => {
-                        let ctx = page_menu_at(req, active_tab.0);
-                        let _ = rt.state.open_page_menu(ctx, &mut tx);
-                    }
-                    _ => unreachable!(),
-                }
-                rt.frame(1.0 / 60.0);
-            };
-
-            open_modal(&mut rt, a, 1);
-            open_modal(&mut rt, b, 2);
-            let s = &rt.state;
-            let opened = match b {
-                "bar" => s.bar.open && s.bar.mode == BarMode::NewTab,
-                "find" => s.bar.open && s.bar.mode == BarMode::Find,
-                "confirm" => s.confirm.is_some(),
-                "switcher" => s.switcher.is_visible(),
-                // Real right-click on a sidebar row: when a full-window overlay backdrop (`bar`,
-                // `find`, `switcher`) is up, the right-click lands on that overlay and dismisses it;
-                // when `tab_menu` is already open, right-clicking re-opens or dismisses cleanly;
-                // otherwise `tab_menu` MUST open.
-                "tab_menu" => match a {
-                    "bar" | "find" => s.tab_menu.is_some() || !s.bar.open,
-                    "switcher" => s.tab_menu.is_some() || !s.switcher.is_visible(),
-                    "tab_menu" => s.tab_menu.is_some() || !s.bar.open,
-                    _ => s.tab_menu.is_some(),
-                },
-                _ => s.page_menu.is_some(),
-            };
-            assert!(opened, "{a} -> {b}: unexpected collision outcome");
-            assert_state_invariants(&rt.state, &format!("{a} -> {b}"));
-
-            // If a was page_menu and b replaced it, CEF callback req=1 MUST have been cancelled.
-            if a == "page_menu" {
-                assert!(
-                    replay.borrow().sent.iter().any(|c| matches!(c, Command::PageMenuCancel { req: 1 })),
-                    "{a} -> {b}: must cancel previous CEF page menu req=1"
-                );
-            }
-            // If a was find and b is not find, StopFinding MUST have been sent for active_tab.
-            if a == "find" && b != "find" {
-                assert!(
-                    replay.borrow().sent.iter().any(|c| matches!(c, Command::StopFinding(t) if *t == active_tab.0)),
-                    "{a} -> {b}: must stop Find highlights on tab {}",
-                    active_tab.0
-                );
-            }
-        }
-    }
-}
 
 /// Scenario 8: Overlay z-order & mutual exclusion when Site Info, Command Bar, Confirm, and
 /// Sidebar Toggle collide.
