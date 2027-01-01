@@ -184,5 +184,17 @@
     "find": "if until.is_nan() { clock + SETTLE_SECS } else { until };",
     "replace": "if until.is_nan() { clock } else { until };",
     "why": "the wait after the bar goes is over before it begins"
+  },
+  {
+    "file": "crates/app/src/agent_pill.rs",
+    "find": "if !s.pills.by_space.is_empty() {\n        s.pills.settles = Some(f64::NAN);",
+    "replace": "if here(s).is_some() {\n        s.pills.settles = Some(f64::NAN);",
+    "why": "only a card already in front waits, not one the close brings up"
+  },
+  {
+    "file": "crates/app/src/state/tabs.rs",
+    "find": "            self.bar.open = false;\n            crate::agent_pill::uncovered(self);\n",
+    "replace": "            self.bar.open = false;\n",
+    "why": "ending private browsing over the bar lets the card take a press at once"
   }
 ]

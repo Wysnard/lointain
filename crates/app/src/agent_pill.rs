@@ -640,9 +640,10 @@ fn ready(s: &mut State, tx: &mut Tx) -> bool {
 
 /// The bar or Find has gone from over it: the second press of a double click on theirs is not one on
 /// what was under them. A close may have no frame to hand, so the wait is counted from the next
-/// poll: closing them changes what is drawn, so one follows.
+/// poll: a handler that changes the state wakes the main window, which polls every frame. Any
+/// Space's card may be the one the close brings up.
 pub fn uncovered(s: &mut State) {
-    if here(s).is_some() {
+    if !s.pills.by_space.is_empty() {
         s.pills.settles = Some(f64::NAN);
     }
 }

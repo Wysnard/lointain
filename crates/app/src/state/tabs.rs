@@ -556,6 +556,7 @@ impl State {
         self.bar.pop_swallow_repeat = false;
         if self.bar.open {
             self.bar.open = false;
+            crate::agent_pill::uncovered(self);
             self.bar.card_rect = None;
             crate::bar::sync_card_rect(self);
             crate::sync_bar_overlay_no_tx(self);

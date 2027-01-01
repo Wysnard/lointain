@@ -1028,6 +1028,37 @@ fn a_question_uncovered_by_settings_over_find_takes_no_press_at_once() {
     assert_eq!(answer_of(&rx).as_deref(), Some("yes: Yes, book it"));
 }
 
+/// Ending private browsing takes the bar or Find away and brings the card up in one go.
+#[test]
+fn a_card_that_ending_private_browsing_brings_up_takes_no_press_at_once() {
+    for find in [false, true] {
+        let mut rt = run_scene("agent-pill", STANDARD, |_| {});
+        option_return(&mut rt);
+        frames(&mut rt, 120);
+        rt.update(|s, tx| {
+            s.open_private();
+            if find {
+                s.open_tab("https://example.org/");
+                lointain::find::open(s, tx);
+            } else {
+                s.open_bar(lointain::state::BarMode::NewTab, tx);
+            }
+        });
+        frames(&mut rt, 120);
+        assert!(rt.state.bar.open && !has_key(&rt, "agent-shrink"), "precondition: no card in private, find={find}");
+        rt.update(|s, tx| {
+            s.end_private();
+            tx.animated();
+        });
+        frames(&mut rt, 2);
+        click(&mut rt, "agent-shrink");
+        assert!(card_open(&rt.state), "the second press of a double click does nothing, find={find}");
+        frames(&mut rt, 60);
+        click(&mut rt, "agent-shrink");
+        assert!(!card_open(&rt.state), "find={find}");
+    }
+}
+
 #[test]
 fn an_answer_that_lands_under_a_key_stays_and_a_draft_stays_with_its_space() {
     let (mut rt, fid) = running();
