@@ -2,19 +2,16 @@ $ sh verify/cargo-test.sh -q -p lointain --test ui_flows --test engine_replay
 mutate surface-escape-focus
 files crates/app/src/lib.rs, crates/app/src/surfaces.rs
 planted 20 edits from the list you wrote.
-killed    13. The check failed on a planted defect.
-survived  7. The check passed with the defect in place.
+killed    16. The check failed on a planted defect.
+survived  4. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     13 of 20 caught of the defects that ran, 65%.
+score     16 of 20 caught of the defects that ran, 80%.
 
 survivors. Each is a defect the check did not notice.
-  crates/app/src/surfaces.rs:738  edit: a drag leaves the tab menu open
-  crates/app/src/surfaces.rs:741  edit: a Space reorder leaves the tab menu
-  crates/app/src/surfaces.rs:742  edit: a selection click leaves the tab menu
-  crates/app/src/surfaces.rs:744  edit: navigating leaves the Back and Forward list open
-  crates/app/src/surfaces.rs:756  edit: a teardown leaves the hover preview
-  crates/app/src/surfaces.rs:759  edit: a teardown leaves the colour picker
-  crates/app/src/surfaces.rs:774  edit: letting a folder go leaves its menu open
+  crates/app/src/surfaces.rs:737  edit: a drag leaves the tab menu open
+  crates/app/src/surfaces.rs:740  edit: a Space reorder leaves the tab menu
+  crates/app/src/surfaces.rs:741  edit: a selection click leaves the tab menu
+  crates/app/src/surfaces.rs:755  edit: a teardown leaves the hover preview
 
 next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
 
@@ -24,23 +21,23 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/lib.rs:1404  edit: window Escape closes Find while an input method composes. exit 101
-  killed    crates/app/src/lib.rs:1412  edit: window Escape passes a composing agent card and closes what is under it. exit 101
-  killed    crates/app/src/lib.rs:1430  edit: window Escape cancels a name field mid-composition. exit 101
-  killed    crates/app/src/lib.rs:1463  edit: window Escape closes Downloads mid-composition. exit 101
-  survived  crates/app/src/surfaces.rs:738  edit: a drag leaves the tab menu open
-  killed    crates/app/src/surfaces.rs:739  edit: a dismissed peek leaves the folder editor. exit 101
-  killed    crates/app/src/surfaces.rs:740  edit: a background press leaves the site panel. exit 101
-  survived  crates/app/src/surfaces.rs:741  edit: a Space reorder leaves the tab menu
-  survived  crates/app/src/surfaces.rs:742  edit: a selection click leaves the tab menu
-  killed    crates/app/src/surfaces.rs:743  edit: a press in the page leaves the zoom popover. exit 101
-  survived  crates/app/src/surfaces.rs:744  edit: navigating leaves the Back and Forward list open
-  killed    crates/app/src/surfaces.rs:745  edit: Settings opens with Find still up. exit 101
-  killed    crates/app/src/surfaces.rs:746  edit: hiding the sidebar keeps the Space rename. exit 101
-  survived  crates/app/src/surfaces.rs:756  edit: a teardown leaves the hover preview
-  survived  crates/app/src/surfaces.rs:759  edit: a teardown leaves the colour picker
-  killed    crates/app/src/surfaces.rs:762  edit: a teardown leaves the copy hint. exit 101
-  killed    crates/app/src/surfaces.rs:765  edit: a dismissed peek keeps the tab selection. exit 101
-  killed    crates/app/src/surfaces.rs:782  edit: closing a menu or confirmation queues no element for the main window. exit 101
-  killed    crates/app/src/surfaces.rs:788  edit: a page menu over a closed tab gives it the keys. exit 101
-  survived  crates/app/src/surfaces.rs:774  edit: letting a folder go leaves its menu open
+  killed    crates/app/src/lib.rs:1405  edit: window Escape closes Find while an input method composes. exit 101
+  killed    crates/app/src/lib.rs:1413  edit: window Escape passes a composing agent card and closes what is under it. exit 101
+  killed    crates/app/src/lib.rs:1431  edit: window Escape cancels a name field mid-composition. exit 101
+  killed    crates/app/src/lib.rs:1464  edit: window Escape closes Downloads mid-composition. exit 101
+  survived  crates/app/src/surfaces.rs:737  edit: a drag leaves the tab menu open
+  killed    crates/app/src/surfaces.rs:738  edit: a dismissed peek leaves the folder editor. exit 101
+  killed    crates/app/src/surfaces.rs:739  edit: a background press leaves the site panel. exit 101
+  survived  crates/app/src/surfaces.rs:740  edit: a Space reorder leaves the tab menu
+  survived  crates/app/src/surfaces.rs:741  edit: a selection click leaves the tab menu
+  killed    crates/app/src/surfaces.rs:742  edit: a press in the page leaves the zoom popover. exit 101
+  killed    crates/app/src/surfaces.rs:743  edit: navigating leaves the Back and Forward list open. exit 101
+  killed    crates/app/src/surfaces.rs:744  edit: Settings opens with Find still up. exit 101
+  killed    crates/app/src/surfaces.rs:745  edit: hiding the sidebar keeps the Space rename. exit 101
+  survived  crates/app/src/surfaces.rs:755  edit: a teardown leaves the hover preview
+  killed    crates/app/src/surfaces.rs:758  edit: a teardown leaves the colour picker. exit 101
+  killed    crates/app/src/surfaces.rs:761  edit: a teardown leaves the copy hint. exit 101
+  killed    crates/app/src/surfaces.rs:764  edit: a dismissed peek keeps the tab selection. exit 101
+  killed    crates/app/src/surfaces.rs:781  edit: closing a menu or confirmation queues no element for the main window. exit 101
+  killed    crates/app/src/surfaces.rs:787  edit: keys go to a named tab that is no longer open, or nowhere on an empty Space. exit 101
+  killed    crates/app/src/surfaces.rs:773  edit: letting a folder go leaves its menu open. exit 101
