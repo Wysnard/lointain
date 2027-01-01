@@ -22,7 +22,7 @@ every defect
   killed    crates/app/src/page_lifecycle.rs:171  edit: detach_for_hold holds a failed recovery page instead of closing it. exit 101
   killed    crates/app/src/page_lifecycle.rs:312  edit: forget_tab clears download_jars breaking Retry jar preservation. exit 101
   killed    crates/app/src/agent_task.rs:784  edit: agent_task fails to sync Host::RunTabs after close/undo. exit 101
-  killed    crates/app/src/state/actions.rs:641  edit: replacing LinkPreview leaks previous preview without CloseTab. exit 101
+  killed    crates/app/src/state/actions.rs:638  edit: replacing LinkPreview leaks previous preview without CloseTab. exit 101
   killed    crates/app/src/page_lifecycle.rs:256  edit: promote_preview_page ignores jar mismatch. exit 101
   killed    crates/app/src/page_lifecycle.rs:287  edit: rehome_pages drops visible moved tabs without recreating them in their new jar. exit 101
   killed    crates/app/src/page_lifecycle.rs:389  edit: teardown_private_pages sends EndPrivate before closing held private pages. exit 101
