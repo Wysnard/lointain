@@ -250,7 +250,10 @@ impl State {
     /// Focuses/selects the clicked split pane when needed and reveals the zoom popover.
     pub fn on_zoom_menu(&mut self, tab: u64, tx: &mut Tx) -> bool {
         let id = TabId(tab);
-        if self.b.tab(id).is_none() || self.is_native_tab(id) || self.has_page_covering_modal() {
+        if self.b.tab(id).is_none()
+            || self.is_native_tab(id)
+            || self.would_refuse_open(crate::surfaces::Surface::ZoomPopover, crate::surfaces::OpenOrigin::ChromiumEvent)
+        {
             return false;
         }
         if self.b.current().active != Some(id) {

@@ -1018,4 +1018,36 @@ mod tests {
         assert!(!s.bar.open);
         assert!(s.is_surface_active(Surface::Confirm));
     }
+
+    #[test]
+    fn creating_space_cancels_quietly_while_renaming_and_folder_editor_commit_in_place() {
+        let mut s = State::demo();
+        let mut tx = rune::Tx::default();
+        let sp = s.b.active_space;
+        let spaces_before = s.b.spaces.len();
+
+        // Non-empty CreatingSpace draft cancels quietly with zero phantom Spaces.
+        s.start_new_space(&mut tx);
+        s.creating_space = Some(rune::TextEdit::new("Draft"));
+        assert!(s.prepare_open(Surface::SiteInfo, OpenOrigin::WindowUi, &mut tx));
+        assert!(s.creating_space.is_none());
+        assert_eq!(s.b.spaces.len(), spaces_before);
+        assert_eq!(s.b.active_space, sp);
+
+        // Non-empty Renaming commits in place without switching Space.
+        s.start_space_rename(sp, &mut tx);
+        s.renaming.as_mut().unwrap().1 = rune::TextEdit::new("Renamed");
+        assert!(s.prepare_open(Surface::SiteInfo, OpenOrigin::WindowUi, &mut tx));
+        assert!(s.renaming.is_none());
+        assert_eq!(s.b.space(sp).unwrap().name, "Renamed");
+        assert_eq!(s.b.active_space, sp);
+
+        // Non-empty FolderEditor commits in place without switching Space.
+        s.start_folder_editor(None, lointain_core::Section::Regular, vec![], &mut tx);
+        s.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Reading");
+        assert!(s.prepare_open(Surface::SiteInfo, OpenOrigin::WindowUi, &mut tx));
+        assert!(s.folder_editor.is_none());
+        assert!(s.b.space(sp).unwrap().folders.iter().any(|f| f.name == "Reading"));
+        assert_eq!(s.b.active_space, sp);
+    }
 }

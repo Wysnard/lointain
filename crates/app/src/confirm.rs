@@ -354,6 +354,9 @@ impl State {
 
     pub(crate) fn open_end_private_popup_from(&mut self, return_focus: Option<String>, origin: crate::surfaces::OpenOrigin, tx: &mut Tx) -> bool {
         let Some(sp) = self.b.private_space().and_then(|id| self.b.space(id)) else { return false };
+        if self.would_refuse_open(crate::surfaces::Surface::Confirm, origin) {
+            return false;
+        }
         if sp.is_empty() {
             self.end_private();
             return false;

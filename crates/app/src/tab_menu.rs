@@ -939,6 +939,9 @@ impl State {
 
     /// Opens the sidebar folder context menu from its overflow `…` button.
     pub fn open_folder_menu_button(&mut self, fid: FolderId, return_key: String, tx: &mut Tx) {
+        if self.b.current().folder(fid).is_none() {
+            return;
+        }
         if !self.prepare_open(crate::surfaces::Surface::TabMenu, crate::surfaces::OpenOrigin::WindowUi, tx) {
             return;
         }
