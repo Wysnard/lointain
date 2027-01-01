@@ -580,7 +580,7 @@ fn weighing_errors_and_parse_failures_fail_closed_never_pressing() {
 /// undoing the close promotes the held page back and re-syncs `Host::RunTabs` on the next poll;
 /// when the run ends and the person views the tab, `Host::RunLeft` is emitted strictly BEFORE
 /// removing the tab from `Host::RunTabs` so there is no gap during the active->left handoff.
-/// (A *finished* run's untouched tab: `undo_brings_a_finished_runs_untouched_tab_back_saving_nothing`.)
+/// (A *finished* run's untouched tab: `a_finished_runs_untouched_tab_comes_back_saving_nothing`.)
 #[test]
 fn closing_and_undoing_an_agent_run_tab_resyncs_run_tabs_and_preserves_run_left_ordering() {
     use lointain_engine::HELD_BASE;
@@ -634,13 +634,13 @@ fn closing_and_undoing_an_agent_run_tab_resyncs_run_tabs_and_preserves_run_left_
     assert_eq!(left(&replay), [agent_tab]);
 }
 
-/// A finished run's untouched tab, closed and brought back by Undo, is in `Host::RunLeft`: its
-/// page still saves nothing until the person touches it, whether the page itself comes back or a
-/// new one, and whether the tab was looked at after the run or not.
+/// A finished run's untouched tab, closed and brought back, is in `Host::RunLeft`: its page still
+/// saves nothing until the person touches it. By Undo, whether the page itself comes back or a
+/// new one and whether the tab was looked at after the run or not; by ⇧⌘T with its page kept.
 #[test]
-fn undo_brings_a_finished_runs_untouched_tab_back_saving_nothing() {
+fn a_finished_runs_untouched_tab_comes_back_saving_nothing() {
     use lointain_engine::HELD_BASE;
-    for (looked, typed) in [(true, true), (false, true), (true, false), (false, false)] {
+    for (looked, typed, reopen) in [(true, true, false), (false, true, false), (true, false, false), (false, false, false), (false, true, true)] {
         let (mut rt, replay) = app(vec![lointain_engine::seam::Step::Got(Event::Ready)]);
         settle(&mut rt);
 
@@ -674,11 +674,14 @@ fn undo_brings_a_finished_runs_untouched_tab_back_saving_nothing() {
         assert_eq!(left(&replay), Vec::<u64>::new(), "closing finished-run tab drops it from Host::RunLeft");
 
         let sent_before = replay.borrow().sent.len();
-        rt.update(|s, _| s.undo_move());
+        rt.update(move |s, _| if reopen { s.reopen() } else { s.undo_move() });
         settle(&mut rt);
         let sent = replay.borrow().sent[sent_before..].to_vec();
-        let came_back = sent.contains(&Command::PromoteTab { from: HELD_BASE + 1, to: agent_tab });
+        // Undo gives the tab its id back; ⇧⌘T makes a new one, which only the kept page knows of.
+        let back = if reopen { rt.state.b.current().active.unwrap().0 } else { agent_tab };
+        assert_eq!(back == agent_tab, !reopen);
+        let came_back = sent.contains(&Command::PromoteTab { from: HELD_BASE + 1, to: back });
         assert_eq!(came_back, typed, "only a page that held something comes back itself: {sent:?}");
-        assert_eq!(left(&replay), [agent_tab], "looked={looked} typed={typed}: it saves nothing again");
+        assert_eq!(left(&replay), [back], "looked={looked} typed={typed} reopen={reopen}: it saves nothing again");
     }
 }

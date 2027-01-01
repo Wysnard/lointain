@@ -4405,6 +4405,16 @@ mod tests {
         set_left_tabs(vec![tab]);
         set_run_tabs(vec![]);
         assert!(saves_nothing(tab), "the run left it untouched");
+
+        // Closed and brought back before the app listed the run's tabs again.
+        set_left_tabs(vec![]);
+        set_run_tabs(vec![tab]);
+        promote_tab(tab, held_key);
+        promote_tab(held_key, tab);
+        person_acted(tab);
+        set_left_tabs(vec![tab]);
+        set_run_tabs(vec![]);
+        assert!(saves_nothing(tab));
         set_left_tabs(vec![]);
     }
 
