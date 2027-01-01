@@ -2776,3 +2776,85 @@ fn tab_menu_reanchors_beside_shifted_selection_row_after_inline_folder_commit() 
         before_rect,
     );
 }
+
+// ---- Track B3: hooks beside the teardown table ---------------------------------------------------
+
+/// `teardown_mask` covers the surfaces; these are the supporting pieces each trigger closes or
+/// leaves by hand.
+#[test]
+fn teardown_triggers_close_the_appearance_picker_only_where_declared() {
+    use lointain::surfaces::Teardown;
+    for (trigger, closes) in [
+        (Teardown::PeekDismiss, true),
+        (Teardown::SpaceReorderStart, true),
+        (Teardown::PageFocused, true),
+        (Teardown::SidebarHide, true),
+        (Teardown::SidebarBackgroundClick, true),
+        (Teardown::OpenNativePage, true),
+        (Teardown::WindowBlur, false),
+        (Teardown::DragStart, false),
+        (Teardown::SelectionClick, false),
+        (Teardown::TabNavigate, false),
+        (Teardown::NavHistoryJump, false),
+        (Teardown::ForegroundTabOpened, false),
+    ] {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        rt.state.appearance.open = true;
+        rt.state.dismiss_for_teardown(trigger);
+        assert_eq!(!rt.state.appearance.open, closes, "{trigger:?} and the appearance picker");
+    }
+}
+
+#[test]
+fn closing_a_tab_closes_the_link_preview_opened_from_it() {
+    let (engine, replay) = Replay::shared(vec![]);
+    let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+    let tab = rt.state.b.current().active.unwrap();
+    rt.update(|s, tx| s.open_link_preview(Some(tab), "https://example.org/source", false, tx));
+    let preview = rt.state.link_preview.as_ref().expect("preview open").key;
+    let before = replay.borrow().sent.len();
+    rt.update(|s, _| s.close(tab));
+    assert!(rt.state.link_preview.is_none(), "the preview must not outlive its source tab");
+    assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::CloseTab(k) if *k == preview)));
+}
+
+#[test]
+fn switcher_cancels_when_its_space_is_no_longer_active_while_armed_or_visible() {
+    for visible in [false, true] {
+        let mut rt = main_runtime(|_| {}, STANDARD);
+        rt.update(|s, tx| lointain::switcher::step(s, false, tx));
+        if visible {
+            rt.frame(0.0);
+            rt.frame(0.25);
+        }
+        assert!(rt.state.switcher.is_active() && rt.state.switcher.is_visible() == visible);
+        // Moved behind the switcher's back: the boundary teardown did not run.
+        rt.state.b.new_space("Elsewhere");
+        rt.update(|s, tx| {
+            lointain::switcher::poll(s, 0.3, tx);
+        });
+        assert!(!rt.state.switcher.is_active(), "switcher (visible: {visible}) must not survive a Space change");
+    }
+}
+
+#[test]
+fn escape_on_the_bar_in_its_own_window_brings_the_main_window_back_to_the_kept_folder_field() {
+    let (engine, replay) = Replay::shared(vec![]);
+    let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+    let sp = rt.state.b.active_space;
+    rt.state.b.create_folder(sp, "Work", Section::Regular, &[]).expect("seed Work folder");
+    rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
+    rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Work");
+    rt.frame(1.0 / 60.0);
+    rt.state.bar_inline = false;
+    rt.update(|s, tx| s.open_bar(BarMode::NewTab, tx));
+    assert!(rt.state.bar.open && rt.state.has_kept_folder_editor_in_active_space());
+    let before = replay.borrow().sent.len();
+    let esc = KeyEvent { key: Key::Escape, mods: Mods::default() };
+    rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
+    assert_eq!(rt.state.restore_focus, Some(("folder-editor-input".into(), false)));
+    assert!(
+        replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusUi)),
+        "the main window has to take the keys back from the bar's own window"
+    );
+}

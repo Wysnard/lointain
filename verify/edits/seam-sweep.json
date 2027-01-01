@@ -6417,19 +6417,19 @@
   "file": "crates/app/src/view/sidebar.rs",
   "find": "                s.cancel_folder_editor();",
   "replace": "                {};",
-  "why": "crates/app/src/view/sidebar.rs:901 s.cancel_folder_editor() does nothing"
+  "why": "crates/app/src/view/sidebar.rs:895 s.cancel_folder_editor() does nothing"
  },
  {
   "file": "crates/app/src/view/sidebar.rs",
   "find": "                s.toggle_folder(fid);",
   "replace": "                { let _ = (&(fid),); };",
-  "why": "crates/app/src/view/sidebar.rs:1212 s.toggle_folder(fid) does nothing"
+  "why": "crates/app/src/view/sidebar.rs:1206 s.toggle_folder(fid) does nothing"
  },
  {
   "file": "crates/app/src/view/sidebar.rs",
   "find": "            .on_double_press(move |s: &mut State, tx: &mut Tx| s.double_click_rename_folder(fid, tx))",
   "replace": "            .on_double_press(move |s: &mut State, tx: &mut Tx| { let _ = (&(fid), &(tx),); })",
-  "why": "crates/app/src/view/sidebar.rs:1215 s.double_click_rename_folder(fid, tx) does nothing"
+  "why": "crates/app/src/view/sidebar.rs:1209 s.double_click_rename_folder(fid, tx) does nothing"
  },
  {
   "file": "crates/app/src/welcome/view.rs",
