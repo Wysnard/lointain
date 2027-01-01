@@ -1,8 +1,8 @@
 [
  {
   "file": "crates/app/src/state/events.rs",
-  "find": "                self.secure.insert(id, secure);",
-  "replace": "                self.secure.insert(id, true);",
+  "find": "                self.pages.set_secure(id, secure);",
+  "replace": "                self.pages.set_secure(id, true);",
   "why": "every page gets the lock"
  },
  {

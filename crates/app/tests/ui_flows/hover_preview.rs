@@ -266,7 +266,7 @@ fn real_thumbnail_capture_caching_invalidation_and_stale_async_rejection() {
     let bg = rt.state.b.current().tabs.iter().copied().find(|&id| id != active).unwrap();
     let bg_url = rt.state.b.tab(bg).unwrap().url.clone();
     // Mark bg as already created in Chromium (ordinary open tab, NOT lazy).
-    rt.state.created.insert(bg);
+    rt.state.pages.attach_live(bg, rt.state.b.tab_jar(bg));
 
     // 1. Hovering bg for 380ms triggers exactly ONE CDP Page.captureScreenshot command.
     hover_key(&mut rt, &format!("tab-{}", bg.0));
@@ -372,7 +372,7 @@ fn never_wakes_closed_kept_lazy_dormant_native_or_private_tabs() {
         s.b.tab_mut(kept).unwrap().loading = false;
         s.b.keep_tab(kept).unwrap();
         s.b.close_page(kept).unwrap();
-        // Lazy/dormant open ordinary tab (NOT in `s.created`).
+        // Lazy/dormant open ordinary tab (NOT live in `s.pages`).
         let lazy = s.b.new_tab(sp, "https://fieldwork.press/alps").unwrap();
         s.b.tab_mut(lazy).unwrap().title = "Fieldwork — Alps".into();
         s.b.tab_mut(lazy).unwrap().loading = false;
@@ -380,10 +380,10 @@ fn never_wakes_closed_kept_lazy_dormant_native_or_private_tabs() {
     let sp = rt.state.b.current();
     let active = sp.active.unwrap();
     let kept = sp.kept[0];
-    let lazy = sp.tabs.iter().copied().find(|&id| id != active && !rt.state.created.contains(&id)).unwrap();
+    let lazy = sp.tabs.iter().copied().find(|&id| id != active && !rt.state.pages.is_live(id)).unwrap();
     assert!(!rt.state.b.tab(kept).unwrap().open);
-    assert!(!rt.state.created.contains(&kept));
-    assert!(!rt.state.created.contains(&lazy));
+    assert!(!rt.state.pages.is_live(kept));
+    assert!(!rt.state.pages.is_live(lazy));
 
     let sent0 = replay.borrow().sent.len();
 
@@ -416,7 +416,7 @@ fn never_wakes_closed_kept_lazy_dormant_native_or_private_tabs() {
     rt.frame(1.0 / 60.0);
     assert!(!has_key(&rt, "hover-preview-shot"), "lazy tab must stay text-only without waking");
     assert_eq!(replay.borrow().sent.len(), sent0, "hovering lazy tab must send ZERO engine commands");
-    assert!(!rt.state.created.contains(&lazy), "hovering lazy tab must NOT create CEF tab");
+    assert!(!rt.state.pages.is_live(lazy), "hovering lazy tab must NOT create CEF tab");
 
     // Private browsing: even an open created private tab NEVER sends captureScreenshot and stays text-only!
     rt.update(|s, _| {
@@ -427,8 +427,8 @@ fn never_wakes_closed_kept_lazy_dormant_native_or_private_tabs() {
         let b = s.b.new_tab(p, "https://bank.example/vault").unwrap();
         s.b.tab_mut(b).unwrap().title = "Vault — Private Bank".into();
         s.b.tab_mut(b).unwrap().loading = false;
-        s.created.insert(a);
-        s.created.insert(b);
+        s.pages.attach_live(a, s.b.tab_jar(a));
+        s.pages.attach_live(b, s.b.tab_jar(b));
         let _ = s.b.select_tab(a);
     });
     rt.frame(0.5);
@@ -627,7 +627,7 @@ fn preserves_direct_minus_pinned_hover_native_text_only_and_drag_cancel() {
         // Native settings tab (inactive, open).
         s.open_settings();
         let settings_tab = s.b.current().active.unwrap();
-        s.created.insert(settings_tab);
+        s.pages.attach_live(settings_tab, s.b.tab_jar(settings_tab));
         let first_regular = s.b.current().tabs[0];
         s.b.select_tab(first_regular).unwrap();
     });
@@ -699,7 +699,7 @@ fn sidebar_scroll_dismisses_preview_and_late_events_after_close_are_rejected() {
     });
     let active = rt.state.b.current().active.unwrap();
     let bg = rt.state.b.current().tabs.iter().copied().find(|&id| id != active).unwrap();
-    rt.state.created.insert(bg);
+    rt.state.pages.attach_live(bg, rt.state.b.tab_jar(bg));
 
     hover_key(&mut rt, &format!("tab-{}", bg.0));
     rt.frame(0.400);

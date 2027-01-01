@@ -631,6 +631,7 @@ fn fake_live_app(home: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<Vec<
         pinned,
         loading: false,
         private: false,
+        crashed: false,
     };
     std::thread::spawn(move || {
         // The fake run's token stops working once it is handed back, as the app's does.
@@ -639,7 +640,10 @@ fn fake_live_app(home: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<Vec<
             let mut line = String::new();
             BufReader::new(&stream).read_line(&mut line).unwrap();
             log.lock().unwrap().push(line.trim().to_string());
-            let req: IpcRequest = serde_json::from_str(line.trim()).unwrap();
+            let req: IpcRequest = match serde_json::from_str(line.trim()).unwrap() {
+                IpcRequest::WithTimeout { req, .. } => *req,
+                other => other,
+            };
             let resp = match req {
                 IpcRequest::Extension { ext: Some(e), .. } if e == "nope" => IpcResponse::err("no extension 'nope' (`lointain extensions info` lists them)"),
                 IpcRequest::Extension { ext, action } => IpcResponse::ok(serde_json::json!({
@@ -754,6 +758,7 @@ fn fake_live_app(home: &std::path::Path) -> std::sync::Arc<std::sync::Mutex<Vec<
                 IpcRequest::Wait { .. } => IpcResponse { ok: false, data: None, error: None },
                 IpcRequest::Poke { step } => IpcResponse::ok(serde_json::json!({ "step": step })),
                 IpcRequest::Shutdown => IpcResponse::ok(serde_json::json!({ "quitting": true })),
+                IpcRequest::WithTimeout { .. } => IpcResponse::err("nested timeout"),
             };
             let mut out = serde_json::to_string(&resp).unwrap();
             out.push('\n');

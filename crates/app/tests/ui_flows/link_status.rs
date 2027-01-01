@@ -38,8 +38,8 @@ fn runtime_with_replay(
     );
     s.bar_inline = true;
     s.engine_live = true;
-    s.created.insert(t1);
-    s.created.insert(t2);
+    s.pages.attach_live(t1, s.b.tab_jar(t1));
+    s.pages.attach_live(t2, s.b.tab_jar(t2));
     tweak(&mut s);
 
     lointain::INITIAL.with(|i| *i.borrow_mut() = Some(s));
@@ -267,7 +267,7 @@ fn suppresses_stale_signals_and_clears_on_navigation_tab_space_private_and_overl
 
     // Private tab shows pill, then ending Private clears it completely.
     let ptab = rt.state.open_new_tab("https://private.example/").unwrap();
-    rt.state.created.insert(ptab);
+    rt.state.pages.attach_live(ptab, rt.state.b.tab_jar(ptab));
     rt.frame(1.0 / 60.0);
     replay.borrow_mut().deliver(Event::LinkStatus {
         tab: ptab.0,

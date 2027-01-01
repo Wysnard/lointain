@@ -20,7 +20,7 @@ fn a_crash_in_a_background_tab_is_quiet() {
     let (mut rt, replay) = app_with(started(4, NEXT), World::default(), session(&[HOME, NEXT]));
     settle(&mut rt);
     rt.update(|s, _| {
-        s.created.insert(TabId(3));
+        s.pages.attach_live(TabId(3), s.b.tab_jar(TabId(3)));
         s.b.tab_mut(TabId(3)).unwrap().loading = true;
     });
     deliver(&mut rt, &replay, Event::Crashed(3));
@@ -269,14 +269,14 @@ fn the_typed_address_waits_for_chromium() {
         key(&mut rt, Key::Text(c.to_string()), false);
     }
     key(&mut rt, Key::Enter, false);
-    assert_eq!(rt.state.pending.get(&TabId(TAB)), Some(&next), "the typed address shows while it loads");
+    assert_eq!(rt.state.pages.pending(TabId(TAB)), Some(next.as_str()), "the typed address shows while it loads");
     deliver(&mut rt, &replay, Event::Loading { tab: TAB, loading: false, back: false, forward: false, secure: true });
-    assert_eq!(rt.state.pending.get(&TabId(TAB)), None, "a load that ended elsewhere drops it");
+    assert_eq!(rt.state.pages.pending(TabId(TAB)), None, "a load that ended elsewhere drops it");
     rt.update(|s, _| {
-        s.pending.insert(TabId(TAB), "x".into());
+        s.pages.set_pending(TabId(TAB), "x".into());
     });
     deliver(&mut rt, &replay, Event::Url(TAB, next.clone()));
-    assert_eq!(rt.state.pending.get(&TabId(TAB)), None, "Chromium's address replaces it");
+    assert_eq!(rt.state.pages.pending(TabId(TAB)), None, "Chromium's address replaces it");
     played_to_the_end(&replay, "pending");
 }
 
@@ -297,9 +297,9 @@ fn a_tab_opened_before_chromium_is_ready_waits() {
     }
     key(&mut rt, Key::Enter, false);
     settle(&mut rt);
-    assert!(rt.state.created.is_empty(), "no page before Ready");
+    assert!(!rt.state.pages.has_live(), "no page before Ready");
     deliver(&mut rt, &replay, Event::Ready);
-    assert!(rt.state.created.contains(&TabId(3)));
+    assert!(rt.state.pages.is_live(TabId(3)));
     played_to_the_end(&replay, "before-ready");
 }
 
@@ -617,7 +617,7 @@ fn a_background_page_closing_itself_closes_its_own_tab() {
     let (mut rt, replay) = app_with(with(started(4, NEXT), &[Command::CloseTab(3)]), World::default(), session(&[HOME, NEXT]));
     settle(&mut rt);
     rt.update(|s, _| {
-        s.created.insert(TabId(3));
+        s.pages.attach_live(TabId(3), s.b.tab_jar(TabId(3)));
     });
     deliver(&mut rt, &replay, Event::Closed(3));
     assert!(rt.state.b.tab(TabId(3)).is_none() && rt.state.b.tab(TabId(4)).is_some(), "the background tab closed, the front one stayed");
@@ -770,7 +770,7 @@ fn the_keychain_hint_waits_for_the_first_load() {
         s.real_keychain = true;
         let sp = s.b.active_space;
         let id = s.b.new_tab(sp, "https://www.gnu.org/").unwrap();
-        s.created.insert(id);
+        s.pages.attach_live(id, s.b.tab_jar(id));
     });
     settle(&mut rt);
     replay.borrow_mut().deliver(Event::Loading { tab: 3, loading: true, back: false, forward: false, secure: false });
@@ -784,7 +784,7 @@ fn the_keychain_hint_waits_for_the_first_load() {
         s.real_keychain = true;
         let sp = s.b.active_space;
         let id = s.b.new_tab(sp, "https://www.gnu.org/").unwrap();
-        s.created.insert(id);
+        s.pages.attach_live(id, s.b.tab_jar(id));
     });
     settle(&mut rt);
     rt.update(|s, _| s.first_load = Some(std::time::Instant::now() - std::time::Duration::from_secs(9)));

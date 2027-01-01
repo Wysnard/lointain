@@ -47,7 +47,7 @@ fn open_tab(s: &mut State, sp: SpaceId, url: &str, title: &str) -> TabId {
         t.loading = false;
     }
     s.b.select_tab(id).unwrap();
-    s.created.insert(id);
+    s.pages.attach_live(id, s.b.tab_jar(id));
     id
 }
 
@@ -64,7 +64,7 @@ fn stale_marker_undo_never_discards_a_later_tab() {
     let before = s.b.clone();
     s.undo_move();
     assert_eq!(s.b, before);
-    assert!(s.created.contains(&later));
+    assert!(s.pages.is_live(later));
 }
 
 fn click_key(rt: &mut Runtime<State>, key: &str) {
@@ -163,7 +163,7 @@ fn stage1_cmd_w_and_minus_release_cef_leave_muted_link_start_screen_and_lazy_reo
     // Cmd+W on active kept tab closes its running CEF page, leaves muted reference, resets to original.
     cmd_key(&mut rt, Key::Command('w'));
     assert!(!rt.state.b.tab(kept_id).unwrap().open, "kept tab becomes muted/closed");
-    assert!(!rt.state.created.contains(&kept_id), "CEF resource released");
+    assert!(!rt.state.pages.is_live(kept_id), "CEF resource released");
     assert_eq!(rt.state.b.tab(kept_id).unwrap().url, "https://rifugi.example/lagazuoi");
     assert_eq!(rt.state.b.current().active, Some(pin_id));
 
@@ -218,9 +218,9 @@ fn stage1_restored_closed_links_stay_lazy_until_selected() {
     rt.frame(1.0 / 60.0);
     rt.frame(1.0 / 60.0);
 
-    assert!(rt.state.created.contains(&reg));
-    assert!(!rt.state.created.contains(&p), "closed pin must restore lazily");
-    assert!(!rt.state.created.contains(&k), "closed kept link must restore lazily");
+    assert!(rt.state.pages.is_live(reg));
+    assert!(!rt.state.pages.is_live(p), "closed pin must restore lazily");
+    assert!(!rt.state.pages.is_live(k), "closed kept link must restore lazily");
     played_to_the_end(&replay, "stage1_lazy_restore");
 }
 
@@ -389,7 +389,7 @@ fn stage2_drag_convert_pair_kept_hover_expand_and_cross_space() {
     let mut reg = TabId(0);
     let mut kf = FolderId(0);
     let mut work = SpaceId(0);
-    let (mut rt, _replay) = harness(steps, (1280.0, 1024.0), |s| {
+    let (mut rt, replay) = harness(steps, (1280.0, 1024.0), |s| {
         let sp = s.b.active_space;
         work = s.b.spaces[1].id;
         t1 = open_tab(s, sp, "https://a.example", "Alpha");
@@ -432,6 +432,14 @@ fn stage2_drag_convert_pair_kept_hover_expand_and_cross_space() {
     // 3. Drag whole folder onto Work Space dot -> moves folder retaining Regular type (never auto-keeps!).
     let work_r = rect_of(&rt, &format!("space-{}", work.0)).unwrap();
     drag_between(&mut rt, &format!("folder-{}", kf.0), [work_r[0] + work_r[2] * 0.5, work_r[1] + work_r[3] * 0.5]);
+    // Moving a folder with live tabs across Space cookie jars asks whether they are busy first.
+    if let Some(pending) = rt.state.pending_move.clone() {
+        for tab in pending.waiting {
+            replay.borrow_mut().deliver(Event::Busy { tab: tab.0, req: pending.req, busy: false });
+        }
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
+    }
     assert!(rt.state.b.space(work).unwrap().folder(kf).is_some());
     assert_eq!(rt.state.b.space(work).unwrap().folder(kf).unwrap().section, Section::Regular);
     assert_eq!(rt.state.b.space(work).unwrap().tab_kind(reg), Some(TabKind::Regular));

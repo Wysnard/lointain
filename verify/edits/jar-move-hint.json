@@ -37,7 +37,7 @@
  },
  {
   "file": "crates/app/src/jars.rs",
-  "find": "        if self.hint_questions.get(&req) != Some(&TabId(tab)) {",
+  "find": "        if !self.pages.take_hint_question(req, id) {",
   "replace": "        if false {",
   "why": "a stale or foreign answer shows the hint"
  },
@@ -61,14 +61,14 @@
  },
  {
   "file": "crates/app/src/jars.rs",
-  "find": "        self.hint_questions.insert(req, id);",
-  "replace": "        self.hint_questions.clear();\n        self.hint_questions.insert(req, id);",
+  "find": "        let req = MOVE_REQ_BASE + self.next_move_req;\n        self.pages.record_hint_question(req, id);",
+  "replace": "        let req = MOVE_REQ_BASE + 1;\n        self.pages.record_hint_question(req, id);",
   "why": "a second sign-in question overwrites the first"
  },
  {
   "file": "crates/app/src/jars.rs",
-  "find": "        if self.hinted.contains(&(id, host)) || self.hint_questions.values().any(|t| *t == id) {",
-  "replace": "        if self.hinted.contains(&(id, host.clone())) || self.hint_questions.values().any(|t| *t == id) {\n            return;\n        }\n        self.hinted.insert((id, host.clone()));\n        if false {",
+  "find": "        if self.hinted.contains(&(id, host)) || self.pages.has_hint_question_for(id) {",
+  "replace": "        if self.hinted.contains(&(id, host.clone())) || self.pages.has_hint_question_for(id) {\n            return;\n        }\n        self.hinted.insert((id, host.clone()));\n        if false {",
   "why": "a page out of view is never asked again"
  },
  {

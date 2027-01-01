@@ -319,7 +319,7 @@ fn can_navigate(s: &State, tab: TabId, dir: NavDirection) -> bool {
     if s.is_native_tab(tab) || s.is_recovery_tab(tab) {
         return false;
     }
-    let nav = s.nav.get(&tab).copied().unwrap_or_default();
+    let nav = s.pages.nav(tab).unwrap_or_default();
     match dir {
         NavDirection::Back => nav.back,
         NavDirection::Forward => nav.forward,
@@ -405,18 +405,18 @@ pub fn open(s: &mut State, dir: NavDirection, anchor: [f32; 4], strip: bool, key
         s.close_nav_history();
         return;
     };
-    if s.drag.is_some() || s.divider_held || s.bar.open || !can_navigate(s, tab, dir) {
+    if s.drag.is_some() || s.divider_held || !can_navigate(s, tab, dir) {
         s.close_nav_history();
         return;
     }
-
-    // Dismiss competing transient popovers so overlays never stack.
-    s.dismiss_tab_menu_quiet();
-    s.close_appearance_picker();
-    s.close_site_info();
-    s.close_zoom_popover();
-    s.private_info_open = false;
-    s.hover_preview.dismiss_hard();
+    if !s.prepare_open(crate::surfaces::Surface::NavHistory, tx) {
+        s.close_nav_history();
+        return;
+    }
+    let Some(tab) = s.b.current().active.filter(|&t| can_navigate(s, t, dir)) else {
+        s.close_nav_history();
+        return;
+    };
 
     s.nav_history.pending_open = None;
     s.nav_history.leave_due = None;
@@ -468,7 +468,11 @@ pub fn on_arrow_hover(s: &mut State, dir: NavDirection, inside: bool, enabled: b
 
     // Pointer entered arrow: cancel any pending leave grace immediately.
     s.nav_history.leave_due = None;
-    if !enabled || s.drag.is_some() || s.divider_held || s.bar.open {
+    if !enabled
+        || s.drag.is_some()
+        || s.divider_held
+        || s.would_refuse_open(crate::surfaces::Surface::NavHistory)
+    {
         s.close_nav_history();
         return;
     }

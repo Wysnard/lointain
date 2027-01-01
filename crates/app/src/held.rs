@@ -182,14 +182,24 @@ impl State {
     /// the tab is forgotten.
     pub(crate) fn hold_or_close(&mut self, before: &Tab, slot: usize) -> Option<TabKey> {
         let id = before.id;
-        let had_page = self.created.remove(&id);
-        let jar = self.page_jars.remove(&id);
-        // The last private page takes the session with it: nothing of it may wait.
-        let session_over = self.b.space(before.space).is_some_and(|s| s.private && s.is_empty());
-        let broken = self.is_failed(id);
-        if !had_page || session_over || broken {
+        // Atomically take the live page record (clearing all 9 page-lifetime fields including
+        // recovery, pending, zoom, secure, nav, transient_download, and hint_questions).
+        let Some(page) = self.pages.take_live(id) else {
             self.engine.send(Command::CloseTab(id.0));
             return None;
+        };
+        let had_find = self.find.tab == Some(id);
+        self.link_status.clear_tab(id);
+        crate::find::on_page_gone(self, id);
+        // The last private page takes the session with it: nothing of it may wait.
+        let session_over = self.b.space(before.space).is_some_and(|s| s.private && s.is_empty());
+        let broken = page.meta.recovery.is_some();
+        if session_over || broken {
+            self.engine.send(Command::CloseTab(id.0));
+            return None;
+        }
+        if had_find {
+            self.engine.send(Command::StopFinding(id.0));
         }
         self.held.seq += 1;
         let key = HELD_BASE + self.held.seq;
@@ -199,7 +209,7 @@ impl State {
             tab: id,
             slot,
             closed_url: before.url.clone(),
-            jar: jar.unwrap_or_else(|| self.b.space_jar(before.space)),
+            jar: page.jar,
             offer: self.held.next,
             shelf: None,
             since: None,
@@ -208,9 +218,9 @@ impl State {
             url: before.url.clone(),
             title: before.title.clone(),
             loading: before.loading,
-            nav: self.nav.get(&id).copied(),
-            secure: self.secure.get(&id).copied(),
-            zoom: self.zoom.get(&id).copied(),
+            nav: page.meta.nav,
+            secure: page.meta.secure,
+            zoom: page.meta.zoom,
             icon: self.favicons.get(&id).cloned(),
             icon_origin: self.favicon_origin.get(&id).cloned(),
             sound: self.audio.sound_of(id),
@@ -345,18 +355,29 @@ impl State {
         // A tab has one page: a newer one is set aside before this (`set_newer_page_aside`).
         crate::sleep::let_page_go(self, id); // sweep: allow, defensive: every caller set a newer page aside, so there is none
         self.engine.send(Command::PromoteTab { from: h.key, to: id.0 });
-        self.created.insert(id);
-        self.page_jars.insert(id, h.jar);
+        self.pages.install_live(id, crate::pages::LivePage::restored(h.jar, h.nav, h.secure, h.zoom));
         if let Some(t) = self.b.tab_mut(id) {
             t.url = h.url;
             t.title = h.title;
             t.loading = h.loading;
         }
-        self.nav.extend(h.nav.map(|n| (id, n)));
-        self.secure.extend(h.secure.map(|s| (id, s)));
-        self.zoom.extend(h.zoom.map(|z| (id, z)));
-        self.favicons.extend(h.icon.map(|i| (id, i)));
-        self.favicon_origin.extend(h.icon_origin.map(|o| (id, o)));
+        match h.icon {
+            Some(i) => {
+                self.favicons.insert(id, i);
+            }
+            None => {
+                self.favicons.remove(&id);
+            }
+        }
+        match h.icon_origin {
+            Some(o) => {
+                self.favicon_origin.insert(id, o);
+            }
+            None => {
+                self.favicon_origin.remove(&id);
+            }
+        }
+        self.hover_preview.on_tab_navigated(id);
         self.sleep.woke(id);
         self.audio.restore_sound(id, h.sound);
         self.sync_tab_audio_mute(id);
@@ -368,12 +389,12 @@ impl State {
     /// Before a kept link takes an earlier page back: the page it was opened with since goes the
     /// way of any closed page, kept when something was typed in it too.
     pub(crate) fn set_newer_page_aside(&mut self, id: TabId) {
-        if !self.created.contains(&id) {
+        if !self.pages.is_live(id) {
             return;
         }
         let Some((tab, kind)) = self.b.tab(id).cloned().zip(self.kind_of(id)) else { return };
         let page = self.hold_or_close(&tab, 0);
-        self.nav.remove(&id);
+        self.forget_tab_visits(id);
         self.note_closed(&tab, kind, true, page);
         self.held.seal();
     }

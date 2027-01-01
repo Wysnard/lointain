@@ -201,7 +201,7 @@ pub fn copyable_url(url: &str) -> Option<String> {
 /// Returns `(tab_id, url)` for the active tab if it has a valid, copyable URL.
 pub fn active_copy_target(s: &State) -> Option<(TabId, String)> {
     let t = s.b.active_tab()?;
-    let shown = s.pending.get(&t.id).filter(|_| t.loading).unwrap_or(&t.url);
+    let shown = s.pages.pending(t.id).filter(|_| t.loading).unwrap_or(&t.url);
     copyable_url(shown).map(|u| (t.id, u))
 }
 

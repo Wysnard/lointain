@@ -59,7 +59,7 @@ fn with_open_page(
         assert_eq!(id, TabId(TAB));
         s.b.tab_mut(id).unwrap().title = "Dolomites itinerary".into();
         s.b.tab_mut(id).unwrap().loading = false;
-        s.created.insert(id);
+        s.pages.attach_live(id, s.b.tab_jar(id));
         s.b.select_tab(id).unwrap();
         tweak(s);
     })

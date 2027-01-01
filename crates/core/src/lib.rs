@@ -31,6 +31,7 @@ pub mod link_preview;
 pub mod link_status;
 pub mod mcp;
 pub mod model;
+pub mod page_op;
 pub mod page_sanitize;
 pub mod picks;
 pub mod report;

@@ -378,7 +378,7 @@ fn toast_crash_reload_and_clear_on_load_or_close() {
     assert!(rt.state.toast.is_empty(), "native crash recovery must not show a duplicate crash toast");
     assert!(rt.state.is_recovery_tab(TabId(TAB)));
     click_label(&mut rt, "Reload");
-    assert!(rt.state.recovery.get(&TabId(TAB)).is_some_and(|r| r.retrying), "retry stays in Loading… until Chromium confirms");
+    assert!(rt.state.pages.recovery(TabId(TAB)).is_some_and(|r| r.retrying), "retry stays in Loading… until Chromium confirms");
 
     // 2. A successful load on the crashed tab clears its recovery state automatically.
     deliver(&mut rt, &replay, Event::Loaded(TAB));
