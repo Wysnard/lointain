@@ -4,6 +4,7 @@
 //! on it. What is the tab's and not the page's (icon, mute, hint shown, hover picture) stays until the
 //! tab itself is forgotten.
 
+use lointain_core::page_op::OpEvent;
 use lointain_core::url;
 use lointain_core::{JarId, SpaceId, Tab, TabId};
 use lointain_engine::{Command, Event, PageKey};
@@ -101,7 +102,7 @@ impl State {
         self.forget_tab_visits(id);
         self.audio.on_tab_slept(id);
         // An agent's operation waiting on this page is answered (`ipc.rs`).
-        crate::ipc::on_slept(self, id.0);
+        crate::ipc::on_page_event(self, OpEvent::Slept { tab: id.0 });
         if let Some(t) = self.b.tab_mut(id) {
             t.loading = false;
         }
@@ -305,7 +306,7 @@ impl State {
         self.sleep.forget(id);
         self.audio.forget_tab(id);
         // An agent's operation waiting on this page is answered (`ipc.rs`).
-        crate::ipc::on_closed(self, id.0);
+        crate::ipc::on_page_event(self, OpEvent::Closed { tab: id.0 });
     }
 
     /// Closes `id`'s page without keeping it, and forgets the tab.

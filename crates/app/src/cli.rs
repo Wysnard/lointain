@@ -1275,14 +1275,17 @@ struct HeadlessTab {
     crashed: bool,
 }
 
-/// Owned engine event captured during `HeadlessWorld::drain_into` for the active [`PageOp`] pump.
-enum HeadlessOpEvent {
-    CdpResult { id: u64, ok: bool, result: String },
-    Loading { tab: u64, loading: bool },
-    LoadFailed { tab: u64, url: String },
-    LoadFailedDetail { tab: u64, url: String, error: String },
-    Crashed { tab: u64 },
-    Closed { tab: u64 },
+/// What a page command in flight hears of `e`.
+fn op_event(e: &Event) -> Option<OpEvent<'_>> {
+    Some(match e {
+        Event::CdpResult { id, ok, result, .. } => OpEvent::CdpResult { id: *id, ok: *ok, result },
+        Event::Loading { tab, loading, .. } => OpEvent::Loading { tab: tab.tab()?.0, loading: *loading },
+        Event::LoadFailed(tab, url) => OpEvent::LoadFailed { tab: tab.tab()?.0, url },
+        Event::LoadFailedDetail { tab, url, error, .. } => OpEvent::LoadFailedDetail { tab: tab.tab()?.0, url, error },
+        Event::Crashed(tab) => OpEvent::Crashed { tab: tab.tab()?.0 },
+        Event::Closed(tab) => OpEvent::Closed { tab: tab.tab()?.0 },
+        _ => return None,
+    })
 }
 
 /// Headless Chromium automation state machine used by one-shot `--headless` and `--session`
@@ -1328,104 +1331,42 @@ impl HeadlessWorld {
         true
     }
 
-    fn drain_into(&mut self, engine: &mut dyn Engine, mut out: Option<&mut Vec<HeadlessOpEvent>>) {
-        for e in engine.take_events() {
+    /// Takes what Chromium said since and keeps the tabs in step with it.
+    pub fn drain(&mut self, engine: &mut dyn Engine) -> Vec<Event> {
+        let events = engine.take_events();
+        for e in &events {
             match e {
-                Event::Url(t, u) => {
-                    let Some(TabId(t)) = t.tab() else { continue };
-                    if let Some(tab) = self.tabs.get_mut(&t) {
-                        tab.url = u;
-                        tab.pending_url = None;
-                    }
-                }
-                Event::Title(t, title) => {
-                    let Some(TabId(t)) = t.tab() else { continue };
-                    if let Some(tab) = self.tabs.get_mut(&t) {
-                        tab.title = title;
-                    }
-                }
-                Event::Loading { tab, loading, .. } => {
-                    let Some(TabId(tab)) = tab.tab() else { continue };
-                    if let Some(t) = self.tabs.get_mut(&tab) {
-                        t.loading = loading;
-                        if loading {
-                            t.crashed = false;
-                        }
-                    }
-                    if let Some(q) = out.as_deref_mut() {
-                        q.push(HeadlessOpEvent::Loading { tab, loading });
-                    }
-                }
-                Event::Loaded(tab) => {
-                    let Some(TabId(tab)) = tab.tab() else { continue };
-                    if let Some(t) = self.tabs.get_mut(&tab) {
-                        t.crashed = false;
-                    }
-                }
-                Event::CdpResult { id, ok, result, .. } => {
-                    if let Some(q) = out.as_deref_mut() {
-                        q.push(HeadlessOpEvent::CdpResult { id, ok, result });
-                    }
-                }
-                Event::OpenTab { url, foreground, private, .. } => {
-                    if private || lointain_core::url::is_internal(&url) {
-                        continue;
-                    }
-                    let id = self.alloc_tab(url.clone(), foreground);
-                    engine.send(Command::CreateTab { tab: TabId(id).into(), url, jar: 0 });
-                }
-                Event::LoadFailed(tab, url) => {
-                    let Some(TabId(tab)) = tab.tab() else { continue };
-                    if let Some(t) = self.tabs.get_mut(&tab) {
-                        t.loading = false;
-                    }
-                    if let Some(q) = out.as_deref_mut() {
-                        q.push(HeadlessOpEvent::LoadFailed { tab, url });
-                    }
-                }
-                Event::LoadFailedDetail { tab, url, code, error } => {
-                    let Some(TabId(tab)) = tab.tab() else { continue };
-                    if code != 0 && lointain_engine::is_ignored_load_error(code, &error) {
-                        continue;
-                    }
-                    if let Some(t) = self.tabs.get_mut(&tab) {
-                        t.loading = false;
-                    }
-                    if let Some(q) = out.as_deref_mut() {
-                        q.push(HeadlessOpEvent::LoadFailedDetail { tab, url, error });
-                    }
-                }
-                Event::Crashed(tab) => {
-                    let Some(TabId(tab)) = tab.tab() else { continue };
-                    if let Some(t) = self.tabs.get_mut(&tab) {
-                        t.loading = false;
-                        t.crashed = true;
-                    }
-                    if let Some(q) = out.as_deref_mut() {
-                        q.push(HeadlessOpEvent::Crashed { tab });
-                    }
-                }
-                Event::CrashedDetail { tab, .. } => {
-                    let Some(TabId(tab)) = tab.tab() else { continue };
-                    if let Some(t) = self.tabs.get_mut(&tab) {
-                        t.loading = false;
-                        t.crashed = true;
-                    }
+                Event::OpenTab { url, foreground, private: false, .. } if !lointain_core::url::is_internal(url) => {
+                    let id = self.alloc_tab(url.clone(), *foreground);
+                    engine.send(Command::CreateTab { tab: TabId(id).into(), url: url.clone(), jar: 0 });
                 }
                 Event::Closed(tab) => {
-                    let Some(TabId(tab)) = tab.tab() else { continue };
-                    self.remove_tab(tab);
-                    if let Some(q) = out.as_deref_mut() {
-                        q.push(HeadlessOpEvent::Closed { tab });
+                    if let Some(TabId(id)) = tab.tab() {
+                        self.remove_tab(id);
+                    }
+                }
+                Event::Url(tab, _)
+                | Event::Title(tab, _)
+                | Event::Loaded(tab)
+                | Event::Loading { tab, .. }
+                | Event::LoadFailed(tab, _)
+                | Event::LoadFailedDetail { tab, .. }
+                | Event::Crashed(tab)
+                | Event::CrashedDetail { tab, .. } => {
+                    let Some(t) = tab.tab().and_then(|TabId(id)| self.tabs.get_mut(&id)) else { continue };
+                    match e {
+                        Event::Url(_, url) => (t.url, t.pending_url) = (url.clone(), None),
+                        Event::Title(_, title) => t.title = title.clone(),
+                        Event::Loaded(_) => t.crashed = false,
+                        Event::Loading { loading, .. } => (t.loading, t.crashed) = (*loading, t.crashed && !loading),
+                        Event::Crashed(_) | Event::CrashedDetail { .. } => (t.loading, t.crashed) = (false, true),
+                        _ => t.loading = false,
                     }
                 }
                 _ => {}
             }
         }
-    }
-
-    pub fn drain(&mut self, engine: &mut dyn Engine) {
-        self.drain_into(engine, None);
+        events
     }
 
     pub fn wait_ready(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), timeout: Duration) -> Result<(), String> {
@@ -1454,37 +1395,19 @@ impl HeadlessWorld {
         if let Some(resp) = self.apply_effects(engine, turn, effects) {
             return resp;
         }
-        let mut batch = Vec::new();
-        while let Some(op) = op_opt.take() {
+        while let Some(mut op) = op_opt.take() {
             turn();
-            batch.clear();
-            self.drain_into(engine, Some(&mut batch));
-            let now_ms = origin.elapsed().as_millis().min(u64::MAX as u128) as u64;
-            let mut still = Some(op);
-            for ev in batch.drain(..) {
-                let Some(cur) = still.take() else { break };
-                let op_ev = match &ev {
-                    HeadlessOpEvent::CdpResult { id, ok, result } => OpEvent::CdpResult { id: *id, ok: *ok, result },
-                    HeadlessOpEvent::Loading { tab, loading } => OpEvent::Loading { tab: *tab, loading: *loading },
-                    HeadlessOpEvent::LoadFailed { tab, url } => OpEvent::LoadFailed { tab: *tab, url },
-                    HeadlessOpEvent::LoadFailedDetail { tab, url, error } => OpEvent::LoadFailedDetail { tab: *tab, url, error },
-                    HeadlessOpEvent::Crashed { tab } => OpEvent::Crashed { tab: *tab },
-                    HeadlessOpEvent::Closed { tab } => OpEvent::Closed { tab: *tab },
-                };
-                let (next, effects) = cur.step(op_ev, now_ms, &mut ipc::next_cdp_id);
+            let events = self.drain(engine);
+            let now_ms = origin.elapsed().as_millis() as u64;
+            for event in events.iter().filter_map(op_event).chain([OpEvent::Tick]) {
+                let (next, effects) = op.step(event, now_ms, &mut ipc::next_cdp_id);
                 if let Some(resp) = self.apply_effects(engine, turn, effects) {
                     return resp;
                 }
-                still = next;
+                let Some(next) = next else { return IpcResponse::err(lointain_core::cli::PAGE_TIMEOUT) };
+                op = next;
             }
-            if let Some(cur) = still {
-                let now_ms = origin.elapsed().as_millis().min(u64::MAX as u128) as u64;
-                let (next, effects) = cur.step(OpEvent::Tick, now_ms, &mut ipc::next_cdp_id);
-                if let Some(resp) = self.apply_effects(engine, turn, effects) {
-                    return resp;
-                }
-                op_opt = next;
-            }
+            op_opt = Some(op);
         }
         IpcResponse::err(lointain_core::cli::PAGE_TIMEOUT)
     }
@@ -1498,31 +1421,21 @@ impl HeadlessWorld {
                 OpEffect::WakeAfterMs(_) => {}
                 OpEffect::Complete(resp) => return Some(resp),
                 OpEffect::CompleteGoto { tab } => {
-                    // Brief post-load settle so DOM & title finish updating (Intentional #6).
+                    // Brief post-load settle so DOM & title finish updating.
                     // Capture tab-loss events during settle so a closed/crashed/failed tab never
                     // answers `ok: true` with `data: null`.
                     let settle = Instant::now() + Duration::from_millis(120);
-                    let mut settled = Vec::new();
                     let mut load_fail: Option<String> = None;
                     while Instant::now() < settle {
                         turn();
-                        settled.clear();
-                        self.drain_into(engine, Some(&mut settled));
-                        for ev in &settled {
-                            match ev {
-                                HeadlessOpEvent::Closed { tab: t } if *t == tab => {
-                                    return Some(IpcResponse::err("tab closed"));
-                                }
-                                HeadlessOpEvent::Crashed { tab: t } if *t == tab => {
-                                    return Some(IpcResponse::err(page_op::TAB_CRASHED));
-                                }
-                                HeadlessOpEvent::LoadFailedDetail { tab: t, url, error } if *t == tab => {
-                                    let detail = if !error.trim().is_empty() { error.as_str() } else { url.as_str() };
+                        for event in self.drain(engine).iter().filter_map(op_event) {
+                            match event {
+                                OpEvent::Crashed { tab: t } if t == tab => return Some(IpcResponse::err(page_op::TAB_CRASHED)),
+                                OpEvent::LoadFailedDetail { tab: t, url, error } if t == tab => {
+                                    let detail = if error.trim().is_empty() { url } else { error };
                                     return Some(IpcResponse::err(page_op::format_load_failed(detail)));
                                 }
-                                HeadlessOpEvent::LoadFailed { tab: t, url } if *t == tab => {
-                                    load_fail = Some(url.clone());
-                                }
+                                OpEvent::LoadFailed { tab: t, url } if t == tab => load_fail = Some(url.to_string()),
                                 _ => {}
                             }
                         }
@@ -1690,7 +1603,7 @@ impl HeadlessWorld {
                 if lointain_core::url::is_internal(&resolved) {
                     return Err("cannot open native lointain:// tab in headless mode".into());
                 }
-                // Headless has no background-tab window UI (Intentional #3) and returns synchronously (Drift 20).
+                // Headless has no background-tab window UI and returns synchronously.
                 let id = self.alloc_tab(resolved.clone(), true);
                 engine.send(Command::CreateTab { tab: TabId(id).into(), url: resolved, jar: 0 });
                 Ok(IpcResponse::ok(self.tab_info(id)))

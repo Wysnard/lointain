@@ -25,63 +25,63 @@
  },
  {
   "file": "crates/app/src/state/events.rs",
-  "find": "if let Some(t) = self.b.tab_mut(id) {\n                    t.loading = loading;\n                }\n                crate::ipc::on_loading(self, id, loading);",
-  "replace": "if let Some(t) = self.b.tab_mut(id) {\n                    t.loading = loading;\n                }",
+  "find": "crate::ipc::on_page_event(self, OpEvent::Loading { tab: id.0, loading });",
+  "replace": "let _ = loading;",
   "why": "live State::on_engine stops forwarding Event::Loading to ipc"
  },
  {
   "file": "crates/app/src/state/events.rs",
-  "find": "crate::ipc::on_load_failed(self, id, &err_label);",
+  "find": "crate::ipc::on_page_event(self, OpEvent::LoadFailed { tab: id.0, url: &err_label });",
   "replace": "let _ = &err_label;",
   "why": "live State::on_engine stops forwarding LoadFailed to ipc"
  },
  {
   "file": "crates/app/src/state/events.rs",
-  "find": "crate::ipc::on_load_failed_detail(self, id, &url, code, &error);",
-  "replace": "let _ = (id, &url, code, &error);",
+  "find": "crate::ipc::on_page_event(self, OpEvent::LoadFailedDetail { tab: id.0, url: &url, error: &error });",
+  "replace": "let _ = (&url, &error);",
   "why": "live State::on_engine stops forwarding LoadFailedDetail to ipc"
  },
  {
   "file": "crates/app/src/state/events.rs",
-  "find": "crate::ipc::on_crashed(self, id);",
+  "find": "crate::ipc::on_page_event(self, OpEvent::Crashed { tab: id.0 });",
   "replace": "let _ = id;",
   "why": "live State::on_engine stops forwarding Crashed to ipc"
  },
  {
   "file": "crates/app/src/page_lifecycle.rs",
-  "find": "crate::ipc::on_closed(self, id.0);",
-  "replace": "let _ = id.0;",
+  "find": "crate::ipc::on_page_event(self, OpEvent::Closed { tab: id.0 });",
+  "replace": "let _ = id;",
   "why": "live State::forget_tab stops failing person ops on tab close"
  },
  {
   "file": "crates/app/src/cli.rs",
-  "find": "tab.url = u;",
-  "replace": "let _ = u;",
-  "why": "HeadlessWorld::drain_into drops Event::Url redirect updates"
+  "find": "Event::Url(_, url) => (t.url, t.pending_url) = (url.clone(), None),",
+  "replace": "Event::Url(..) => {}",
+  "why": "HeadlessWorld::drain drops Event::Url redirect updates"
  },
  {
   "file": "crates/app/src/cli.rs",
-  "find": "let id = self.alloc_tab(url.clone(), foreground);\n                    engine.send(Command::CreateTab { tab: TabId(id).into(), url, jar: 0 });",
+  "find": "let id = self.alloc_tab(url.clone(), *foreground);\n                    engine.send(Command::CreateTab { tab: TabId(id).into(), url: url.clone(), jar: 0 });",
   "replace": "let _ = (url, foreground);",
-  "why": "HeadlessWorld::drain_into drops Event::OpenTab (Drift 18)"
+  "why": "HeadlessWorld::drain drops Event::OpenTab"
  },
  {
   "file": "crates/app/src/cli.rs",
-  "find": "q.push(HeadlessOpEvent::LoadFailedDetail { tab, url, error });",
-  "replace": "let _ = (q, tab, url, error);",
-  "why": "HeadlessWorld::drain_into drops LoadFailedDetail (Drift 19)"
+  "find": "Event::LoadFailedDetail { tab, url, error, .. } => OpEvent::LoadFailedDetail { tab: tab.tab()?.0, url, error },",
+  "replace": "Event::LoadFailedDetail { .. } => return None,",
+  "why": "HeadlessWorld::drain drops LoadFailedDetail"
  },
  {
   "file": "crates/app/src/cli.rs",
-  "find": "q.push(HeadlessOpEvent::Crashed { tab });",
-  "replace": "let _ = (q, tab);",
-  "why": "HeadlessWorld::drain_into drops Crashed (Drift 19)"
+  "find": "Event::Crashed(tab) => OpEvent::Crashed { tab: tab.tab()?.0 },",
+  "replace": "Event::Crashed(_) => return None,",
+  "why": "HeadlessWorld::drain drops Crashed"
  },
  {
   "file": "crates/app/src/cli.rs",
-  "find": "q.push(HeadlessOpEvent::Closed { tab });",
-  "replace": "let _ = (q, tab);",
-  "why": "HeadlessWorld::drain_into drops Closed (Drift 19)"
+  "find": "Event::Closed(tab) => OpEvent::Closed { tab: tab.tab()?.0 },",
+  "replace": "Event::Closed(_) => return None,",
+  "why": "HeadlessWorld::drain drops Closed"
  },
  {
   "file": "crates/app/src/cli.rs",
@@ -105,61 +105,61 @@
   "file": "crates/app/src/cli.rs",
   "find": "if private {\n                    return Err(\"private browsing is not supported in headless mode\".into());",
   "replace": "if false && private {\n                    return Err(\"private browsing is not supported in headless mode\".into());",
-  "why": "HeadlessWorld Open silently drops private=true (Drift 15)"
+  "why": "HeadlessWorld Open silently drops private=true"
  },
  {
   "file": "crates/app/src/cli.rs",
   "find": "Some(name) => Err(format!(\"space '{name}' not found\")),",
   "replace": "Some(_) => Ok(()),",
-  "why": "HeadlessWorld validate_space silently ignores unknown space (Drift 14)"
+  "why": "HeadlessWorld validate_space silently ignores unknown space"
  },
  {
   "file": "crates/app/src/cli.rs",
   "find": "page_op::check_automatable_tab(&t.url)?;",
   "replace": "let _ = &t.url;",
-  "why": "HeadlessWorld page_tab stops rejecting native lointain:// tabs (Drift 17)"
+  "why": "HeadlessWorld page_tab stops rejecting native lointain:// tabs"
  },
  {
   "file": "crates/app/src/page_lifecycle.rs",
-  "find": "crate::ipc::on_slept(self, id.0);",
-  "replace": "let _ = id.0;",
-  "why": "live State::sleep_live_page stops failing in-flight ops with retry hint (F4)"
+  "find": "crate::ipc::on_page_event(self, OpEvent::Slept { tab: id.0 });",
+  "replace": "let _ = id;",
+  "why": "live State::sleep_live_page stops failing in-flight ops with retry hint"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "if s.pages.recovery(id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {",
   "replace": "if false && s.pages.recovery(id).is_some_and(|r| r.kind == crate::recovery::RecoveryKind::Crashed) {",
-  "why": "live target_engine_tab stops refusing page ops on already-crashed tab (F2)"
+  "why": "live target_engine_tab stops refusing page ops on already-crashed tab"
  },
  {
   "file": "crates/app/src/cli.rs",
   "find": "if t.crashed {\n                return Err(page_op::TAB_CRASHED.into());",
   "replace": "if false && t.crashed {\n                return Err(page_op::TAB_CRASHED.into());",
-  "why": "HeadlessWorld page_tab stops refusing page ops on already-crashed tab (F2)"
+  "why": "HeadlessWorld page_tab stops refusing page ops on already-crashed tab"
  },
  {
   "file": "crates/app/src/state/events.rs",
   "find": "if self.is_stale_load_failure(id, &url) {",
   "replace": "if !self.has_live_page(id) {",
-  "why": "live LoadFailedDetail skips stale-failure check and fails active goto B (F5)"
+  "why": "live LoadFailedDetail skips stale-failure check and fails active goto B"
  },
  {
   "file": "crates/app/src/cli.rs",
   "find": "            private: false,\n            crashed: t.crashed,",
   "replace": "            private: false,\n            crashed: false,",
-  "why": "HeadlessWorld tab_info drops crashed flag (R2 F7)"
+  "why": "HeadlessWorld tab_info drops crashed flag"
  },
  {
   "file": "crates/app/src/ipc.rs",
   "find": "let timeout_override = OP_TIMEOUT.get();",
   "replace": "let timeout_override = None;",
-  "why": "live start_page_op_raw ignores WithTimeout override (R2 F2)"
+  "why": "live start_page_op_raw ignores WithTimeout override"
  },
  {
   "file": "crates/app/src/cli.rs",
   "find": "IpcRequest::WithTimeout { timeout_ms, req } => self.respond(engine, turn, *req, Some(timeout_ms)),",
   "replace": "IpcRequest::WithTimeout { timeout_ms: _, req } => self.respond(engine, turn, *req, None),",
-  "why": "headless respond drops WithTimeout override (R2 F2)"
+  "why": "headless respond drops WithTimeout override"
  },
  {
   "file": "crates/app/src/cli.rs",

@@ -1,16 +1,6 @@
-//! Characterization tests for live (`crates/app/src/ipc.rs`) and headless
-//! (`crates/app/src/cli.rs` `HeadlessWorld`) page automation, explicit live-vs-headless drift
-//! points, and agent security / authorization / revalidation / egress invariants.
-//!
-//! Added in Track D (PR D1) with zero production behavior changes.
-//!
-//! **Single source of truth for the D2 drift table (20 accidental + 6 intentional) and D3 security
-//! gaps (`G1`–`G7`):** `docs/agents/page-automation-d2-d3-plan.md`.
-//!
-//! Run just this suite (~2.5 s):
-//! - `cargo test -p lointain --features tooling --test engine_replay -- page_automation::`
-//! - `cargo test -p lointain --features tooling --test engine_replay -- page_automation::drift_`
-//! - `cargo test -p lointain-core --lib page_sanitize::`
+//! What a page command sends to Chromium and answers, in the live app (`crates/app/src/ipc.rs`) and the
+//! hidden one (`crates/app/src/cli.rs`, `HeadlessWorld`), and what stops an agent's (`security_`). The
+//! steps themselves are proven in `crates/core/src/page_op.rs`.
 
 use lointain_engine::PageKey;
 use lointain_engine::tab_page;
@@ -1080,8 +1070,6 @@ fn headless_eval_snapshot_text_scroll_screenshot_and_lifecycle_commands() {
 }
 
 // ---- Section C: Live vs Headless Parity Assertions (Unified Drifts 1–11) ------------------------
-// All 20 former accidental drifts (one standalone parity test per drift) plus the 6 preserved
-// intentional environment differences. Disposition table: `docs/agents/page-automation-d2-d3-plan.md`.
 
 /// Drift 1 [unified]: `Click` metadata (`was`/`marked`) & missing `x`/`y` (`null`) match across live and headless.
 #[test]

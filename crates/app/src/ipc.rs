@@ -518,8 +518,7 @@ pub fn send_request_watched_typed(
 
 /// Origin/URL pin and caller state carried by an active bar-task `Click` or `Type` page operation
 /// so `ClickResolve` (before `Input.dispatchMouseEvent`), `TypeFocus` (before `Input.insertText`),
-/// and `TypeInsert`/`StateReadback` (before `Enter`) re-verify pinning (closing G4 + post-weigh
-/// Click drift) and caller liveness.
+/// and `TypeInsert`/`StateReadback` (before `Enter`) re-verify pinning (a click's whole address too) and caller liveness.
 struct ActionGuard {
     fid: lointain_core::FolderId,
     pin: TypeOriginPin,
@@ -956,7 +955,7 @@ fn apply_page_effects(
                 // the page it was sent to, and the one it ends on.
                 // Re-taint on completion for every read op (`Text`, `Screenshot`, `Snapshot`),
                 // including error/exception answers (a thrown JS exception can carry page text),
-                // when the tab moved to a different origin since dispatch (G2). A snapshot also
+                // when the tab moved to a different origin since dispatch. A snapshot also
                 // names the page it read, and that one is looked at again even on the same origin:
                 // the page may have signed in while it was being read.
                 if let Some(r) = read_run
@@ -1110,9 +1109,9 @@ fn step_page_active(
     (active, wake)
 }
 
-/// Forwards an engine event to every in-flight [`ActiveOp::Page`]. A press still being weighed or
-/// asked about ends with its page too, and so does its question: nothing would come of a yes.
-fn dispatch_page_event(s: &mut State, event: OpEvent<'_>) {
+/// Forwards what happened to a page to every in-flight [`ActiveOp::Page`]. A press still being weighed
+/// or asked about ends with its page too, and so does its question: nothing would come of a yes.
+pub fn on_page_event(s: &mut State, event: OpEvent<'_>) {
     if !HAS_ACTIVE_OPS.get() {
         return;
     }
@@ -1173,41 +1172,6 @@ fn superseded_url(s: &State, id: TabId) -> Option<String> {
     s.pages.pending(id).map(str::to_string).or_else(|| s.b.tab(id).map(|t| t.url.clone()))
 }
 
-/// Called from `State::on_engine` when `Event::Loading` arrives (after `tab.loading` is updated).
-pub fn on_loading(s: &mut State, id: TabId, loading: bool) {
-    dispatch_page_event(s, OpEvent::Loading { tab: id.0, loading });
-}
-
-/// Called from `State::on_engine` when `Event::LoadFailed` arrives.
-pub fn on_load_failed(s: &mut State, id: TabId, url: &str) {
-    dispatch_page_event(s, OpEvent::LoadFailed { tab: id.0, url });
-}
-
-/// Called from `State::on_engine` when `Event::LoadFailedDetail` arrives.
-pub fn on_load_failed_detail(s: &mut State, id: TabId, url: &str, code: i32, error: &str) {
-    if code != 0 && lointain_engine::is_ignored_load_error(code, error) {
-        return;
-    }
-    dispatch_page_event(s, OpEvent::LoadFailedDetail { tab: id.0, url, error });
-}
-
-/// Called from `State::on_engine` when `Event::Crashed` arrives.
-pub fn on_crashed(s: &mut State, id: TabId) {
-    dispatch_page_event(s, OpEvent::Crashed { tab: id.0 });
-}
-
-/// Called from `State::forget_tab` whenever a tab's page closes (Cmd+W, tab X, Space delete,
-/// End Private, folder close, IPC `Close`, or `Event::Closed` via `close_for_good`).
-pub fn on_closed(s: &mut State, tab: u64) {
-    dispatch_page_event(s, OpEvent::Closed { tab });
-}
-
-/// Called from `sleep::put_to_sleep` when a tab's Chromium page is released (sleeping or rehomed
-/// to another cookie jar) while the tab itself remains open.
-pub fn on_slept(s: &mut State, tab: u64) {
-    dispatch_page_event(s, OpEvent::Slept { tab });
-}
-
 /// Asks the page what an agent's press would do.
 #[allow(clippy::too_many_arguments)]
 fn weigh_op(
@@ -1231,7 +1195,7 @@ fn weigh_op(
 }
 
 /// Applies the pure [`agent_policy::decide_weigh`] decision for an agent `Click` or
-/// `Type { submit: true }`: enforces caller liveness (G5), mid-weigh `Type` origin pinning (G4),
+/// `Type { submit: true }`: enforces caller liveness, mid-weigh `Type` origin pinning,
 /// strict target parsing, cross-origin link egress, and post-approval risk revalidation.
 #[allow(clippy::too_many_arguments)]
 fn weighed(
@@ -1374,7 +1338,7 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
             return;
         }
         match op {
-            // The agent stopped waiting (including during Weigh — G5): drop cleanly so no action
+            // The agent stopped waiting (also while the press is weighed): drop cleanly so no action
             // executes behind its back and any `Asked` question comes off the desk.
             gone if gone.caller_gone() => {}
             ActiveOp::HeldEgress { answer, fid, egress_key, origin_pin, asked, req, caller, deadline, reply } => match answer.try_recv() {
@@ -1383,7 +1347,7 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
                 }
                 Ok(r) if is_yes(&r) => {
                     note_wake(Duration::from_millis(50));
-                    // For `Type`, re-check the tab's current origin before typing (M7 + G4): if the
+                    // For `Type`, re-check the tab's current origin before typing: if the
                     // tab navigated elsewhere while the question waited, re-hold or fail closed.
                     if let IpcRequest::Type { tab: Some(id), ref text, .. } = *req
                         && let Some(ref pin) = origin_pin
@@ -1525,7 +1489,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
             };
             let (fid, tab) = (auth.fid, auth.tab);
             let is_task = crate::agent_rows::is_task(s, fid);
-            // G3: Refuse disallowed bar-task commands (raw IPC `Press`) before logging or CDP.
+            // What a bar task may not do at all is refused before it is logged.
             if let Err(e) = agent_policy::check_task_allowed(&inner, is_task) {
                 let _ = reply.send(IpcResponse::err(e));
                 return false;
@@ -1548,7 +1512,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                 }
                 crate::agent_rows::note(s, fid, tab, verb, tx.clock());
             }
-            // G2: Track read origins (and probe HttpOnly session cookies) on every read op
+            // Track read origins (and probe HttpOnly session cookies) on every read op
             // (`Text`, `Snapshot`, `Screenshot`; a bar task's `Eval` was refused above).
             if is_task
                 && agent_policy::is_agent_read(&inner)
@@ -1570,7 +1534,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                         let _ = reply.send(IpcResponse::err("usage: lointain folders open <url> --token TOKEN: the address is empty"));
                         return false;
                     }
-                    // G1: Reject dangerous explicit schemes before `resolve_url`.
+                    // Reject dangerous explicit schemes before `resolve_url`.
                     let nav_url = match agent_policy::resolve_agent_url_normalized(&url, &s.config().search.url) {
                         Ok(u) => u,
                         Err(e) => {
@@ -1594,7 +1558,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                 IpcRequest::Folder { cmd } => finish_agent_folder(s, fid, cmd, tx.clock(), reply),
                 IpcRequest::Goto { tab: Some(id), url, timeout_ms } => {
                     let _serving = Serving::start(tag);
-                    // G1: Reject dangerous explicit schemes before `resolve_url`.
+                    // Reject dangerous explicit schemes before `resolve_url`.
                     let nav_url = match agent_policy::resolve_agent_url_normalized(&url, &s.config().search.url) {
                         Ok(u) => u,
                         Err(e) => {
@@ -1617,7 +1581,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                 }
                 // Typing into a field on a different origin after reading a sensitive origin can leak
                 // via `oninput` even without `submit`; pin `expected_origin` through HeldEgress,
-                // Weigh, TypeFocus, TypeInsert, and StateReadback (G4).
+                // Weigh, TypeFocus, TypeInsert, and StateReadback.
                 IpcRequest::Type { tab: Some(id), target, text, clear, submit } if is_task => {
                     let _serving = Serving::start(tag);
                     if target_engine_tab(s, Some(id), &reply).is_none() {
@@ -1908,11 +1872,7 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
                 match s.b.close_space(sid) {
                     Ok(closed) => {
                         for &t in &closed {
-                            s.toast.clear_source(lointain_core::toast::ToastSource::Tab(t.0));
-                            if s.pages.is_live(t) {
-                                s.engine.send(Command::CloseTab(t.into()));
-                            }
-                            s.forget_tab(t, false);
+                            s.close_and_forget_tab(t, false);
                         }
                         if let Some(jar) = jar {
                             s.let_jar_go(jar);
@@ -2095,7 +2055,7 @@ fn agent_folder(s: &mut State, fid: lointain_core::FolderId, cmd: FolderCmd, clo
             if url.trim().is_empty() {
                 return (IpcResponse::err("usage: lointain folders open <url> --token TOKEN: the address is empty"), false);
             }
-            // G1: Reject dangerous explicit schemes before `resolve_url` and enforce `may_visit`.
+            // Reject dangerous explicit schemes before `resolve_url` and enforce `may_visit`.
             let resolved = match agent_policy::resolve_agent_url(&url, &s.config().search.url) {
                 Ok(u) => u,
                 Err(e) => return (IpcResponse::err(e), false),
