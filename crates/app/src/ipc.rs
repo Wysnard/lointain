@@ -516,17 +516,44 @@ pub fn send_request_watched_typed(
 
 // ---- In-flight async page operations (CDP / Goto / Wait) -------------------------------------
 
-/// Origin/URL pin and caller state carried by an active bar-task `Click` or `Type` page operation
-/// so `ClickResolve` (before `Input.dispatchMouseEvent`), `TypeFocus` (before `Input.insertText`),
-/// and `TypeInsert`/`StateReadback` (before `Enter`) re-verify pinning (a click's whole address too) and caller liveness.
-struct ActionGuard {
+/// A bar task's command on its way past the checks, and whom to answer.
+struct AgentCommand {
     fid: lointain_core::FolderId,
-    pin: TypeOriginPin,
     req: Box<IpcRequest>,
-    caller: Arc<AtomicBool>,
+    /// The page a typing was meant for when it came in.
+    origin_pin: Option<TypeOriginPin>,
+    /// The person's yes to where a link leads. The command owns it, so it ends with the command.
+    approval: Option<LinkApproval>,
     /// The person said yes somewhere on the way here: to the press, or to where its words or link go.
     agreed: bool,
-    /// They typed something after that ([`person_spoke`]).
+    caller: Arc<AtomicBool>,
+    reply: mpsc::Sender<IpcResponse>,
+}
+
+impl AgentCommand {
+    /// `req` of the run of `fid`, from whoever asks right now.
+    fn new(fid: lointain_core::FolderId, req: IpcRequest, origin_pin: Option<TypeOriginPin>, reply: mpsc::Sender<IpcResponse>) -> Self {
+        let caller = CALLER.with(|c| c.borrow().clone()).unwrap_or_default();
+        Self { fid, req: Box::new(req), origin_pin, approval: None, agreed: false, caller, reply }
+    }
+
+    fn refuse(self, why: impl Into<String>) {
+        let _ = self.reply.send(IpcResponse::err(why));
+    }
+
+    /// Refused once the page was looked at for it ([`note_refused_press`]).
+    fn refuse_press(self, s: &mut State, why: impl Into<String>) {
+        note_refused_press(s, self.fid, &self.req);
+        self.refuse(why);
+    }
+}
+
+/// What holds a weighed `Click` or `Type` to its page before each step (the mouse, the text, Enter):
+/// the address it was weighed at, and that whoever asked still waits.
+struct ActionGuard {
+    cmd: AgentCommand,
+    pin: TypeOriginPin,
+    /// The person typed something after their yes ([`person_spoke`]).
     spoken: bool,
 }
 
@@ -554,48 +581,27 @@ enum ActiveOp {
         caller: Option<Arc<AtomicBool>>,
         reply: mpsc::Sender<IpcResponse>,
     },
-    /// An agent is about to press something: the page is asked what it is.
-    /// `yes`: what the person said yes to, when it is asked again before the press they allowed.
-    /// `approval`: their yes to where the link leads. The op owns it, so it ends with the op.
-    Weigh {
-        cdp_id: u64,
-        fid: lointain_core::FolderId,
-        req: Box<IpcRequest>,
-        origin_pin: Option<TypeOriginPin>,
-        approval: Option<LinkApproval>,
-        yes: Option<HeldPress>,
-        /// As in [`ActionGuard`].
-        agreed: bool,
-        caller: Arc<AtomicBool>,
-        deadline: Instant,
-        reply: mpsc::Sender<IpcResponse>,
-    },
+    /// An agent's command that is not made yet.
+    Agent { cmd: AgentCommand, stage: Stage, deadline: Instant },
+}
+
+/// What an agent's command waits for before it is made.
+enum Stage {
+    /// The page is asked what the press would do. `yes`: what the person said yes to, when it is
+    /// asked again before the press they allowed.
+    Weigh { cdp_id: u64, yes: Option<HeldPress> },
     /// The press waits for the person's yes (`agent_rows::hold`). It has no time of its own: the
     /// question has.
-    Held {
-        answer: mpsc::Receiver<IpcResponse>,
-        fid: lointain_core::FolderId,
-        what: HeldPress,
-        origin_pin: Option<TypeOriginPin>,
-        approval: Option<LinkApproval>,
-        asked: Asked,
-        req: Box<IpcRequest>,
-        caller: Arc<AtomicBool>,
-        deadline: Instant,
-        reply: mpsc::Sender<IpcResponse>,
-    },
-    /// A cross-origin outbound data transfer waits for the person's yes (`agent_egress`).
-    HeldEgress {
-        answer: mpsc::Receiver<IpcResponse>,
-        fid: lointain_core::FolderId,
-        egress_key: String,
-        origin_pin: Option<TypeOriginPin>,
-        asked: Asked,
-        req: Box<IpcRequest>,
-        caller: Arc<AtomicBool>,
-        deadline: Instant,
-        reply: mpsc::Sender<IpcResponse>,
-    },
+    Held { answer: mpsc::Receiver<IpcResponse>, what: HeldPress, _asked: Asked },
+    /// What goes to another site waits for the person's yes (`agent_egress`).
+    HeldEgress { answer: mpsc::Receiver<IpcResponse>, key: String, _asked: Asked },
+}
+
+impl Stage {
+    /// Whether the page was looked at for `req` already, so that even a refusal says something of it.
+    fn looked_at(&self, req: &IpcRequest) -> bool {
+        !matches!(self, Stage::HeldEgress { .. }) || matches!(req, IpcRequest::Click { .. })
+    }
 }
 
 /// The question a held press waits on. When the press goes (its tab closed, its run or its agent
@@ -612,9 +618,7 @@ impl ActiveOp {
     fn deadline(&self) -> Instant {
         match self {
             ActiveOp::Page { op, origin, .. } => *origin + Duration::from_millis(op.deadline_ms()),
-            ActiveOp::Weigh { deadline, .. }
-            | ActiveOp::Held { deadline, .. }
-            | ActiveOp::HeldEgress { deadline, .. } => *deadline,
+            ActiveOp::Agent { deadline, .. } => *deadline,
         }
     }
 
@@ -622,23 +626,17 @@ impl ActiveOp {
     fn caller_gone(&self) -> bool {
         match self {
             ActiveOp::Page { caller, .. } => caller.as_ref(),
-            ActiveOp::Weigh { caller, .. } | ActiveOp::Held { caller, .. } | ActiveOp::HeldEgress { caller, .. } => Some(caller),
+            ActiveOp::Agent { cmd, .. } => Some(&cmd.caller),
         }
         .is_some_and(|gone| gone.load(Ordering::Acquire))
     }
 
-    fn reply_timeout(self) {
-        self.reply_err(lointain_core::cli::PAGE_TIMEOUT);
-    }
-
     fn reply_err(self, msg: &str) {
         match self {
-            ActiveOp::Page { reply, .. }
-            | ActiveOp::Weigh { reply, .. }
-            | ActiveOp::Held { reply, .. }
-            | ActiveOp::HeldEgress { reply, .. } => {
+            ActiveOp::Page { reply, .. } => {
                 let _ = reply.send(IpcResponse::err(msg));
             }
+            ActiveOp::Agent { cmd, .. } => cmd.refuse(msg),
         }
     }
 }
@@ -790,55 +788,47 @@ pub fn person_spoke(s: &mut State, fid: lointain_core::FolderId) {
     step_ops(|op, next_ops| match op {
         // Words sent there would reach nobody, and be lost.
         gone if gone.caller_gone() => {}
-        ActiveOp::Weigh { fid: on, agreed: true, req, reply, .. } if on == fid => {
-            note_refused_press(s, fid, &req);
-            reply_spoken(s, fid, not_done, &reply);
+        ActiveOp::Agent { mut cmd, mut stage, deadline } if cmd.fid == fid => {
+            let ends = match &mut stage {
+                Stage::Weigh { .. } => cmd.agreed,
+                Stage::HeldEgress { answer, .. } => yes_waits(answer),
+                // Or an earlier yes, to where the words go: it was asked before the press was.
+                Stage::Held { answer, .. } => yes_waits(answer) || types_elsewhere(s, &cmd),
+            };
+            if !ends {
+                // One to where a link leads is asked for again.
+                cmd.approval = None;
+                next_ops.push(ActiveOp::Agent { cmd, stage, deadline });
+                return;
+            }
+            if stage.looked_at(&cmd.req) {
+                note_refused_press(s, fid, &cmd.req);
+            }
+            reply_spoken(s, fid, not_done, &cmd.reply);
         }
-        ActiveOp::Held { answer, fid: on, what, origin_pin, asked, req, caller, deadline, reply, .. } if on == fid => match unless_yes(answer) {
-            // An earlier yes, to where the words go: it was asked before the press was.
-            Some(_) if let IpcRequest::Type { tab: Some(id), text, .. } = &*req
-                && let Some(url) = s.b.tab(TabId(*id)).map(|t| t.url.clone())
-                && agent_policy::check_type_egress(s.runs.egress(fid), &url, text).is_some() =>
-            {
-                note_refused_press(s, fid, &req);
-                reply_spoken(s, fid, not_done, &reply);
-            }
-            // One to where the link leads is asked for again.
-            Some(answer) => next_ops.push(ActiveOp::Held { answer, fid, what, origin_pin, approval: None, asked, req, caller, deadline, reply }),
-            None => {
-                note_refused_press(s, fid, &req);
-                reply_spoken(s, fid, not_done, &reply);
-            }
-        },
-        ActiveOp::HeldEgress { answer, fid: on, egress_key, origin_pin, asked, req, caller, deadline, reply } if on == fid => match unless_yes(answer) {
-            Some(answer) => next_ops.push(ActiveOp::HeldEgress { answer, fid, egress_key, origin_pin, asked, req, caller, deadline, reply }),
-            None => {
-                if matches!(*req, IpcRequest::Click { .. }) {
-                    note_refused_press(s, fid, &req);
-                }
-                reply_spoken(s, fid, not_done, &reply);
-            }
-        },
         // Under way in the page: looked at where the next step would act.
-        ActiveOp::Page { op, origin, read_run, action_guard: Some(mut g), caller, reply } if g.fid == fid => {
-            g.spoken |= g.agreed;
+        ActiveOp::Page { op, origin, read_run, action_guard: Some(mut g), caller, reply } if g.cmd.fid == fid => {
+            g.spoken |= g.cmd.agreed;
             next_ops.push(ActiveOp::Page { op, origin, read_run, action_guard: Some(g), caller, reply });
         }
         other => next_ops.push(other),
     });
 }
 
-/// `answer`, unless a yes waits in it that no frame has acted on yet.
-fn unless_yes(answer: mpsc::Receiver<IpcResponse>) -> Option<mpsc::Receiver<IpcResponse>> {
-    match answer.try_recv() {
-        Ok(resp) if is_yes(&resp) => None,
-        Ok(resp) => {
-            let (tell, again) = mpsc::channel();
-            let _ = tell.send(resp);
-            Some(again)
-        }
-        Err(_) => Some(answer),
-    }
+/// Whether a yes waits in `answer` that no frame has acted on yet. Any other answer stays there.
+fn yes_waits(answer: &mut mpsc::Receiver<IpcResponse>) -> bool {
+    let Ok(resp) = answer.try_recv() else { return false };
+    let yes = is_yes(&resp);
+    let (tell, again) = mpsc::channel();
+    let _ = tell.send(resp);
+    *answer = again;
+    yes
+}
+
+/// Whether what `cmd` types would go to another site than what its run has read.
+fn types_elsewhere(s: &State, cmd: &AgentCommand) -> bool {
+    let IpcRequest::Type { tab: Some(id), text, .. } = &*cmd.req else { return false };
+    s.b.tab(TabId(*id)).is_some_and(|t| agent_policy::check_type_egress(s.runs.egress(cmd.fid), &t.url, text).is_some())
 }
 
 fn is_yes(resp: &IpcResponse) -> bool {
@@ -1053,7 +1043,7 @@ fn step_page_active(
         && let Some(guard) = action_guard.take()
     {
         let current_url = s.b.tab(TabId(op.tab())).map(|t| t.url.clone()).unwrap_or_default();
-        let text = match &*guard.req {
+        let text = match &*guard.cmd.req {
             IpcRequest::Type { text, .. } => Some(text.as_str()),
             _ => None,
         };
@@ -1065,9 +1055,9 @@ fn step_page_active(
             &current_url,
             s.pages.pending(TabId(op.tab())),
             text,
-            guard.caller.load(Ordering::Acquire),
+            guard.cmd.caller.load(Ordering::Acquire),
             click_already_done,
-            s.runs.egress(guard.fid),
+            s.runs.egress(guard.cmd.fid),
         ) {
             ActionGuardDecision::Proceed => agent_policy::check_answer_address(stage, &guard.pin, op.answer_address(ok, result).as_deref()),
             no => no,
@@ -1082,20 +1072,20 @@ fn step_page_active(
                 action_guard = Some(guard);
             }
             ActionGuardDecision::Rehold { hold, new_pin } => {
-                let held = hold_egress_op(s, guard.fid, hold, Some(new_pin), guard.req, guard.caller, reply);
+                let held = hold_egress_op(s, AgentCommand { origin_pin: Some(new_pin), ..guard.cmd }, hold);
                 return (Some(held), Some(Duration::from_millis(50)));
             }
             ActionGuardDecision::FailClosed(msg) => {
                 // Refusing here says the press got this far, so the element was there: the page it
                 // was found on is read, and so is the one the tab shows now.
                 if let Some(Tag { token, .. }) = SERVING.with(|r| r.borrow().clone()) {
-                    note_agent_read_url(s, guard.fid, TabId(op.tab()), &token, &guard.pin.expected_url);
+                    note_agent_read_url(s, guard.cmd.fid, TabId(op.tab()), &token, &guard.pin.expected_url);
                 }
-                note_refused_press(s, guard.fid, &guard.req);
                 if guard.spoken {
-                    reply_spoken(s, guard.fid, msg, &reply);
+                    note_refused_press(s, guard.cmd.fid, &guard.cmd.req);
+                    reply_spoken(s, guard.cmd.fid, msg, &reply);
                 } else {
-                    let _ = reply.send(IpcResponse::err(msg));
+                    guard.cmd.refuse_press(s, msg);
                 }
                 return (None, None);
             }
@@ -1123,12 +1113,7 @@ pub fn on_page_event(s: &mut State, event: OpEvent<'_>) {
                 next_ops.push(next);
             }
         }
-        ActiveOp::Weigh { fid, req, reply, .. } | ActiveOp::Held { fid, req, reply, .. } | ActiveOp::HeldEgress { fid, req, reply, .. }
-            if page_gone(&req, event).is_some() =>
-        {
-            note_refused_press(s, fid, &req);
-            let _ = reply.send(IpcResponse::err(page_gone(&req, event).unwrap_or_default()));
-        }
+        ActiveOp::Agent { cmd, .. } if let Some(why) = page_gone(&cmd.req, event) => cmd.refuse_press(s, why),
         other => next_ops.push(other),
     });
 }
@@ -1152,10 +1137,8 @@ pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
     drop_lapsed_ops(s);
     let now = Instant::now();
     step_ops(|op, next_ops| match op {
-        ActiveOp::Weigh { cdp_id, fid, req, origin_pin, approval, yes, agreed, caller, reply, .. } if cdp_id == id => {
-            if let Some(next) = weighed(s, fid, req, origin_pin, approval, resolved_target(ok, result), yes, agreed, caller, reply) {
-                next_ops.push(next);
-            }
+        ActiveOp::Agent { cmd, stage: Stage::Weigh { cdp_id, yes }, .. } if cdp_id == id => {
+            next_ops.extend(weighed(s, cmd, resolved_target(ok, result), yes));
         }
         ActiveOp::Page { op, origin, read_run, action_guard, caller, reply } => {
             if let (Some(next), _) = step_page_active(s, op, origin, read_run, action_guard, caller, reply, OpEvent::CdpResult { id, ok, result }, now) {
@@ -1173,57 +1156,32 @@ fn superseded_url(s: &State, id: TabId) -> Option<String> {
 }
 
 /// Asks the page what an agent's press would do.
-#[allow(clippy::too_many_arguments)]
-fn weigh_op(
-    s: &mut State,
-    fid: lointain_core::FolderId,
-    req: Box<IpcRequest>,
-    origin_pin: Option<TypeOriginPin>,
-    approval: Option<LinkApproval>,
-    yes: Option<HeldPress>,
-    agreed: bool,
-    caller: Arc<AtomicBool>,
-    reply: mpsc::Sender<IpcResponse>,
-) -> ActiveOp {
-    let (tab, target, submit) = match &*req {
+fn weigh_op(s: &mut State, cmd: AgentCommand, yes: Option<HeldPress>) -> ActiveOp {
+    let (tab, target, submit) = match &*cmd.req {
         IpcRequest::Click { tab: Some(t), target } => (*t, target, false),
         IpcRequest::Type { tab: Some(t), target, .. } => (*t, target, true),
         other => unreachable!("only a click or a typing is weighed: {other:?}"),
     };
     let cdp_id = send_eval_cdp(s.engine.as_mut(), tab, &lointain_core::cli::weigh_target_js(target, submit));
-    ActiveOp::Weigh { cdp_id, fid, req, origin_pin, approval, yes, agreed, caller, deadline: Instant::now() + Duration::from_secs(15), reply }
+    ActiveOp::Agent { cmd, stage: Stage::Weigh { cdp_id, yes }, deadline: Instant::now() + Duration::from_secs(15) }
 }
 
 /// Applies the pure [`agent_policy::decide_weigh`] decision for an agent `Click` or
 /// `Type { submit: true }`: enforces caller liveness, mid-weigh `Type` origin pinning,
 /// strict target parsing, cross-origin link egress, and post-approval risk revalidation.
-#[allow(clippy::too_many_arguments)]
-fn weighed(
-    s: &mut State,
-    fid: lointain_core::FolderId,
-    req: Box<IpcRequest>,
-    origin_pin: Option<TypeOriginPin>,
-    approval: Option<LinkApproval>,
-    said: Result<serde_json::Value, String>,
-    yes: Option<HeldPress>,
-    agreed: bool,
-    caller: Arc<AtomicBool>,
-    reply: mpsc::Sender<IpcResponse>,
-) -> Option<ActiveOp> {
-    let tab = match &*req {
-        IpcRequest::Click { tab, .. } | IpcRequest::Type { tab, .. } => *tab,
-        _ => None,
+fn weighed(s: &mut State, cmd: AgentCommand, said: Result<serde_json::Value, String>, yes: Option<HeldPress>) -> Option<ActiveOp> {
+    let fid = cmd.fid;
+    let (tab, type_text) = match &*cmd.req {
+        IpcRequest::Click { tab, .. } => (*tab, None),
+        IpcRequest::Type { tab, text, .. } => (*tab, Some(text.as_str())),
+        _ => (None, None),
     };
     let current_url = tab.and_then(|t| s.b.tab(TabId(t))).map(|t| t.url.clone()).unwrap_or_default();
-    let type_text = match &*req {
-        IpcRequest::Type { text, .. } => Some(text.as_str()),
-        _ => None,
-    };
-    let type_context = origin_pin.as_ref().zip(type_text);
-    let egress = s.runs.egress(fid).map(|g| approval.as_ref().map_or_else(|| g.clone(), |a| a.seen_by(g)));
+    let type_context = cmd.origin_pin.as_ref().zip(type_text);
+    let egress = s.runs.egress(fid).map(|g| cmd.approval.as_ref().map_or_else(|| g.clone(), |a| a.seen_by(g)));
     let pending_url = tab.and_then(|t| s.pages.pending(TabId(t))).map(str::to_string);
     let decision = agent_policy::decide_weigh(
-        caller.load(Ordering::Acquire),
+        cmd.caller.load(Ordering::Acquire),
         said,
         current_url.clone(),
         pending_url.as_deref(),
@@ -1235,11 +1193,10 @@ fn weighed(
     match decision {
         WeighDecision::Cancelled => None,
         WeighDecision::FailClosed(msg) => {
-            note_refused_press(s, fid, &req);
-            let _ = reply.send(IpcResponse::err(msg));
+            cmd.refuse_press(s, msg);
             None
         }
-        WeighDecision::HoldEgress { hold, pin } => Some(hold_egress_op(s, fid, hold, pin, req, caller, reply)),
+        WeighDecision::HoldEgress { hold, pin } => Some(hold_egress_op(s, AgentCommand { origin_pin: pin, approval: None, ..cmd }, hold)),
         WeighDecision::HoldRisk { what, question, price } => {
             let (tell, answer) = mpsc::channel();
             let clock = s.agent_rows.now_ms as f64 / 1000.0;
@@ -1249,216 +1206,155 @@ fn weighed(
             } else if let (Some(price), Some(id)) = (price, s.agent_rows.desk.on(fid).map(|q| q.id)) {
                 s.agent_rows.desk.explain(fid, id, &price);
             }
-            Some(ActiveOp::Held {
-                answer,
-                fid,
-                what,
-                origin_pin,
-                approval,
-                asked,
-                req,
-                caller,
-                deadline: Instant::now() + Duration::from_secs(lointain_core::agent_row::MAX_WAIT_SECS + 5),
-                reply,
-            })
+            Some(asks_the_person(cmd, Stage::Held { answer, what, _asked: asked }))
         }
         WeighDecision::Proceed { approved, page } => {
             // The page that was weighed, and shown to the person, not the one the command came in on.
             let pin = TypeOriginPin::weighed(&current_url, page, approved);
-            let action_guard = Some(ActionGuard { fid, pin, req: req.clone(), caller, agreed: agreed || approved, spoken: false });
-            Some(press_op(s, *req, action_guard, reply))
+            Some(press_op(s, AgentCommand { agreed: cmd.agreed || approved, ..cmd }, pin))
         }
     }
 }
 
+fn asks_the_person(cmd: AgentCommand, stage: Stage) -> ActiveOp {
+    ActiveOp::Agent { cmd, stage, deadline: Instant::now() + Duration::from_secs(lointain_core::agent_row::MAX_WAIT_SECS + 5) }
+}
+
 /// Holds a cross-origin outbound data transfer for the person's confirmation.
-fn hold_egress_op(
-    s: &mut State,
-    fid: lointain_core::FolderId,
-    hold: lointain_core::agent_egress::EgressHold,
-    origin_pin: Option<TypeOriginPin>,
-    req: Box<IpcRequest>,
-    caller: Arc<AtomicBool>,
-    reply: mpsc::Sender<IpcResponse>,
-) -> ActiveOp {
+fn hold_egress_op(s: &mut State, cmd: AgentCommand, hold: lointain_core::agent_egress::EgressHold) -> ActiveOp {
     let (tell, answer) = mpsc::channel();
     let clock = s.agent_rows.now_ms as f64 / 1000.0;
     let asked = Asked(Arc::default());
-    if !crate::agent_rows::hold_send(s, fid, &hold.question, &hold.details, clock, tell.clone(), asked.0.clone()) {
+    if !crate::agent_rows::hold_send(s, cmd.fid, &hold.question, &hold.details, clock, tell.clone(), asked.0.clone()) {
         let _ = tell.send(IpcResponse::err("a question of yours is still open: wait for its answer first"));
     }
-    ActiveOp::HeldEgress {
-        answer,
-        fid,
-        egress_key: hold.key,
-        origin_pin,
-        asked,
-        req,
-        caller,
-        deadline: Instant::now() + Duration::from_secs(lointain_core::agent_row::MAX_WAIT_SECS + 5),
-        reply,
+    asks_the_person(cmd, Stage::HeldEgress { answer, key: hold.key, _asked: asked })
+}
+
+/// Starts a click or a typing that passed the policy gate, held to the page of `pin`.
+fn press_op(s: &mut State, cmd: AgentCommand, pin: TypeOriginPin) -> ActiveOp {
+    let Ok((Some(tab), page_req)) = PageRequest::try_from_ipc((*cmd.req).clone()) else {
+        unreachable!("only a click or a typing with a tab is weighed");
+    };
+    let (caller, reply) = (Some(cmd.caller.clone()), cmd.reply.clone());
+    let guard = ActionGuard { cmd, pin, spoken: false };
+    start_page_op_raw(s, tab, page_req, Some(guard), caller, reply).0.expect("Click and Type always start async PageOp")
+}
+
+/// The person let `cmd` send something to another site (`key`). The yes covers one transfer: `Open`,
+/// `Goto` and `Type` make theirs right here; a link click has the page to look at again first, so it
+/// takes the yes along ([`LinkApproval`]). Nothing is written into the run's guard.
+fn let_out(s: &mut State, tx: &mut Tx, mut cmd: AgentCommand, key: String) -> (Option<ActiveOp>, Option<Duration>) {
+    cmd.agreed = true;
+    // The tab may have gone elsewhere while the question waited: asked again, or refused.
+    if let IpcRequest::Type { tab: Some(id), text, .. } = &*cmd.req
+        && let Some(pin) = &cmd.origin_pin
+    {
+        let current_url = s.b.tab(TabId(*id)).map(|t| t.url.clone()).unwrap_or_default();
+        match agent_policy::check_type_origin_drift(pin, &current_url, text, s.runs.egress(cmd.fid)) {
+            OriginDrift::Unchanged => {}
+            OriginDrift::Rehold { hold, new_pin } => return (Some(hold_egress_op(s, AgentCommand { origin_pin: Some(new_pin), ..cmd }, hold)), None),
+            OriginDrift::FailClosed(msg) => {
+                cmd.refuse(msg);
+                return (None, None);
+            }
+        }
+    }
+    match &*cmd.req {
+        IpcRequest::Folder { cmd: folder } => {
+            let folder = folder.clone();
+            if finish_agent_folder(s, cmd.fid, folder, tx.clock(), cmd.reply) {
+                s.dirty = true;
+            }
+            (None, None)
+        }
+        &IpcRequest::Goto { tab: Some(id), ref url, timeout_ms } => {
+            let nav_url = match agent_policy::resolve_agent_url_normalized(url, &s.config().search.url) {
+                Ok(u) => u,
+                Err(e) => {
+                    cmd.refuse(e);
+                    return (None, None);
+                }
+            };
+            let prev_url = superseded_url(s, TabId(id));
+            navigate_out_of_view(s, TabId(id), &nav_url);
+            start_page_op_raw(s, id, PageRequest::Goto { timeout_ms, prev_url, target_url: Some(nav_url) }, None, Some(cmd.caller), cmd.reply)
+        }
+        IpcRequest::Click { .. } => {
+            cmd.approval = s.runs.egress(cmd.fid).map(|g| LinkApproval::new(key, g));
+            (Some(weigh_op(s, cmd, None)), None)
+        }
+        IpcRequest::Type { submit: true, .. } => (Some(weigh_op(s, cmd, None)), None),
+        IpcRequest::Type { .. } if let Some(pin) = cmd.origin_pin.clone() => (Some(press_op(s, cmd, pin)), None),
+        other => {
+            let why = format!("unexpected held egress request: {other:?}");
+            cmd.refuse(why);
+            (None, None)
+        }
     }
 }
 
-/// Starts a click or a typing that passed the policy gate.
-fn press_op(s: &mut State, req: IpcRequest, action_guard: Option<ActionGuard>, reply: mpsc::Sender<IpcResponse>) -> ActiveOp {
-    let Ok((Some(tab), page_req)) = PageRequest::try_from_ipc(req) else {
-        unreachable!("only a click or a typing with a tab is weighed");
-    };
-    let caller = action_guard.as_ref().map(|g| g.caller.clone());
-    start_page_op_raw(s, tab, page_req, action_guard, caller, reply).0.expect("Click and Type always start async PageOp")
+/// What the agent is told when the answer to its question is no yes. `not`: what was not done.
+fn no_yes(not: &str, answer: Result<IpcResponse, mpsc::TryRecvError>) -> String {
+    match answer {
+        Ok(IpcResponse { data: Some(d), .. }) if d["answer"] == "words" => {
+            format!("{not}: the person was asked and answered {:?}. Do what that says", d["label"].as_str().unwrap_or_default())
+        }
+        Ok(IpcResponse { error: Some(e), .. }) => format!("{not}: {e}"),
+        _ => format!("{not}: the person was asked and said no. Do not try it another way: go on without it, or finish and say so"),
+    }
 }
 
 fn tick_ops(s: &mut State, tx: &mut Tx) {
     drop_lapsed_ops(s);
     let now = Instant::now();
     let mut wake: Option<Duration> = None;
-    let mut note_wake = |d: Duration| {
-        wake = Some(wake.map_or(d, |cur| cur.min(d)));
-    };
     step_ops(|op, next_ops| {
-        if let ActiveOp::Page { op, origin, read_run, action_guard, caller, reply } = op {
-            if caller.as_ref().is_some_and(|gone| gone.load(Ordering::Acquire)) {
+        let mut go_on = |(next, soon): (Option<ActiveOp>, Option<Duration>)| {
+            next_ops.extend(next);
+            wake = wake.into_iter().chain(soon).min();
+        };
+        let soon = Some(Duration::from_millis(50));
+        let (cmd, stage, deadline) = match op {
+            ActiveOp::Page { op, origin, read_run, action_guard, caller, reply } => {
+                if !caller.as_ref().is_some_and(|gone| gone.load(Ordering::Acquire)) {
+                    go_on(step_page_active(s, op, origin, read_run, action_guard, caller, reply, OpEvent::Tick, now));
+                }
                 return;
             }
-            let (next, w) = step_page_active(s, op, origin, read_run, action_guard, caller, reply, OpEvent::Tick, now);
-            if let Some(d) = w {
-                note_wake(d);
-            }
-            if let Some(op) = next {
-                next_ops.push(op);
+            ActiveOp::Agent { cmd, stage, deadline } => (cmd, stage, deadline),
+        };
+        if now >= deadline {
+            match stage {
+                Stage::HeldEgress { .. } => cmd.refuse(lointain_core::cli::PAGE_TIMEOUT),
+                _ => cmd.refuse_press(s, lointain_core::cli::PAGE_TIMEOUT),
             }
             return;
         }
-        if now >= op.deadline() {
-            if let ActiveOp::Weigh { fid, req, .. } | ActiveOp::Held { fid, req, .. } = &op {
-                note_refused_press(s, *fid, req);
-            }
-            op.reply_timeout();
+        // The agent stopped waiting (also while the press is weighed): dropped, so that nothing is done
+        // behind its back and its question comes off the desk.
+        if cmd.caller.load(Ordering::Acquire) {
             return;
         }
-        match op {
-            // The agent stopped waiting (also while the press is weighed): drop cleanly so no action
-            // executes behind its back and any `Asked` question comes off the desk.
-            gone if gone.caller_gone() => {}
-            ActiveOp::HeldEgress { answer, fid, egress_key, origin_pin, asked, req, caller, deadline, reply } => match answer.try_recv() {
-                Err(mpsc::TryRecvError::Empty) => {
-                    next_ops.push(ActiveOp::HeldEgress { answer, fid, egress_key, origin_pin, asked, req, caller, deadline, reply })
-                }
-                Ok(r) if is_yes(&r) => {
-                    note_wake(Duration::from_millis(50));
-                    // For `Type`, re-check the tab's current origin before typing: if the
-                    // tab navigated elsewhere while the question waited, re-hold or fail closed.
-                    if let IpcRequest::Type { tab: Some(id), ref text, .. } = *req
-                        && let Some(ref pin) = origin_pin
-                    {
-                        let current_url = s.b.tab(TabId(id)).map(|t| t.url.clone()).unwrap_or_default();
-                        match agent_policy::check_type_origin_drift(pin, &current_url, text, s.runs.egress(fid)) {
-                            OriginDrift::Unchanged => {}
-                            OriginDrift::Rehold { hold, new_pin } => {
-                                next_ops.push(hold_egress_op(s, fid, hold, Some(new_pin), req, caller, reply));
-                                return;
-                            }
-                            OriginDrift::FailClosed(msg) => {
-                                let _ = reply.send(IpcResponse::err(msg));
-                                return;
-                            }
-                        }
-                    }
-                    // The yes covers one transfer. `Open`, `Goto` and `Type` make theirs right
-                    // here; a link click has the page to look at again first, so it takes the
-                    // approval along (`LinkApproval`). Nothing is written into the run's guard.
-                    match *req {
-                        IpcRequest::Folder { cmd } => {
-                            if finish_agent_folder(s, fid, cmd, tx.clock(), reply) {
-                                s.dirty = true;
-                            }
-                        }
-                        IpcRequest::Goto { tab: Some(id), url, timeout_ms } => {
-                            let nav_url = match agent_policy::resolve_agent_url_normalized(&url, &s.config().search.url) {
-                                Ok(u) => u,
-                                Err(e) => {
-                                    let _ = reply.send(IpcResponse::err(e));
-                                    return;
-                                }
-                            };
-                            let prev_url = superseded_url(s, TabId(id));
-                            navigate_out_of_view(s, TabId(id), &nav_url);
-                            let (active, d) = start_page_op_raw(
-                                s,
-                                id,
-                                PageRequest::Goto { timeout_ms, prev_url, target_url: Some(nav_url) },
-                                None,
-                                Some(caller),
-                                reply,
-                            );
-                            if let Some(w) = d {
-                                note_wake(w);
-                            }
-                            if let Some(op) = active {
-                                next_ops.push(op);
-                            }
-                        }
-                        req @ IpcRequest::Click { .. } => {
-                            let approval = s.runs.egress(fid).map(|g| LinkApproval::new(egress_key, g));
-                            next_ops.push(weigh_op(s, fid, Box::new(req), None, approval, None, true, caller, reply));
-                        }
-                        req @ IpcRequest::Type { submit: true, .. } => {
-                            next_ops.push(weigh_op(s, fid, Box::new(req), origin_pin, None, None, true, caller, reply));
-                        }
-                        req @ IpcRequest::Type { submit: false, .. } => {
-                            let action_guard = origin_pin.map(|pin| ActionGuard { fid, pin, req: Box::new(req.clone()), caller, agreed: true, spoken: false });
-                            next_ops.push(press_op(s, req, action_guard, reply));
-                        }
-                        other => {
-                            let _ = reply.send(IpcResponse::err(format!("unexpected held egress request: {other:?}")));
-                        }
-                    }
-                }
-                Ok(IpcResponse { data: Some(d), .. }) if d["answer"] == "words" => {
-                    if matches!(*req, IpcRequest::Click { .. }) {
-                        note_refused_press(s, fid, &req);
-                    }
-                    let _ = reply.send(IpcResponse::err(format!("not sent: the person was asked and answered {:?}. Do what that says", d["label"].as_str().unwrap_or_default())));
-                }
-                Ok(IpcResponse { error: Some(e), .. }) => {
-                    if matches!(*req, IpcRequest::Click { .. }) {
-                        note_refused_press(s, fid, &req);
-                    }
-                    let _ = reply.send(IpcResponse::err(format!("not sent: {e}")));
-                }
-                _ => {
-                    if matches!(*req, IpcRequest::Click { .. }) {
-                        note_refused_press(s, fid, &req);
-                    }
-                    let _ = reply.send(IpcResponse::err("not sent: the person was asked and said no. Do not try it another way: go on without it, or finish and say so"));
-                }
-            },
+        let answer = match &stage {
+            Stage::Weigh { .. } => return go_on((Some(ActiveOp::Agent { cmd, stage, deadline }), soon)),
+            Stage::Held { answer, .. } | Stage::HeldEgress { answer, .. } => answer.try_recv(),
+        };
+        let yes = match answer {
             // Nothing to look for between frames: what ends the wait wakes the app.
-            ActiveOp::Held { answer, fid, what, origin_pin, approval, asked, req, caller, deadline, reply } => match answer.try_recv() {
-                Err(mpsc::TryRecvError::Empty) => {
-                    next_ops.push(ActiveOp::Held { answer, fid, what, origin_pin, approval, asked, req, caller, deadline, reply })
-                }
-                Ok(r) if is_yes(&r) => {
-                    note_wake(Duration::from_millis(50));
-                    next_ops.push(weigh_op(s, fid, req, origin_pin, approval, Some(what), true, caller, reply));
-                }
-                Ok(IpcResponse { data: Some(d), .. }) if d["answer"] == "words" => {
-                    note_refused_press(s, fid, &req);
-                    let _ = reply.send(IpcResponse::err(format!("not pressed: the person was asked and answered {:?}. Do what that says", d["label"].as_str().unwrap_or_default())));
-                }
-                Ok(IpcResponse { error: Some(e), .. }) => {
-                    note_refused_press(s, fid, &req);
-                    let _ = reply.send(IpcResponse::err(format!("not pressed: {e}")));
-                }
-                _ => {
-                    note_refused_press(s, fid, &req);
-                    let _ = reply.send(IpcResponse::err("not pressed: the person was asked and said no. Do not try it another way: go on without it, or finish and say so"));
-                }
-            },
-            other => {
-                note_wake(Duration::from_millis(50));
-                next_ops.push(other);
+            Err(mpsc::TryRecvError::Empty) => return go_on((Some(ActiveOp::Agent { cmd, stage, deadline }), None)),
+            Ok(ref r) => is_yes(r),
+            _ => false,
+        };
+        match stage {
+            Stage::HeldEgress { key, .. } if yes => {
+                let (next, due) = let_out(s, tx, cmd, key);
+                go_on((next, due.into_iter().chain(soon).min()));
+            }
+            Stage::Held { what, .. } if yes => go_on((Some(weigh_op(s, AgentCommand { agreed: true, ..cmd }, Some(what))), soon)),
+            stage => {
+                let why = no_yes(if matches!(stage, Stage::HeldEgress { .. }) { "not sent" } else { "not pressed" }, answer);
+                if stage.looked_at(&cmd.req) { cmd.refuse_press(s, why) } else { cmd.refuse(why) }
             }
         }
     });
@@ -1548,9 +1444,8 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                     }
                     if let Some(egress) = agent_policy::check_open_egress(s.runs.egress(fid), &nav_url) {
                         let _serving = Serving::start(tag);
-                        let caller = CALLER.with(|c| c.borrow().clone()).unwrap_or_default();
-                        let op = hold_egress_op(s, fid, egress, None, Box::new(IpcRequest::Folder { cmd: FolderCmd::Open { url: nav_url } }), caller, reply);
-                        push_op(op);
+                        let open = IpcRequest::Folder { cmd: FolderCmd::Open { url: nav_url } };
+                        push_op(hold_egress_op(s, AgentCommand::new(fid, open, None, reply), egress));
                         return true;
                     }
                     finish_agent_folder(s, fid, FolderCmd::Open { url: nav_url }, tx.clock(), reply)
@@ -1569,9 +1464,8 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                     if is_task
                         && let Some(egress) = agent_policy::check_open_egress(s.runs.egress(fid), &nav_url)
                     {
-                        let caller = CALLER.with(|c| c.borrow().clone()).unwrap_or_default();
-                        let op = hold_egress_op(s, fid, egress, None, Box::new(IpcRequest::Goto { tab: Some(id), url: nav_url, timeout_ms }), caller, reply);
-                        push_op(op);
+                        let goto = IpcRequest::Goto { tab: Some(id), url: nav_url, timeout_ms };
+                        push_op(hold_egress_op(s, AgentCommand::new(fid, goto, None, reply), egress));
                         return true;
                     }
                     let prev_url = superseded_url(s, TabId(id));
@@ -1593,25 +1487,16 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                         return false;
                     }
                     let pin = TypeOriginPin::from_url(&page_url);
-                    let caller = CALLER.with(|c| c.borrow().clone()).unwrap_or_default();
-                    let req = IpcRequest::Type { tab: Some(id), target, text: text.clone(), clear, submit };
-                    if let Some(egress) = agent_policy::check_type_egress(s.runs.egress(fid), &page_url, &text) {
-                        let op = hold_egress_op(s, fid, egress, Some(pin), Box::new(req), caller, reply);
-                        push_op(op);
+                    let egress = agent_policy::check_type_egress(s.runs.egress(fid), &page_url, &text);
+                    let cmd = AgentCommand::new(fid, IpcRequest::Type { tab: Some(id), target, text, clear, submit }, Some(pin.clone()), reply);
+                    if let Some(egress) = egress {
+                        push_op(hold_egress_op(s, cmd, egress));
                         return true;
                     }
-                    if submit {
-                        let op = weigh_op(s, fid, Box::new(req), Some(pin), None, None, false, caller, reply);
-                        push_op(op);
-                        tx.wake_after(Duration::from_millis(50));
-                        false
-                    } else {
-                        let action_guard = Some(ActionGuard { fid, pin, req: Box::new(req.clone()), caller, agreed: false, spoken: false });
-                        let op = press_op(s, req, action_guard, reply);
-                        push_op(op);
-                        tx.wake_after(Duration::from_millis(50));
-                        false
-                    }
+                    let op = if submit { weigh_op(s, cmd, None) } else { press_op(s, cmd, pin) };
+                    push_op(op);
+                    tx.wake_after(Duration::from_millis(50));
+                    false
                 }
                 // A press of a task's agent is looked at first; once weighed and approved,
                 // `WeighDecision::Proceed` pins `ActionGuard` to the weighed page's URL/origin through `ClickResolve`.
@@ -1625,8 +1510,7 @@ fn dispatch_request(s: &mut State, tx: &mut Tx, req: IpcRequest, reply: mpsc::Se
                         let _ = reply.send(IpcResponse::err(agent_policy::CLICK_PAGE_LEAVING));
                         return false;
                     }
-                    let caller = CALLER.with(|c| c.borrow().clone()).unwrap_or_default();
-                    let op = weigh_op(s, fid, Box::new(page), None, None, None, false, caller, reply);
+                    let op = weigh_op(s, AgentCommand::new(fid, page, None, reply), None);
                     push_op(op);
                     tx.wake_after(Duration::from_millis(50));
                     false

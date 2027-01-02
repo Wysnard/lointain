@@ -7,14 +7,14 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "off the desk.\n            gone if gone.caller_gone() => {}\n",
-  "replace": "off the desk.\n            gone if gone.caller_gone() && !matches!(gone, ActiveOp::Held { .. }) => {}\n",
+  "find": "if cmd.caller.load(Ordering::Acquire) {\n            return;",
+  "replace": "if cmd.caller.load(Ordering::Acquire) && !matches!(stage, Stage::Held { .. }) {\n            return;",
   "why": "a yes presses behind the back of an agent that left"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "Ok(r) if is_yes(&r) => {\n                    note_wake(Duration::from_millis(50));\n                    next_ops.push(weigh_op(s, fid, req, origin_pin, approval, Some(what)",
-  "replace": "Ok(r) if r.ok => {\n                    note_wake(Duration::from_millis(50));\n                    next_ops.push(weigh_op(s, fid, req, origin_pin, approval, Some(what)",
+  "find": "Ok(ref r) => is_yes(r),",
+  "replace": "Ok(ref r) => r.ok,",
   "why": "a no presses it"
  },
  {
@@ -43,8 +43,8 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "agreed: agreed || approved,",
-  "replace": "agreed,",
+  "find": "agreed: cmd.agreed || approved,",
+  "replace": "agreed: cmd.agreed,",
   "why": "\"stop\" does not stop a press the agent's own question covers"
  }
 ]
