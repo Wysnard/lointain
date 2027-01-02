@@ -115,14 +115,14 @@
   },
   {
     "file": "crates/app/src/extensions.rs",
-    "find": "    toggle_popup_at(s, id, None);",
-    "replace": "    if false { toggle_popup_at(s, id, None); };",
-    "why": "crates/app/src/extensions.rs:631 toggle_popup_at(s, id, None) does nothing"
+    "find": "    toggle_popup_at(s, id, None, false);",
+    "replace": "    if false { toggle_popup_at(s, id, None, false); };",
+    "why": "crates/app/src/extensions.rs:631 toggle_popup_at(s, id, None, false) does nothing"
   },
   {
     "file": "crates/app/src/extensions.rs",
-    "find": "        open(s, id);",
-    "replace": "        { let _ = (&(s), &(id),); };",
+    "find": "        open(s, id);\n    }\n}\n\n/// What a popup opens over",
+    "replace": "        { let _ = (&(s), &(id),); };\n    }\n}\n\n/// What a popup opens over",
     "why": "crates/app/src/extensions.rs:638 open(s, id) does nothing"
   },
   {
@@ -180,10 +180,10 @@
     "why": "crates/app/src/jars.rs:331 self.engine.send(Command::DropJar(jar.0)) does nothing"
   },
   {
-    "file": "crates/app/src/lib.rs",
+    "file": "crates/app/src/placement.rs",
     "find": "        s.engine.host(Host::ParentFromKeyWindowOnce);",
     "replace": "        { let _ = (&(Host::ParentFromKeyWindowOnce),); };",
-    "why": "crates/app/src/lib.rs:1213 s.engine.host(Host::ParentFromKeyWindowOnce) does nothing"
+    "why": "crates/app/src/placement.rs s.engine.host(Host::ParentFromKeyWindowOnce) does nothing"
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",

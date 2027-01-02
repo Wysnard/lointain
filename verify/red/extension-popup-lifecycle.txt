@@ -1,0 +1,27 @@
+# made by 100x verify mutate
+# command: sh verify/cargo-test.sh -q -p lointain-engine --lib popover::
+# defect: crates/engine/src/popover.rs:292 edit: a Space with a missing jar falls back instead of refusing
+# exit: 101
+# digest: fcb8c0c1b9da92ad
+FAIL  extension-popup-lifecycle. a planted defect made the check fail at crates/engine/src/popover.rs:292: edit: a Space with a missing jar falls back instead of refusing (exit 101)
+running 12 tests
+........... 11/12
+popover::tests::space_isolation_refuses_missing_jar_and_scopes_ready_and_drop_to_matching_jar --- FAILED
+
+failures:
+
+---- popover::tests::space_isolation_refuses_missing_jar_and_scopes_ready_and_drop_to_matching_jar stdout ----
+
+thread 'popover::tests::space_isolation_refuses_missing_jar_and_scopes_ready_and_drop_to_matching_jar' (1526863) panicked at crates/engine/src/popover.rs:1005:9:
+assertion `left == right` failed
+  left: Ok((None, Launch { tile: None, had_previous: false }))
+ right: Ok((None, Refused { emit_closed: false }))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    popover::tests::space_isolation_refuses_missing_jar_and_scopes_ready_and_drop_to_matching_jar
+
+test result: FAILED. 11 passed; 1 failed; 0 ignored; 0 measured; 120 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p lointain-engine --lib`

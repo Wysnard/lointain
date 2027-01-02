@@ -253,12 +253,18 @@ fn ext_row(s: &State, l: &Look, m: &RowModel, compact: bool, narrow: bool, stack
         let pinned = crate::ext_manager::is_pinned(s, &e.id);
         ctrls.push(crate::ext_manager::pin_button(e, l, pinned, format!("settings-ext-pin-{}", e.id)));
         let ext_id = e.id.clone();
-        ctrls.push(
-            Button::new(l, "Open").small().press(move |s: &mut State, tx: &mut Tx| {
-                crate::ext_manager::open_extension(s, &ext_id);
-                tx.animated();
-            }).key(format!("settings-ext-{}", e.id)).label(format!("Open {}", e.name)),
-        );
+        let mut open_btn = Button::new(l, "Open").small().disabled(s.b.in_private()).press(move |s: &mut State, tx: &mut Tx| {
+            crate::ext_manager::open_extension(s, &ext_id);
+            tx.animated();
+        }).key(format!("settings-ext-{}", e.id)).label(format!("Open {}", e.name));
+        #[cfg(debug_assertions)]
+        {
+            let settings_key = format!("settings:{}", e.id);
+            open_btn = open_btn.on_layout(move |s: &mut State, rect| {
+                s.extension_buttons.insert(settings_key.clone(), rect);
+            });
+        }
+        ctrls.push(open_btn);
     }
     if let Some(i) = m.info {
         let can = i.can_toggle();
@@ -355,7 +361,7 @@ fn details(s: &State, l: &Look, m: &RowModel, narrow: bool) -> El {
     let id = i.id.clone();
     if i.incognito.available && s.ext_bridge.snapshot.as_ref().is_some_and(|x| x.incognito_available) {
         let tid = id.clone();
-        d = d.child(switch_row(l, "Allow in private browsing", "Lointain can't stop it from recording what you do there.", format!("settings-ext-incognito-{id}"), i.incognito.on, move |s| {
+        d = d.child(switch_row(l, "Allow in private browsing", "Lointain can't stop it from recording what you do there. Popups stay closed in private browsing.", format!("settings-ext-incognito-{id}"), i.incognito.on, move |s| {
             let on = !s.ext_bridge.snapshot.as_ref().and_then(|x| x.item(&tid)).is_some_and(|i| i.incognito.on);
             s.ext_request(ExtOp::SetIncognito { id: tid.clone(), on }, None);
         }));

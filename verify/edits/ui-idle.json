@@ -1,10 +1,10 @@
 [
  {"file": "crates/app/src/state/events.rs", "find": "                    && meta.and_then(|m| m.secure) == Some(secure)\n", "replace": "                    && false\n", "why": "the same loading state again redraws"},
- {"file": "crates/app/src/lib.rs", "find": "    if s.shown != Some(target) {", "replace": "    if true {", "why": "the page window is placed again every frame"},
+ {"file": "crates/app/src/placement.rs", "find": "    if s.shown != Some(target) {", "replace": "    if true {", "why": "the page window is placed again every frame"},
  {"file": "crates/app/src/lib.rs", "find": "    } else if changed {\n        tx.animated();\n    }\n    changed\n}", "replace": "    }\n    tx.animated();\n    true\n}", "why": "every frame asks for a redraw"},
  {"file": "crates/app/src/agent_task.rs", "find": "tx.wake_after_key(crate::wakes::AGENT_TASK, ", "replace": "tx.wake_after(", "why": "a task's poll adds a wake on every frame"},
  {"file": "crates/app/src/history/mod.rs", "find": "            let sweep = Sweep::pages(&urls);\n", "replace": "            let sweep = Sweep::pages(&urls);\n            let _ = self.history_store.pages();\n", "why": "the browser waits on the UI thread for the history file"},
- {"file": "crates/app/src/lib.rs", "find": "tx.wake_after_key(wakes::SETTINGS_NOTE, ", "replace": "tx.wake_after(", "why": "a saved setting's note adds a wake on every frame"},
+ {"file": "crates/app/src/timers.rs", "find": "tx.wake_after_key(wakes::SETTINGS_NOTE, ", "replace": "tx.wake_after(", "why": "a saved setting's note adds a wake on every frame"},
  {"file": "crates/app/src/ipc.rs", "find": "tx.wake_after_key(crate::wakes::COMMANDS, ", "replace": "tx.wake_after(", "why": "a waiting command adds a wake on every frame"},
  {"file": "crates/app/src/agent_pill.rs", "find": "tx.wake_after_key(crate::wakes::CARD_PRESS, ", "replace": "tx.wake_after(", "why": "a press held on the card adds a wake on every frame"},
  {"file": "crates/app/src/welcome/mod.rs", "find": "tx.wake_after_key(crate::wakes::WELCOME_JOBS, ", "replace": "tx.wake_after(", "why": "the welcome's answers add a wake on every frame"}

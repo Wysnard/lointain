@@ -1,82 +1,16 @@
 $ sh verify/cargo-test.sh -q -p lointain --lib -- overlay:: overlay_caller_tests overlay_window_tests toast_overlay_tests
 mutate overlay-registry
-files crates/app/src/overlay.rs, crates/app/src/lib.rs, crates/app/src/sidebar_peek.rs, crates/app/src/link_status.rs, crates/app/src/report.rs, crates/app/src/state/actions.rs
-planted 67 edits from the list you wrote.
-killed    67. The check failed on a planted defect.
+files crates/app/src/placement.rs
+planted 1 edits from the list you wrote.
+killed    1. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
-invalid   0. The edit left code that does not parse, so it was not run.
-score     67 of 67 caught of the defects that ran, 100%.
+invalid   0. The edited code could not be parsed or built.
+score     1 of 1 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
 Edits are single and come from a fixed list, so a defect that needs two is not measured.
-The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
+The automatic edits cover JavaScript, TypeScript and Rust (cargo-mutants). --edits supplies a custom list.
 
 every defect
-  killed    crates/app/src/overlay.rs:75  edit: the external links' window is a child of the browser window. exit 101
-  killed    crates/app/src/overlay.rs:87  edit: a window shown later covers the bar. exit 101
-  killed    crates/app/src/overlay.rs:88  edit: the peek covers the notice. exit 101
-  killed    crates/app/src/overlay.rs:89  edit: every window is raised again after any raise. exit 101
-  killed    crates/app/src/overlay.rs:63  edit: a card shown on the same frame covers the notice. exit 101
-  killed    crates/app/src/overlay.rs:367  edit: the peek is placed and the notice is not told. exit 101
-  killed    crates/app/src/overlay.rs:374  edit: a bar macOS did not raise counts as raised. exit 101
-  killed    crates/app/src/overlay.rs:375  edit: the bar forgets the new size when a raise also resizes it. exit 101
-  killed    crates/app/src/overlay.rs:529  edit: a peek that only moved covers the notice. exit 101
-  killed    crates/app/src/overlay.rs:529  edit: any panel that moves raises the bar. exit 101
-  killed    crates/app/src/overlay.rs:618  edit: a page switch forgets where the windows are, and one closed then stays up. exit 101
-  killed    crates/app/src/lib.rs:1218  edit: a page switched to covers every overlay. exit 101
-  killed    crates/app/src/overlay.rs:418  edit: a page switch in the background takes the keys for the bar. exit 101
-  killed    crates/app/src/overlay.rs:405  edit: a dialog stays deaf after a display change. exit 101
-  killed    crates/app/src/overlay.rs:430  edit: a display change asks for the keys for ever. exit 101
-  killed    crates/app/src/overlay.rs:387  edit: a closed bar still means to ask for the keys. exit 101
-  killed    crates/app/src/overlay.rs:626  edit: any display change takes the keys for the bar. exit 101
-  killed    crates/app/src/lib.rs:1163  edit: a display change in the background takes the keys. exit 101
-  killed    crates/app/src/overlay.rs:425  edit: a bar never placed stays up after it closes. exit 101
-  killed    crates/app/src/overlay.rs:420  edit: an open bar is placed on every frame. exit 101
-  killed    crates/app/src/overlay.rs:420  edit: an open bar stays small as the window goes full screen. exit 101
-  killed    crates/app/src/overlay.rs:308  edit: windows are made in a run that has none. exit 101
-  killed    crates/app/src/overlay.rs:317  edit: nothing looks at a new window. exit 101
-  killed    crates/app/src/overlay.rs:312  edit: a window asked for again still closes. exit 101
-  killed    crates/app/src/overlay.rs:334  edit: a window main made joins the page's group. exit 101
-  killed    crates/app/src/overlay.rs:341  edit: a window is kept out again on every frame. exit 101
-  killed    crates/app/src/overlay.rs:344  edit: the bar is dressed as one that takes no keys. exit 101
-  killed    crates/app/src/overlay.rs:345  edit: no window is dressed. exit 101
-  killed    crates/app/src/overlay.rs:358  edit: a window without a number keeps the app awake. exit 101
-  killed    crates/app/src/overlay.rs:605  edit: an unused window is forgotten and not closed. exit 101
-  killed    crates/app/src/overlay.rs:610  edit: nothing wakes to close an unused window. exit 101
-  killed    crates/app/src/overlay.rs:303  edit: a window still being made is not in use. exit 101
-  killed    crates/app/src/overlay.rs:466  edit: nothing looks again at a hover card without a number. exit 101
-  killed    crates/app/src/overlay.rs:466  edit: a hover card macOS does not place keeps the app awake. exit 101
-  killed    crates/app/src/overlay.rs:456  edit: a shown hover card is placed on every frame. exit 101
-  killed    crates/app/src/overlay.rs:456  edit: a shown hover card stays small as the window grows. exit 101
-  killed    crates/app/src/overlay.rs:449  edit: a hidden hover card is raised. exit 101
-  killed    crates/app/src/overlay.rs:479  edit: a notice blinks off. exit 101
-  killed    crates/app/src/overlay.rs:486  edit: a second notice has no way out. exit 101
-  killed    crates/app/src/overlay.rs:506  edit: a panel without a window counts as placed. exit 101
-  killed    crates/app/src/overlay.rs:496  edit: a panel closed while it is made comes up later. exit 101
-  killed    crates/app/src/overlay.rs:515  edit: a panel macOS does not place keeps the app awake. exit 101
-  killed    crates/app/src/overlay.rs:516  edit: a card raised over a page is drawn again for nothing. exit 101
-  killed    crates/app/src/overlay.rs:524  edit: the pointer goes through the peek. exit 101
-  killed    crates/app/src/overlay.rs:525  edit: the pointer goes through the history list. exit 101
-  killed    crates/app/src/overlay.rs:540  edit: a link preview closed at once stays on screen. exit 101
-  killed    crates/app/src/overlay.rs:501  edit: the card's shadow stops while it grows. exit 101
-  killed    crates/app/src/overlay.rs:641  edit: a shadow is taken once more than it needs. exit 101
-  killed    crates/app/src/overlay.rs:586  edit: a card takes the keys from the bar. exit 101
-  killed    crates/app/src/overlay.rs:586  edit: a card takes the keys from a bar on its way. exit 101
-  killed    crates/app/src/overlay.rs:586  edit: a card behind the page takes the keys. exit 101
-  killed    crates/app/src/lib.rs:455  edit: a refused request for the keys is lost. exit 101
-  killed    crates/app/src/overlay.rs:558  edit: the external links' window is shown again at every look. exit 101
-  killed    crates/app/src/overlay.rs:577  edit: the external links' window stays on screen. exit 101
-  killed    crates/app/src/lib.rs:1144  edit: the app asks for no way out for a notice. exit 101
-  killed    crates/app/src/lib.rs:1088  edit: the app forgets the card that grows. exit 101
-  killed    crates/app/src/lib.rs:510  edit: a notice waiting to come up counts as unused. exit 101
-  killed    crates/app/src/lib.rs:1262  edit: an empty hover card covers the window. exit 101
-  killed    crates/app/src/lib.rs:1255  edit: a card still in the sidebar is drawn twice. exit 101
-  killed    crates/app/src/lib.rs:1256  edit: a card that leaves the sidebar waits for its window. exit 101
-  killed    crates/app/src/lib.rs:436  edit: the overlays are placed from the front. exit 101
-  killed    crates/app/src/overlay.rs:441  edit: a window that should be ready is made when it shows. exit 101
-  killed    crates/app/src/overlay.rs:58  edit: a link preview covers the agent's card after a page switch. exit 101
-  killed    crates/app/src/sidebar_peek.rs:444  edit: the peek blinks off. exit 101
-  killed    crates/app/src/link_status.rs:262  edit: a run without windows asks for the link's. exit 101
-  killed    crates/app/src/report.rs:1035  edit: a card that is gone asks for the keys. exit 101
-  killed    crates/app/src/state/actions.rs:580  edit: closing the external links' page leaves its window. exit 101
+  killed    crates/app/src/placement.rs:608  edit: a page switched to covers every overlay. exit 101

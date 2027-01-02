@@ -106,6 +106,12 @@ impl Overlay {
             Overlay::Report => "report-card",
         }
     }
+
+    /// Whether macOS window appearance follows the main theme (`true`: Bar, Peek) rather than the
+    /// surrounding chrome appearance (`false`: notices, popovers, and cards, including Private Night).
+    pub const fn uses_main_scheme(self) -> bool {
+        matches!(self, Overlay::Bar | Overlay::Peek)
+    }
 }
 
 // ---- What the steps need from the outside, so they run in tests without AppKit -----------------

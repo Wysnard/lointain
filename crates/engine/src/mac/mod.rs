@@ -193,7 +193,11 @@ define_class!(
                 if matches!(event.r#type(), T::LeftMouseDragged | T::RightMouseDragged | T::OtherMouseDragged) {
                     peek_mouse_dragged();
                 }
+                if matches!(event.r#type(), T::LeftMouseUp | T::RightMouseUp | T::OtherMouseUp) {
+                    crate::mouse_up_in();
+                }
                 if event.r#type() == T::KeyDown {
+                    crate::key_down_in();
                     crate::person_acted_in(hosted::page_number(event));
                 }
                 if event.r#type() == T::FlagsChanged {

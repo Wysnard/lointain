@@ -745,7 +745,9 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     ("ext-manager-private", |s| {
         demo_private(s);
-        ext_manager::seed_demo_extensions(s, Some("https://fieldnotes.co/dolomites"), Some(1));
+        ext_manager::seed_demo_extensions(s, Some("https://fieldnotes.co/dolomites"), None);
+        let id = s.extensions[1].id.clone();
+        ext_manager::open_extension(s, &id);
     }),
     // ---- Settings → Extensions: the one extension manager ---------------------------------------
     // The list as Chromium reads it: three store extensions and a turned-off unpacked one.

@@ -725,12 +725,12 @@ wrap_display_handler! {
             }
             set_tab_html_fullscreen(key, fullscreen != 0);
         }
-        fn on_auto_resize(&self, _browser: Option<&mut Browser>, new_size: Option<&Size>) -> i32 {
+        fn on_auto_resize(&self, browser: Option<&mut Browser>, new_size: Option<&Size>) -> i32 {
             if self.key.get() != PageKey::Popover {
                 return 0;
             }
             if let Some(sz) = new_size {
-                popover_resized(sz.width, sz.height);
+                popover::on_resized(browser.map(|b| b.identifier()), sz.width, sz.height);
             }
             1
         }
@@ -1004,7 +1004,7 @@ wrap_life_span_handler! {
                 INSTALL_WINDOWS.with(|w| w.borrow_mut().retain(|b| b.identifier() != id));
             }
             if key == PageKey::Popover {
-                popover_gone();
+                popover::on_browser_gone(_browser.as_deref().map(|b| b.identifier()));
                 return;
             }
             if key == PageKey::Anchor {
@@ -1163,10 +1163,10 @@ wrap_request_handler! {
             }
             0
         }
-        fn on_render_process_terminated(&self, _browser: Option<&mut Browser>, status: TerminationStatus, error_code: i32, error_string: Option<&CefString>) {
+        fn on_render_process_terminated(&self, browser: Option<&mut Browser>, status: TerminationStatus, error_code: i32, error_string: Option<&CefString>) {
             let key = self.key.get();
             if key == PageKey::Popover {
-                close_popover();
+                popover::on_browser_crashed(browser.map(|b| b.identifier()));
                 return;
             }
             if matches!(key, PageKey::Popup | PageKey::Stray) || key.is_silenced() {
@@ -1205,12 +1205,13 @@ wrap_load_handler! {
                 return;
             }
             if key == PageKey::Popover {
+                let id = browser.as_deref().map(|b| b.identifier());
                 if debug() {
                     let u = browser.and_then(|b| b.main_frame()).map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default();
                     eprintln!("[popover] loading={} url={u}", is_loading != 0);
                 }
                 if is_loading == 0 {
-                    popover_loaded();
+                    popover::on_loaded(id);
                 }
                 return;
             }
@@ -1566,7 +1567,7 @@ wrap_window_delegate! {
             // The popup is a dropdown: clicking anywhere else closes it, as Chrome's does.
             if self.key == PageKey::Popover && active == 0 {
                 #[cfg(target_os = "macos")]
-                mac::on_main_after(0, close_popover_soon);
+                mac::on_main_after(0, popover::close_popover_soon);
             }
         }
         fn with_standard_window_buttons(&self, _window: Option<&mut Window>) -> i32 {

@@ -936,6 +936,10 @@ pub fn resolve_extension(s: &State, typed: &str) -> Option<String> {
 ///   so the native popup presentation can be inspected and interacted with cleanly.
 pub fn open_extension(s: &mut State, id: &str) {
     let Some(e) = s.extensions.iter().find(|e| e.id == id).cloned() else { return };
+    if s.b.in_private() {
+        crate::extensions::notify_private_refused(s, e.popup);
+        return;
+    }
     if e.popup && !s.engine_live {
         if s.popover.as_deref() == Some(id) {
             s.popover = None;
@@ -944,7 +948,7 @@ pub fn open_extension(s: &mut State, id: &str) {
         }
         return;
     }
-    crate::extensions::toggle_popup(s, id);
+    crate::extensions::toggle_popup_from_click(s, id);
 }
 
 // ---- Monogram helper ----------------------------------------------------------------------------

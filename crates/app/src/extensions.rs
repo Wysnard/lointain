@@ -614,11 +614,15 @@ fn open_or_focus_tab(s: &mut State, id: &str, name: &str, url: &str) {
 ///   extensions, or if Chromium refuses the popup).
 /// - `"tab"`: opens or focuses its full `chrome-extension://<id>/<page>` tab in the current space.
 pub fn open(s: &mut State, id: &str) {
+    let Some(e) = s.extensions.iter().find(|e| e.id == id).cloned() else { return };
+    if s.b.in_private() {
+        notify_private_refused(s, e.popup);
+        return;
+    }
     if s.config().sidebar.extension_open.eq_ignore_ascii_case("popover") {
         toggle_popup(s, id);
         return;
     }
-    let Some(e) = s.extensions.iter().find(|e| e.id == id).cloned() else { return };
     let Some(url) = url_for(&e) else { return };
     open_or_focus_tab(s, &e.id, &e.name, &url);
 }
@@ -628,12 +632,26 @@ pub fn open(s: &mut State, id: &str) {
 /// with the Space's logins. An extension with only an options or side-panel page opens or
 /// focuses its page's tab instead.
 pub fn toggle_popup(s: &mut State, id: &str) {
-    toggle_popup_at(s, id, None);
+    toggle_popup_at(s, id, None, false);
+}
+
+/// Click-triggered popup toggle from the collapsed top strip or Settings → Extensions → Open.
+pub(crate) fn toggle_popup_from_click(s: &mut State, id: &str) {
+    toggle_popup_at(s, id, None, true);
+}
+
+/// Click-triggered open from the collapsed top strip.
+pub(crate) fn open_from_strip(s: &mut State, id: &str) {
+    if !s.config().sidebar.extension_open.eq_ignore_ascii_case("popover") {
+        open(s, id);
+        return;
+    }
+    toggle_popup_from_click(s, id);
 }
 
 pub(crate) fn open_from_dock(s: &mut State, id: &str) {
     if s.config().sidebar.extension_open.eq_ignore_ascii_case("popover") {
-        toggle_popup_at(s, id, s.extension_buttons.get(id).copied());
+        toggle_popup_at(s, id, s.extension_buttons.get(id).copied(), true);
     } else {
         open(s, id);
     }
@@ -643,6 +661,9 @@ pub(crate) fn open_from_dock(s: &mut State, id: &str) {
 /// page), else the current Space's empty page place. `None` in private browsing with no page:
 /// its profile holds no extension.
 fn popup_place(s: &State) -> Option<PopoverOver> {
+    if s.b.in_private() {
+        return None;
+    }
     let on_screen = |t: &TabId| s.pages.is_live(*t) && !s.is_native_tab(*t) && !s.is_recovery_tab(*t);
     let space = s.b.current();
     let page = space.active.filter(on_screen).or_else(|| {
@@ -671,11 +692,32 @@ pub fn close_left_popup(s: &mut State) -> bool {
     true
 }
 
-fn toggle_popup_at(s: &mut State, id: &str, button: Option<[f32; 4]>) {
+/// Tells the person why an extension popup (or extension page) did not open in private browsing.
+pub(crate) fn notify_private_refused(s: &mut State, is_popup: bool) {
+    s.notify(if is_popup {
+        "Extension popups don’t open in private browsing"
+    } else {
+        "Extensions don’t open in private browsing"
+    });
+}
+
+fn toggle_popup_at(s: &mut State, id: &str, button: Option<[f32; 4]>, from_click: bool) {
     let Some(e) = s.extensions.iter().find(|e| e.id == id).cloned() else { return };
+    // Private browsing uses an in-memory profile with no extension logins; never fall back to a
+    // normal-profile popup or tab, and say why instead of ignoring the click silently.
+    if s.b.in_private() {
+        notify_private_refused(s, e.popup);
+        return;
+    }
     let Some(url) = url_for(&e) else { return };
     if !e.popup {
         open_or_focus_tab(s, &e.id, &e.name, &url);
+        return;
+    }
+    // Mouse-down on any toggle button for this extension (sidebar dock, collapsed top strip, or
+    // Settings → Extensions → Open) already dismissed the open popup via `mouse_down_in`: treat
+    // releasing that exact press as completing the close rather than reopening or opening a tab.
+    if from_click && s.engine.take_popover_dismissed_by_release(&url) {
         return;
     }
     if s.popover.as_deref() == Some(id) {
@@ -1285,10 +1327,17 @@ pub fn strip_buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
             .radius((s.theme.radius.control - 3.0).max(4.0))
             .cursor(Cursor::Pointer)
             .on_press(move |s: &mut State, tx: &mut rune::Tx| {
-                open(s, &id);
+                open_from_strip(s, &id);
                 tx.animated();
             })
             .child(glyph(s, l, &e.id, &e.name, 16.0));
+        #[cfg(debug_assertions)]
+        {
+            let strip_key = format!("strip:{}", e.id);
+            b = b.on_layout(move |s: &mut State, rect| {
+                s.extension_buttons.insert(strip_key.clone(), rect);
+            });
+        }
         b = if active {
             b.fill(l.tint_lit(active_color)).border(1.0, l.tint_edge(active_color))
         } else {
@@ -2608,5 +2657,114 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn clicking_same_button_after_outside_mousedown_closes_without_reopening_or_opening_tab() {
+        let (engine, replay) = lointain_engine::seam::Replay::shared(vec![]);
+        let mut s = State::demo();
+        s.engine = engine;
+        s.engine_live = true;
+        s.extensions = vec![Extension {
+            id: "ext-a".into(),
+            name: "Ext A".into(),
+            page: Some("popup.html".into()),
+            popup: true,
+            icon: None,
+        }];
+        let tabs_before = s.b.tabs.len();
+        let tab = s.b.current().active.unwrap();
+        s.pages.attach_live(tab, s.b.tab_jar(tab));
+        let btn = [10.0, 200.0, 32.0, 32.0];
+        let popup_url = url_for(&s.extensions[0]).unwrap();
+
+        // 1. Open popup via sidebar button.
+        toggle_popup_at(&mut s, "ext-a", Some(btn), true);
+        assert_eq!(s.popover.as_deref(), Some("ext-a"));
+        assert_eq!(replay.borrow().sent.len(), 1);
+
+        // 2. Simulate mouse-down closing the popup before mouse-up arrives (even after a long hold).
+        let mut rt = rune::Runtime::new(s, crate::view::view, (700.0, 480.0), rune::Env::new(true, 1.0));
+        rt.update(|st, tx| {
+            let _ = st.on_engine(lointain_engine::Event::PopoverClosed, tx);
+        });
+        assert_eq!(rt.state.popover, None);
+
+        // 3. Releasing that same press on ANY toggle button (sidebar dock, top strip, or Settings
+        //    → Extensions → Open) must NOT reopen the popup and must NOT open a tab.
+        let triggers: [Box<dyn Fn(&mut State)>; 3] = [
+            Box::new(move |st| toggle_popup_at(st, "ext-a", Some(btn), true)),
+            Box::new(|st| open_from_strip(st, "ext-a")),
+            Box::new(|st| crate::ext_manager::open_extension(st, "ext-a")),
+        ];
+        for trigger in triggers {
+            replay.borrow_mut().world.popover_dismissed_url = Some(popup_url.clone());
+            trigger(&mut rt.state);
+            assert_eq!(rt.state.popover, None, "same-press release must keep popup closed across all buttons");
+            assert_eq!(rt.state.b.tabs.len(), tabs_before, "same-press release must not fall back to a tab");
+            assert_eq!(replay.borrow().sent.len(), 1, "no second OpenPopover command sent");
+        }
+
+        // 4. Once that release ends (fresh click or keyboard shortcut), it opens again immediately.
+        toggle_popup_at(&mut rt.state, "ext-a", Some(btn), true);
+        assert_eq!(rt.state.popover.as_deref(), Some("ext-a"));
+        assert_eq!(replay.borrow().sent.len(), 2);
+    }
+
+    #[test]
+    fn private_browsing_refuses_extension_popup_without_opening_popup_or_tab() {
+        let (engine, replay) = lointain_engine::seam::Replay::shared(vec![]);
+        let mut s = State::demo();
+        s.engine = engine;
+        s.extensions = vec![Extension {
+            id: "ext-a".into(),
+            name: "Ext A".into(),
+            page: Some("popup.html".into()),
+            popup: true,
+            icon: None,
+        }];
+        let (psp, _) = s.b.open_private("Private");
+        let ptab = s.b.new_tab(psp, "https://example.org/").unwrap();
+        s.pages.attach_live(ptab, s.b.tab_jar(ptab));
+        let tabs_before = s.b.tabs.len();
+
+        assert_eq!(popup_place(&s), None, "private page must never return a PopoverOver target");
+        toggle_popup_at(&mut s, "ext-a", None, false);
+        assert_eq!(s.popover, None);
+        assert_eq!(s.b.tabs.len(), tabs_before, "refusing in private must not open an extension tab");
+        assert!(replay.borrow().sent.is_empty(), "must not send OpenPopover in private browsing");
+        assert_eq!(
+            s.visible_toast().map(|t| t.message.as_str()),
+            Some("Extension popups don’t open in private browsing"),
+            "refusal must tell the person why"
+        );
+
+        // Headless demo Settings → Extensions → Open must also refuse in private browsing.
+        s.toast.clear_all();
+        crate::ext_manager::open_extension(&mut s, "ext-a");
+        assert_eq!(s.popover, None);
+        assert_eq!(
+            s.visible_toast().map(|t| t.message.as_str()),
+            Some("Extension popups don’t open in private browsing")
+        );
+
+        // "Full tab" mode (`sidebar.extension_open = "tab"`) must also refuse in private browsing
+        // with the notice pill rather than opening a blocked chrome-extension:// tab.
+        s.extensions.push(Extension {
+            id: "ext-opts".into(),
+            name: "Ext Opts".into(),
+            page: Some("options.html".into()),
+            popup: false,
+            icon: None,
+        });
+        let _ = s.set_setting("sidebar.extension_open", lointain_core::config_edit::TomlValue::Str("tab".into()));
+        s.toast.clear_all();
+        open(&mut s, "ext-a");
+        assert_eq!(s.b.tabs.len(), tabs_before, "full-tab mode must not open a private popup tab");
+        assert_eq!(s.visible_toast().map(|t| t.message.as_str()), Some("Extension popups don’t open in private browsing"));
+        s.toast.clear_all();
+        open_from_dock(&mut s, "ext-opts");
+        assert_eq!(s.b.tabs.len(), tabs_before, "full-tab mode must not open a private options tab");
+        assert_eq!(s.visible_toast().map(|t| t.message.as_str()), Some("Extensions don’t open in private browsing"));
     }
 }
