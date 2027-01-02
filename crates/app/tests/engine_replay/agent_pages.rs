@@ -340,7 +340,24 @@ fn a_yes_the_agent_asked_for_covers_the_one_press_it_was_about() {
     t.page_says(button("Confirm booking"));
     assert!(!t.pressed());
 
-    // Host is bound at ASK time, not when Yes is clicked: navigating away before clicking Yes
+    // Nor on another page of the same site, gone to after the yes or before it: another chat.
+    for before_the_yes in [true, false] {
+        let mut t = task();
+        let _ask_rx = t.ask_only("Send the message to Alice?");
+        if !before_the_yes {
+            t.answer(true);
+        }
+        let tab = TabId(t.tab);
+        t.rt.update(|s, _| s.b.tab_mut(tab).unwrap().url.push_str("chat/bob"));
+        if before_the_yes {
+            t.answer(true);
+        }
+        let _rx = t.press();
+        t.page_says(button("Send"));
+        assert!(!t.pressed() && t.rt.state.agent_rows.desk.on(t.fid).is_some(), "asked again: {before_the_yes}");
+    }
+
+    // The page is bound at ASK time, not when Yes is clicked: navigating away before clicking Yes
     // must NOT grant approval for the new site.
     let mut t = task();
     let _ask_rx = t.ask_only("Book Mill Street Hall for £280?");
@@ -349,7 +366,24 @@ fn a_yes_the_agent_asked_for_covers_the_one_press_it_was_about() {
     t.answer(true);
     let _rx = t.press();
     t.page_says(button("Confirm booking"));
-    assert!(!t.pressed(), "approval must stay bound to the host at ask time, not Yes-click time");
+    assert!(!t.pressed(), "approval must stay bound to the page at ask time, not Yes-click time");
+
+    // A later no ends it, typed as well as pressed.
+    for typed in [true, false] {
+        let mut t = task();
+        ask_and_yes(&mut t, "Send the message to Alice?");
+        let _ask_rx = t.ask_only("Send the photo to Alice too?");
+        if typed {
+            let (fid, id) = (t.fid, t.rt.state.agent_rows.desk.on(t.fid).expect("a question").id);
+            t.rt.state.agent_rows.desk.see(fid, true, 0);
+            t.rt.update(|s, tx| assert!(lointain::agent_rows::answer_words(s, fid, id, "No, send nothing at all", tx.clock() + 60.0)));
+        } else {
+            t.answer(false);
+        }
+        let _rx = t.press();
+        t.page_says(button("Send"));
+        assert!(!t.pressed() && t.rt.state.agent_rows.desk.on(t.fid).is_some(), "typed: {typed}");
+    }
 
     // A yes to something else covers nothing.
     let mut t = task();

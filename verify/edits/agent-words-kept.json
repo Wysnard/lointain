@@ -37,13 +37,13 @@
  },
  {
   "file": "crates/app/src/agent_task.rs",
-  "find": "g.step == step && g.host == host && now < g.until_ms && target.agreed(&g.told)",
+  "find": "g.step == step && g.page == page && now < g.until_ms && target.agreed(&g.told)",
   "replace": "now < g.until_ms && target.agreed(&g.told)",
   "why": "a yes covers any press"
  },
  {
   "file": "crates/app/src/agent_task.rs",
-  "find": "g.step == step && g.host == host &&",
+  "find": "g.step == step && g.page == page &&",
   "replace": "g.step == step &&",
   "why": "a yes covers another site"
  },
