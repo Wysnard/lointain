@@ -29,6 +29,7 @@ mod two_pages;
 #[path = "engine_replay/ui_entry.rs"]
 mod ui_entry;
 
+use lointain_core::HeldPage;
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
@@ -38,6 +39,7 @@ use lointain_core::Browser;
 use lointain_core::config::Config;
 use lointain_core::theme::Theme;
 use lointain_core::TabId;
+use lointain_engine::tab_page;
 use lointain_engine::seam::{Host, Replay, Step, World, read_trace};
 use lointain_engine::{Command, Event, PopoverOver};
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
@@ -199,7 +201,7 @@ fn session(urls: &[&str]) -> impl FnOnce(&mut State) {
 }
 
 fn started(first_page: u64, url: &str) -> Vec<Step> {
-    vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None)), Step::Sent(Command::CreateTab { tab: first_page, url: format!("http://{url}"), jar: 0 })]
+    vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None)), Step::Sent(Command::CreateTab { tab: tab_page(first_page), url: format!("http://{url}"), jar: 0 })]
 }
 
 /// A move between Spaces of an open page: `before` is sent, then the move asks the page whether
@@ -207,24 +209,24 @@ fn started(first_page: u64, url: &str) -> Vec<Step> {
 fn moved(steps: Vec<Step>, before: &[Command], tab: u64, after: &[Command]) -> Vec<Step> {
     let req = lointain::jars::MOVE_REQ_BASE + 1;
     let mut steps = with(steps, before);
-    steps.push(Step::Sent(Command::AskBusy { tab, req }));
-    steps.push(Step::Got(Event::Busy { tab, req, busy: false }));
+    steps.push(Step::Sent(Command::AskBusy { tab: tab_page(tab), req }));
+    steps.push(Step::Got(Event::Busy { tab: tab_page(tab), req, busy: false }));
     with(steps, after)
 }
 
 /// What closing `tab` sends when it has a page: its page waits, hidden, the `n`th to do so.
 fn hold(tab: u64, n: u64) -> Command {
-    Command::HoldTab { tab, hold: lointain_engine::HELD_BASE + n, req: n }
+    Command::HoldTab { tab: tab_page(tab), hold: lointain_engine::PageKey::Held(HeldPage(n)), req: n }
 }
 
 /// The `n`th page kept behind Undo is let go.
 fn let_go(n: u64) -> Command {
-    Command::CloseTab(lointain_engine::HELD_BASE + n)
+    Command::CloseTab(lointain_engine::PageKey::Held(HeldPage(n)))
 }
 
 /// Its answer: it holds nothing (`why` empty), or what it is busy with.
 fn busy_with(n: u64, why: &str) -> Vec<Step> {
-    let tab = lointain_engine::HELD_BASE + n;
+    let tab = lointain_engine::PageKey::Held(HeldPage(n));
     let reason = (!why.is_empty()).then(|| Step::Got(Event::BusyReason { tab, req: n, why: why.into() }));
     reason.into_iter().chain([Step::Got(Event::Busy { tab, req: n, busy: !why.is_empty() })]).collect()
 }

@@ -61,7 +61,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, win_h: f32, reduced_motion: b
                 .child(icon_button(l, if loading { &icons::STOP } else { &icons::RELOAD }, "Reload", active.is_some(), move |s, tx| {
                     if let Some(t) = s.b.current().active {
                         if s.b.tab(t).is_some_and(|t| t.loading) {
-                            s.engine.send(lointain_engine::Command::Stop(t.0))
+                            s.engine.send(lointain_engine::Command::Stop(t.into()))
                         } else {
                             s.run(lointain_core::commands::Action::Reload, tx)
                         }

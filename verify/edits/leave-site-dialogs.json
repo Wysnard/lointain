@@ -1,20 +1,20 @@
 [
  {
   "file": "crates/engine/src/handlers.rs",
-  "find": "    key < LINK_PREVIEW_BASE && !page_kept",
-  "replace": "    key < LINK_PREVIEW_BASE",
+  "find": "    tabs_page && !page_kept",
+  "replace": "    tabs_page",
   "why": "an open tab's page is left without asking"
  },
  {
   "file": "crates/engine/src/handlers.rs",
-  "find": "    key < LINK_PREVIEW_BASE && !page_kept",
+  "find": "    tabs_page && !page_kept",
   "replace": "    !page_kept",
   "why": "a preview window or the popup is left without asking"
  },
  {
   "file": "crates/engine/src/handlers.rs",
-  "find": "    key < LINK_PREVIEW_BASE && !page_kept",
-  "replace": "    key < HELD_BASE && !page_kept",
+  "find": "PageKey::Lingering(_) | PageKey::Held(_) => true,\n        PageKey::Preview(_)",
+  "replace": "PageKey::Lingering(_) => true,\n        PageKey::Held(_) | PageKey::Preview(_)",
   "why": "a closed tab's kept page asks when it is let go"
  },
  {

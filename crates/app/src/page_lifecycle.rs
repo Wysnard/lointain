@@ -31,7 +31,7 @@
 
 use lointain_core::url;
 use lointain_core::{JarId, Tab, TabId};
-use lointain_engine::{Command, Event, TabKey};
+use lointain_engine::{Command, Event, PageKey};
 use rune::Tx;
 
 use crate::link_preview::PreviewPageMut;
@@ -40,7 +40,7 @@ use crate::state::State;
 
 /// Metadata carried when promoting a held Chromium page back onto a tab (`held.rs`).
 pub(crate) struct RestoredPage {
-    pub from: TabKey,
+    pub from: PageKey,
     pub page: LivePage,
     pub url: String,
     pub title: String,
@@ -81,7 +81,7 @@ impl State {
             .filter(|id| self.b.tab(*id).is_some_and(|t| t.open && t.space == self.b.active_space))
             .or(self.b.current().active);
         match target {
-            Some(id) if !self.is_native_tab(id) => self.engine.send(Command::FocusPage(id.0)),
+            Some(id) if !self.is_native_tab(id) => self.engine.send(Command::FocusPage(id.into())),
             _ => self.engine.send(Command::FocusUi),
         }
     }
@@ -130,7 +130,7 @@ impl State {
         if self.pages.take_live(id).is_none() {
             return false;
         }
-        self.engine.send(Command::CloseTab(id.0));
+        self.engine.send(Command::CloseTab(id.into()));
         self.sleep.on_tab_slept(id, clock);
         self.detach_page_ui(id);
         self.forget_tab_visits(id);
@@ -162,18 +162,18 @@ impl State {
         self.detach_page_ui(id);
         self.forget_tab_visits(id);
         let Some(page) = self.pages.take_live(id) else {
-            self.engine.send(Command::CloseTab(id.0));
+            self.engine.send(Command::CloseTab(id.into()));
             return None;
         };
         // The last private page takes the session with it: nothing of it may wait.
         let session_over = self.b.space(before.space).is_some_and(|s| s.private && s.is_empty());
         let broken = page.meta.recovery.is_some();
         if session_over || broken {
-            self.engine.send(Command::CloseTab(id.0));
+            self.engine.send(Command::CloseTab(id.into()));
             return None;
         }
         if had_find {
-            self.engine.send(Command::StopFinding(id.0));
+            self.engine.send(Command::StopFinding(id.into()));
         }
         Some(page)
     }
@@ -181,7 +181,7 @@ impl State {
     /// **Close-or-hold departure**: holds `before`'s live page when `hold` is true, or detaches
     /// page UI and closes the Chromium page immediately when `had_page` is true (used by
     /// `close_for_good` after `Event::Closed` or transient download auto-close).
-    pub(crate) fn close_or_hold_page(&mut self, before: &Tab, hold: bool, had_page: bool) -> Option<TabKey> {
+    pub(crate) fn close_or_hold_page(&mut self, before: &Tab, hold: bool, had_page: bool) -> Option<lointain_core::HeldPage> {
         if hold {
             return self.hold_or_close(before, 0);
         }
@@ -191,7 +191,7 @@ impl State {
             self.detach_page_ui(id);
             self.forget_tab_visits(id);
             self.pages.take_live(id);
-            self.engine.send(Command::CloseTab(id.0));
+            self.engine.send(Command::CloseTab(id.into()));
         }
         None
     }
@@ -215,7 +215,7 @@ impl State {
         if !self.sleep_live_page(id, now) {
             self.detach_page_ui(id);
         }
-        self.engine.send(Command::PromoteTab { from: r.from, to: id.0 });
+        self.engine.send(Command::PromoteTab { from: r.from, to: id.into() });
         self.pages.install_live(id, r.page);
         if let Some(t) = self.b.tab_mut(id) {
             t.url = r.url;
@@ -250,12 +250,12 @@ impl State {
     /// **Preview promotion transition**: turns an ephemeral preview's live page (`from`) into tab
     /// `id`'s page when its cookie jar matches `id`'s Space jar; otherwise closes `from` and opens
     /// `url` afresh in `id`'s own jar.
-    pub(crate) fn promote_preview_page(&mut self, from: TabKey, id: TabId, private: bool, jar: u64, url: &str, secure: bool) {
+    pub(crate) fn promote_preview_page(&mut self, from: PageKey, id: TabId, private: bool, jar: u64, url: &str, secure: bool) {
         let made_in = if private { None } else { Some(JarId(jar)) };
         if self.b.tab_jar(id) == made_in {
             self.note_page_jar(id, made_in);
             self.pages.set_secure(id, secure);
-            self.engine.send(Command::PromoteTab { from, to: id.0 });
+            self.engine.send(Command::PromoteTab { from, to: id.into() });
         } else {
             self.engine.send(Command::CloseTab(from));
             self.create_page(id, url::with_pdf_navpanes_hidden(url));
@@ -285,7 +285,7 @@ impl State {
         let view = crate::sleep::in_view(self);
         for id in view.into_iter().flatten().filter(|id| moved.contains(id)) {
             self.ensure_engine_tab(id);
-            self.engine.send(Command::FocusPage(id.0));
+            self.engine.send(Command::FocusPage(id.into()));
         }
         moved.len()
     }
@@ -340,7 +340,7 @@ impl State {
     /// [`Self::forget_tab`].
     pub(crate) fn close_and_forget_tab(&mut self, id: TabId, keep_icon: bool) {
         if self.pages.take_live(id).is_some() {
-            self.engine.send(Command::CloseTab(id.0));
+            self.engine.send(Command::CloseTab(id.into()));
         }
         self.forget_tab(id, keep_icon);
     }
@@ -392,7 +392,7 @@ impl State {
 
     // ---- 7. Unified ephemeral preview event routing -----------------------------------------
 
-    fn preview_page_mut(&mut self, key: TabKey) -> Option<PreviewPageMut<'_>> {
+    fn preview_page_mut(&mut self, key: PageKey) -> Option<PreviewPageMut<'_>> {
         if let Some(p) = self.link_preview.as_mut().filter(|p| p.key == key) {
             return Some(p.page_mut());
         }
@@ -402,7 +402,7 @@ impl State {
         None
     }
 
-    fn has_live_preview(&self, key: TabKey) -> bool {
+    fn has_live_preview(&self, key: PageKey) -> bool {
         self.link_preview.as_ref().is_some_and(|p| p.key == key)
             || self.quick_preview.as_ref().is_some_and(|q| q.key == key)
     }
@@ -410,7 +410,7 @@ impl State {
     /// Dismisses whichever ephemeral preview (`LinkPreview` or `QuickPreview`) owns `key`,
     /// preserving `LinkPreview`'s source-tab focus restoration vs `QuickPreview`'s standalone
     /// window close.
-    pub(crate) fn dismiss_preview_by_key(&mut self, key: TabKey, tx: &mut Tx) -> bool {
+    pub(crate) fn dismiss_preview_by_key(&mut self, key: PageKey, tx: &mut Tx) -> bool {
         if self.link_preview.as_ref().is_some_and(|p| p.key == key) {
             return self.dismiss_link_preview(tx);
         }
@@ -446,7 +446,7 @@ impl State {
             E::Loading { tab, .. } | E::CrashedDetail { tab, .. } => *tab,
             _ => return None,
         };
-        if !lointain_engine::is_preview_key(key) {
+        if !key.is_preview() {
             return None;
         }
         match e {
@@ -514,6 +514,7 @@ impl State {
 
 #[cfg(test)]
 mod tests {
+    use lointain_core::HeldPage;
     use std::cell::RefCell;
     use std::path::PathBuf;
     use std::rc::Rc;
@@ -636,7 +637,7 @@ mod tests {
         s.audio.seed_muted(t);
         assert!(s.sleep_live_page(t, 200.0));
         assert!(!s.pages.has_any_state(t));
-        assert!(replay.borrow().sent.contains(&Command::CloseTab(t.0)));
+        assert!(replay.borrow().sent.contains(&Command::CloseTab(t.into())));
         assert!(s.site_info.is_none() && s.zoom_popover.is_none() && s.nav_history.open.is_none());
         assert!(s.find.tab.is_none() && s.link_status.active.is_none());
         assert!(!s.audio.is_playing(t) && s.audio.is_tab_muted(t));
@@ -679,7 +680,7 @@ mod tests {
         assert_eq!((qp.url.as_str(), qp.title.as_str(), qp.loading, qp.secure, qp.failed), ("https://qp.test/doc.pdf", "qp title", false, true, true));
 
         // Regular tab events return None (never intercepted).
-        assert_eq!(s.on_preview_event(&Event::Url(tab.0, "https://origin.test/2".into())), None);
+        assert_eq!(s.on_preview_event(&Event::Url(tab.into(), "https://origin.test/2".into())), None);
         // Passthrough events (`OpenTab`) from a preview key return None so they still route normally.
         assert_eq!(
             s.on_preview_event(&Event::OpenTab { from: lp_key, url: "https://child.test/".into(), foreground: true, private: false }),
@@ -696,7 +697,7 @@ mod tests {
         let before_lp = replay.borrow().sent.len();
         assert_eq!(s.on_preview_event(&Event::Closed(lp_key)), Some(true));
         assert!(s.link_preview.is_none());
-        assert_eq!(replay.borrow().sent[before_lp..], vec![Command::FocusPage(tab.0)]);
+        assert_eq!(replay.borrow().sent[before_lp..], vec![Command::FocusPage(tab.into())]);
 
         // Self-closing LinkPreview when active tab is native (Settings) or Space is empty restores
         // focus via `focus_page_or_ui`, matching `dismiss_link_preview` (including
@@ -708,7 +709,7 @@ mod tests {
         let lp_split_key = s.link_preview.as_ref().unwrap().key;
         let before_split = replay.borrow().sent.len();
         assert_eq!(s.on_preview_event(&Event::Closed(lp_split_key)), Some(true));
-        assert_eq!(replay.borrow().sent[before_split..], vec![Command::FocusPage(split_partner.0)]);
+        assert_eq!(replay.borrow().sent[before_split..], vec![Command::FocusPage(split_partner.into())]);
 
         let settings = s.b.new_tab(sp, lointain_core::url::SETTINGS_URL).unwrap();
         s.b.select_tab(settings).unwrap();
@@ -761,7 +762,7 @@ mod tests {
         assert!(!s.pages.has_any_state(healthy));
         assert!(s.site_info.is_none() && s.zoom_popover.is_none() && s.nav_history.open.is_none());
         assert!(s.find.tab.is_none() && s.link_status.active.is_none());
-        assert_eq!(replay.borrow().sent[from..], vec![Command::StopFinding(healthy.0)]);
+        assert_eq!(replay.borrow().sent[from..], vec![Command::StopFinding(healthy.into())]);
 
         // 2. Broken/recovery live page -> detaches popovers, sends CloseTab immediately, returns None.
         seed_popovers(&mut s, broken);
@@ -770,7 +771,7 @@ mod tests {
         assert!(s.detach_for_hold(&tab_b).is_none());
         assert!(!s.pages.has_any_state(broken));
         assert!(s.site_info.is_none() && s.zoom_popover.is_none() && s.nav_history.open.is_none());
-        assert_eq!(replay.borrow().sent[from..], vec![Command::CloseTab(broken.0)]);
+        assert_eq!(replay.borrow().sent[from..], vec![Command::CloseTab(broken.into())]);
 
         // 3. Detached/non-live tab -> detaches popovers, sends CloseTab, returns None.
         seed_popovers(&mut s, detached);
@@ -778,7 +779,7 @@ mod tests {
         let from = replay.borrow().sent.len();
         assert!(s.detach_for_hold(&tab_d).is_none());
         assert!(s.site_info.is_none() && s.find.tab.is_none());
-        assert_eq!(replay.borrow().sent[from..], vec![Command::CloseTab(detached.0)]);
+        assert_eq!(replay.borrow().sent[from..], vec![Command::CloseTab(detached.into())]);
 
         // 4. Last private page closing (space is now private & empty) -> CloseTab, never held.
         s.open_private();
@@ -789,7 +790,7 @@ mod tests {
         let _ = s.b.close_page(p_tab);
         let from = replay.borrow().sent.len();
         assert!(s.detach_for_hold(&tab_p).is_none());
-        assert_eq!(replay.borrow().sent[from..], vec![Command::CloseTab(p_tab.0)]);
+        assert_eq!(replay.borrow().sent[from..], vec![Command::CloseTab(p_tab.into())]);
 
         // 5. `close_or_hold_page(hold=false, had_page=true)` closes link_preview + detaches UI +
         //    drops live page + sends CloseTab; `had_page=false` is a no-op.
@@ -806,7 +807,7 @@ mod tests {
         assert!(replay.borrow().sent[from..].is_empty(), "had_page=false sends no CloseTab");
         assert!(s.close_or_hold_page(&tab_i, false, true).is_none());
         assert!(s.link_preview.is_none() && s.site_info.is_none() && !s.pages.is_live(immediate));
-        assert_eq!(replay.borrow().sent[from..], vec![Command::CloseTab(imm_preview_key), Command::CloseTab(immediate.0)]);
+        assert_eq!(replay.borrow().sent[from..], vec![Command::CloseTab(imm_preview_key), Command::CloseTab(immediate.into())]);
     }
 
     #[test]
@@ -824,7 +825,7 @@ mod tests {
         s.shown = Some((Some(t), [0.0, 0.0, 800.0, 600.0], None));
         seed_popovers(&mut s, t);
 
-        let from_key = lointain_engine::HELD_BASE + 7;
+        let from_key = lointain_engine::PageKey::Held(HeldPage(7));
         let from = replay.borrow().sent.len();
         s.install_restored_page(
             t,
@@ -840,8 +841,8 @@ mod tests {
             },
         );
         let sent = replay.borrow().sent[from..].to_vec();
-        assert!(sent.contains(&Command::CloseTab(t.0)), "defensive drop of lingering live page: {sent:?}");
-        assert!(sent.contains(&Command::PromoteTab { from: from_key, to: t.0 }), "promoted held key: {sent:?}");
+        assert!(sent.contains(&Command::CloseTab(t.into())), "defensive drop of lingering live page: {sent:?}");
+        assert!(sent.contains(&Command::PromoteTab { from: from_key, to: t.into() }), "promoted held key: {sent:?}");
         assert!(s.pages.is_live(t) && !s.pages.is_failed(t));
         assert_eq!(s.pages.nav(t), Some(crate::state::Nav { back: true, forward: true }));
         assert_eq!(s.pages.secure(t), Some(true));
@@ -867,7 +868,7 @@ mod tests {
         s.install_restored_page(
             t,
             RestoredPage {
-                from: lointain_engine::HELD_BASE + 8,
+                from: lointain_engine::PageKey::Held(HeldPage(8)),
                 page: LivePage::restored(s.b.tab_jar(t), None, None, None),
                 url: "https://restored.test/second".into(),
                 title: "Restored 2".into(),
@@ -879,7 +880,7 @@ mod tests {
         );
         let sent2 = replay.borrow().sent[from2..].to_vec();
         assert!(sent2.contains(&Command::CloseTab(lp_key)), "restored page swap closes LinkPreview: {sent2:?}");
-        assert!(!sent2.contains(&Command::CloseTab(t.0)), "no live page -> no spurious CloseTab(t)");
+        assert!(!sent2.contains(&Command::CloseTab(t.into())), "no live page -> no spurious CloseTab(t)");
         assert!(s.link_preview.is_none());
         assert!(s.site_info.is_none() && s.zoom_popover.is_none() && s.nav_history.open.is_none());
         assert!(s.find.tab.is_none() && s.link_status.active.is_none());
@@ -902,10 +903,10 @@ mod tests {
         let from = replay.borrow().sent.len();
         assert_eq!(s.rehome_pages(), 2);
         let sent = replay.borrow().sent[from..].to_vec();
-        assert!(sent.contains(&Command::CloseTab(vis.0)) && sent.contains(&Command::CloseTab(bg.0)));
-        assert!(sent.contains(&Command::CreateTab { tab: vis.0, url: "https://vis.test/".into(), jar: work_jar.0 }));
-        assert!(sent.contains(&Command::FocusPage(vis.0)));
-        assert!(!sent.iter().any(|c| matches!(c, Command::CreateTab { tab, .. } if *tab == bg.0)));
+        assert!(sent.contains(&Command::CloseTab(vis.into())) && sent.contains(&Command::CloseTab(bg.into())));
+        assert!(sent.contains(&Command::CreateTab { tab: vis.into(), url: "https://vis.test/".into(), jar: work_jar.0 }));
+        assert!(sent.contains(&Command::FocusPage(vis.into())));
+        assert!(!sent.iter().any(|c| matches!(c, Command::CreateTab { tab, .. } if *tab == bg.into())));
         assert!(s.pages.is_live(vis) && !s.pages.is_live(bg));
         assert!(s.site_info.is_none() && s.zoom_popover.is_none() && s.nav_history.open.is_none());
         assert!(s.find.tab.is_none() && s.link_status.active.is_none());
@@ -921,7 +922,7 @@ mod tests {
         seed_popovers(&mut s, vis);
         let from = replay.borrow().sent.len();
         s.close_and_forget_tab(vis, false);
-        assert!(replay.borrow().sent[from..].contains(&Command::CloseTab(vis.0)));
+        assert!(replay.borrow().sent[from..].contains(&Command::CloseTab(vis.into())));
         assert!(!s.pages.has_any_state(vis) && !s.favicons.contains_key(&vis) && !s.favicon_origin.contains_key(&vis));
         assert!(s.hinted.is_empty() && s.hovered.is_none() && s.focused_tab.is_none());
         assert!(s.visible_toast().is_none(), "forget_tab clears tab-scoped toast");
@@ -952,8 +953,8 @@ mod tests {
         let pos = |c: &Command| sent.iter().position(|x| x == c).unwrap_or_else(|| panic!("{c:?} missing in {sent:?}"));
         let end_at = pos(&Command::EndPrivate);
         assert!(pos(&Command::CloseTab(pp_key)) < end_at);
-        assert!(pos(&Command::CloseTab(p1.0)) < end_at);
-        assert!(pos(&Command::CloseTab(held_key)) < end_at);
+        assert!(pos(&Command::CloseTab(p1.into())) < end_at);
+        assert!(pos(&Command::CloseTab(held_key.into())) < end_at);
         assert!(!sent.contains(&Command::CloseTab(qp_key)), "normal QuickPreview spared");
         assert!(s.link_preview.is_none() && s.quick_preview.is_some());
         assert!(s.held.is_empty());
@@ -969,7 +970,7 @@ mod tests {
         let mut tx = Tx::default();
 
         // Unknown / stale preview key returns false and records no crash failure.
-        let stale_key = lointain_engine::LINK_PREVIEW_BASE + 99;
+        let stale_key = lointain_engine::PageKey::Preview(99);
         assert!(!s.dismiss_preview_by_key(stale_key, &mut tx));
         assert_eq!(
             s.on_preview_event(&Event::CrashedDetail { tab: stale_key, status: "crashed".into(), code: 11, error: String::new() }),
@@ -1015,7 +1016,7 @@ mod tests {
         let from_lp = replay.borrow().sent.len();
         assert!(s.dismiss_preview_by_key(lp_key, &mut tx));
         assert!(s.link_preview.is_none());
-        assert_eq!(replay.borrow().sent[from_lp..], vec![Command::CloseTab(lp_key), Command::FocusPage(tab.0)]);
+        assert_eq!(replay.borrow().sent[from_lp..], vec![Command::CloseTab(lp_key), Command::FocusPage(tab.into())]);
 
         // `shelve_space_tabs` holds live pages in slot order, forgets non-live tabs, and closes
         // any LinkPreview whose `source_tab` was shelved.
@@ -1028,7 +1029,7 @@ mod tests {
         let from_shelve = replay.borrow().sent.len();
         s.shelve_space_tabs(&tabs_snap);
         let sent = replay.borrow().sent[from_shelve..].to_vec();
-        assert!(sent.iter().any(|c| matches!(c, Command::HoldTab { tab, .. } if *tab == t1.0)));
+        assert!(sent.iter().any(|c| matches!(c, Command::HoldTab { tab, .. } if *tab == t1.into())));
         assert!(sent.contains(&Command::CloseTab(sp_preview_key)), "shelving closes LinkPreview bound to shelved source_tab");
         assert!(s.link_preview.is_none());
         assert!(!s.pages.has_any_state(t1) && !s.pages.has_any_state(t2));

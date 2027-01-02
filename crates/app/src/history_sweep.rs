@@ -13,14 +13,14 @@
 //!
 //! A run goes through the original profile and every Space's jar on disk that has a history,
 //! open or not, archived or kept without a Space, one at a time: a page of Lointain's own small
-//! extension, never shown (`engine::SWEEPER`), one DevTools call on it, then the page closes and
+//! extension, never shown (`engine::PageKey::Sweeper`), one DevTools call on it, then the page closes and
 //! the next profile's opens. Nothing here runs, or costs a frame, while there is nothing to clear.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use lointain_core::history_sweep::{self as sweep, Sweep};
-use lointain_engine::{Command, Event, SWEEPER};
+use lointain_engine::{Command, Event, PageKey};
 
 use crate::drag::UndoKind;
 use crate::history_store::{Answer, take};
@@ -292,7 +292,7 @@ fn open(s: &mut State) {
     }
     if let Some(&jar) = run.jars.last() {
         step(s, Step::Loading);
-        s.engine.send(Command::CreateTab { tab: SWEEPER, url: sweep::PAGE_URL.into(), jar });
+        s.engine.send(Command::CreateTab { tab: PageKey::Sweeper, url: sweep::PAGE_URL.into(), jar });
         return;
     }
     let Some(run) = s.history_sweeps.run.take() else { return };
@@ -321,7 +321,7 @@ fn close(s: &mut State, ok: bool) {
         }
     }
     step(s, Step::Closing);
-    s.engine.send(Command::CloseTab(SWEEPER));
+    s.engine.send(Command::CloseTab(PageKey::Sweeper));
 }
 
 /// The profile under way is behind us: on to the next.
@@ -341,14 +341,14 @@ pub fn on_event(s: &mut State, e: &Event) -> bool {
             let id = crate::ipc::next_cdp_id();
             let params = sweep::eval_params(&s.history_sweeps.due[..run.count]);
             step(s, Step::Asked(id));
-            s.engine.send(Command::Cdp { id, tab: SWEEPER, method: "Runtime.evaluate".into(), params });
+            s.engine.send(Command::Cdp { id, tab: PageKey::Sweeper, method: "Runtime.evaluate".into(), params });
         }
         (Event::CdpResult { id, ok, result, .. }, Step::Asked(want)) if id == want && run.early < TRIES && sweep::too_early(*ok, result) => {
             if let Some(run) = &mut s.history_sweeps.run {
                 run.early += 1;
             }
             step(s, Step::Loading);
-            s.engine.send(Command::Reload(SWEEPER));
+            s.engine.send(Command::Reload(PageKey::Sweeper));
         }
         (Event::CdpResult { id, ok, result, .. }, Step::Asked(want)) if id == want => {
             let ok = sweep::done(*ok, result);

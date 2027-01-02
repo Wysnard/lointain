@@ -10,7 +10,7 @@ static NEXT_PAGE_MENU_REQ: AtomicU64 = AtomicU64::new(1);
 
 struct PendingPageMenu {
     req: u64,
-    tab: TabKey,
+    tab: PageKey,
     callback: RunContextMenuCallback,
     allowed_commands: std::collections::HashSet<i32>,
 }
@@ -165,7 +165,7 @@ pub fn page_menu_cancel(req: u64) {
     }
 }
 
-pub(crate) fn cancel_page_menu_for_tab(tab: TabKey) {
+pub(crate) fn cancel_page_menu_for_tab(tab: PageKey) {
     let prev = PENDING_PAGE_MENU.with(|cell| {
         let mut slot = cell.borrow_mut();
         if slot.as_ref().is_some_and(|p| p.tab == tab) {
@@ -286,8 +286,8 @@ wrap_context_menu_handler! {
             params: Option<&mut ContextMenuParams>,
             model: Option<&mut MenuModel>,
         ) {
-            let key = key_of(&self.key);
-            if key == POPOVER || key == POPUP || key == STRAY || is_preview_key(key) {
+            let key = self.key.get();
+            if matches!(key, PageKey::Popover | PageKey::Popup | PageKey::Stray | PageKey::Preview(_)) {
                 return;
             }
             // Keep Chromium's native MenuModel intact (edit, spellcheck, selection, media, frame,
@@ -307,8 +307,8 @@ wrap_context_menu_handler! {
             model: Option<&mut MenuModel>,
             callback: Option<&mut RunContextMenuCallback>,
         ) -> ::std::os::raw::c_int {
-            let key = key_of(&self.key);
-            if key == POPOVER || key == POPUP || key == STRAY || is_preview_key(key) {
+            let key = self.key.get();
+            if matches!(key, PageKey::Popover | PageKey::Popup | PageKey::Stray | PageKey::Preview(_)) {
                 return 0;
             }
             let (Some(params), Some(callback)) = (params, callback) else {
@@ -413,7 +413,7 @@ wrap_context_menu_handler! {
             1
         }
         fn on_context_menu_dismissed(&self, _browser: Option<&mut Browser>, _frame: Option<&mut Frame>) {
-            let key = key_of(&self.key);
+            let key = self.key.get();
             let dropped = PENDING_PAGE_MENU.with(|cell| {
                 let mut slot = cell.borrow_mut();
                 if slot.as_ref().is_some_and(|p| p.tab == key) {
@@ -434,7 +434,7 @@ wrap_context_menu_handler! {
             command_id: ::std::os::raw::c_int,
             _event_flags: EventFlags,
         ) -> ::std::os::raw::c_int {
-            let key = key_of(&self.key);
+            let key = self.key.get();
             match command_id {
                 MENU_ID_LINK_PREVIEW => {
                     if let Some(p) = params {

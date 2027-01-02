@@ -14,7 +14,7 @@
 use crate::look::Text;
 use lointain_core::link_preview::display_host;
 use lointain_core::{SpaceId, TabId};
-use lointain_engine::TabKey;
+use lointain_engine::PageKey;
 use lointain_ui::button::{Button, IconButton};
 use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Tx, col, el, icon, row, text};
 
@@ -48,8 +48,8 @@ pub struct DemoPreviewContent {
 /// Active in-app floating Link Preview state.
 #[derive(Clone, Debug)]
 pub struct LinkPreview {
-    /// Ephemeral engine key (`>= LINK_PREVIEW_BASE`), never present in `Browser.tabs`.
-    pub key: TabKey,
+    /// Ephemeral engine key ([`lointain_engine::PageKey::Preview`]), never present in `Browser.tabs`.
+    pub key: PageKey,
     /// Originating tab (if any) to restore focus to on dismiss.
     pub source_tab: Option<TabId>,
     /// Originating space so `Open in tab` promotes into the exact right space.
@@ -73,9 +73,9 @@ pub struct LinkPreview {
 /// Active standalone lightweight window for external macOS HTTP(S) Open URL events.
 #[derive(Clone, Debug)]
 pub struct QuickPreview {
-    /// Ephemeral engine key (`>= LINK_PREVIEW_BASE`), always created in a normal space's jar:
+    /// Ephemeral engine key ([`lointain_engine::PageKey::Preview`]), always created in a normal space's jar:
     /// the one of the space it would become a tab in.
-    pub key: TabKey,
+    pub key: PageKey,
     /// That cookie jar (see [`LinkPreview::jar`]).
     pub jar: u64,
     /// Current destination URL (updated live as the user navigates inside the window).

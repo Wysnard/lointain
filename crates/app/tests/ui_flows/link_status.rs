@@ -73,7 +73,7 @@ fn shows_host_and_muted_path_in_bottom_left_and_clears_on_empty_signal() {
 
     // Deliver real Chromium status event (never triggers navigation or fetch commands).
     replay.borrow_mut().deliver(Event::LinkStatus {
-        tab: active.0,
+        tab: active.into(),
         url: "https://www.valgardena.it/en/hiking/seceda-ridge-trail/".into(),
         pointer: None,
     });
@@ -94,13 +94,13 @@ fn shows_host_and_muted_path_in_bottom_left_and_clears_on_empty_signal() {
 
     // Verify dodge zone host call was emitted once.
     assert!(
-        replay.borrow().host.iter().any(|h| matches!(h, Host::StatusDodgeZone(Some((k, _))) if *k == active.0)),
+        replay.borrow().host.iter().any(|h| matches!(h, Host::StatusDodgeZone(Some((k, _))) if *k == active.into())),
         "expected Host::StatusDodgeZone(Some) when pill is visible"
     );
 
     // Leaving link clears promptly and clears dodge zone.
     replay.borrow_mut().deliver(Event::LinkStatus {
-        tab: active.0,
+        tab: active.into(),
         url: String::new(),
         pointer: None,
     });
@@ -121,7 +121,7 @@ fn dodges_to_opposite_bottom_right_corner_when_pointer_overlaps() {
 
     // Initial hover with pointer right inside bottom-left corner -> spawns immediately on right.
     replay.borrow_mut().deliver(Event::LinkStatus {
-        tab: active.0,
+        tab: active.into(),
         url: "https://en.wikipedia.org/wiki/Val_Gardena".into(),
         pointer: Some([page[0] + 24.0, page[1] + page[3] - 20.0]),
     });
@@ -135,7 +135,7 @@ fn dodges_to_opposite_bottom_right_corner_when_pointer_overlaps() {
     );
 
     // Pointer leaves bottom-left zone -> moves back to bottom-left.
-    replay.borrow_mut().deliver(Event::LinkStatusDodge { tab: active.0, dodge: false });
+    replay.borrow_mut().deliver(Event::LinkStatusDodge { tab: active.into(), dodge: false });
     rt.frame(1.0 / 60.0);
     rt.frame(1.0 / 60.0);
     let pill_left = rect_of(&rt, PILL_KEY);
@@ -155,7 +155,7 @@ fn renders_in_relevant_split_pane_and_stays_in_bounds_on_compact_window() {
     let right_tab = sp.b;
 
     replay.borrow_mut().deliver(Event::LinkStatus {
-        tab: right_tab.0,
+        tab: right_tab.into(),
         url: "https://analytics.example.org/reports/2026/q4/very-long-path-that-must-truncate-cleanly?a=1&b=2".into(),
         pointer: None,
     });
@@ -177,7 +177,7 @@ fn supports_focused_mode_and_right_sidebar_bounds() {
     });
     let active = rt.state.b.current().active.unwrap();
     replay.borrow_mut().deliver(Event::LinkStatus {
-        tab: active.0,
+        tab: active.into(),
         url: "mailto:hello@lointain.app?subject=Hello".into(),
         pointer: None,
     });
@@ -201,7 +201,7 @@ fn suppresses_stale_signals_and_clears_on_navigation_tab_space_private_and_overl
 
     // 1. Stale signal from non-active tab t2 is suppressed.
     replay.borrow_mut().deliver(Event::LinkStatus {
-        tab: t2.0,
+        tab: t2.into(),
         url: "https://stale.example/background".into(),
         pointer: None,
     });
@@ -210,7 +210,7 @@ fn suppresses_stale_signals_and_clears_on_navigation_tab_space_private_and_overl
 
     // 2. Active tab t1 shows pill; credentials are never displayed.
     replay.borrow_mut().deliver(Event::LinkStatus {
-        tab: t1.0,
+        tab: t1.into(),
         url: "https://alice:secret@real.example/profile".into(),
         pointer: None,
     });
@@ -222,7 +222,7 @@ fn suppresses_stale_signals_and_clears_on_navigation_tab_space_private_and_overl
 
     // 3. Navigation (Loading start) clears immediately.
     replay.borrow_mut().deliver(Event::Loading {
-        tab: t1.0,
+        tab: t1.into(),
         loading: true,
         back: false,
         forward: false,
@@ -233,7 +233,7 @@ fn suppresses_stale_signals_and_clears_on_navigation_tab_space_private_and_overl
 
     // 4. Opening command bar suppresses and clears status pill.
     replay.borrow_mut().deliver(Event::LinkStatus {
-        tab: t1.0,
+        tab: t1.into(),
         url: "https://example.com/a".into(),
         pointer: None,
     });
@@ -246,7 +246,7 @@ fn suppresses_stale_signals_and_clears_on_navigation_tab_space_private_and_overl
 
     // 5. Private transition clears normal status and isolates private status when ending private.
     replay.borrow_mut().deliver(Event::LinkStatus {
-        tab: t1.0,
+        tab: t1.into(),
         url: "https://example.com/normal".into(),
         pointer: None,
     });
@@ -258,7 +258,7 @@ fn suppresses_stale_signals_and_clears_on_navigation_tab_space_private_and_overl
 
     // Normal tab t1 signal while in Private is rejected.
     replay.borrow_mut().deliver(Event::LinkStatus {
-        tab: t1.0,
+        tab: t1.into(),
         url: "https://leak.example/normal".into(),
         pointer: None,
     });
@@ -270,7 +270,7 @@ fn suppresses_stale_signals_and_clears_on_navigation_tab_space_private_and_overl
     rt.state.pages.attach_live(ptab, rt.state.b.tab_jar(ptab));
     rt.frame(1.0 / 60.0);
     replay.borrow_mut().deliver(Event::LinkStatus {
-        tab: ptab.0,
+        tab: ptab.into(),
         url: "https://private.example/secret-doc".into(),
         pointer: None,
     });
@@ -282,7 +282,7 @@ fn suppresses_stale_signals_and_clears_on_navigation_tab_space_private_and_overl
 
     // 6. App deactivation clears status pill.
     replay.borrow_mut().deliver(Event::LinkStatus {
-        tab: t1.0,
+        tab: t1.into(),
         url: "https://example.com/focus-check".into(),
         pointer: None,
     });
@@ -305,14 +305,14 @@ fn idle_and_duplicate_signals_cause_zero_host_calls_and_no_redraw() {
 
     // Duplicate LinkStatus with same URL does not trigger extra host calls or state churn.
     replay.borrow_mut().deliver(Event::LinkStatus {
-        tab: active.0,
+        tab: active.into(),
         url: "https://example.com/same".into(),
         pointer: None,
     });
     rt.frame(1.0 / 60.0);
     let host_after_first = replay.borrow().host.len();
     replay.borrow_mut().deliver(Event::LinkStatus {
-        tab: active.0,
+        tab: active.into(),
         url: "https://example.com/same".into(),
         pointer: None,
     });

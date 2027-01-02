@@ -1078,11 +1078,11 @@ pub fn card_rect(pos: [f32; 2], w: f32, h: f32, win_w: f32, win_h: f32) -> [f32;
 impl State {
     /// Opens the native page/link context menu for `ctx` (triggered by CEF's `run_context_menu`).
     pub fn open_page_menu(&mut self, ctx: PageContextMenu, tx: &mut Tx) -> bool {
-        let tab = TabId(ctx.tab);
-        if self.b.tab(tab).is_none() || self.is_native_tab(tab) {
+        let shown = ctx.tab.tab().filter(|&t| self.b.tab(t).is_some() && !self.is_native_tab(t));
+        let Some(tab) = shown else {
             self.engine.send(Command::PageMenuCancel { req: ctx.req });
             return false;
-        }
+        };
         if !self.prepare_open(crate::surfaces::Surface::PageMenu) {
             self.engine.send(Command::PageMenuCancel { req: ctx.req });
             return false;
@@ -1170,7 +1170,7 @@ impl State {
         }
         // In the private session's jar, or the space's own.
         self.create_page(id, clean);
-        self.engine.send(Command::FocusPage(id.0));
+        self.engine.send(Command::FocusPage(id.into()));
         self.dirty = true;
     }
 
@@ -1240,28 +1240,28 @@ impl State {
             }
             Action::Back => {
                 self.engine.send(Command::PageMenuCancel { req });
-                self.engine.send(Command::Back(tab.0));
+                self.engine.send(Command::Back(tab.into()));
                 if !self.bar_inline {
                     self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
             }
             Action::Forward => {
                 self.engine.send(Command::PageMenuCancel { req });
-                self.engine.send(Command::Forward(tab.0));
+                self.engine.send(Command::Forward(tab.into()));
                 if !self.bar_inline {
                     self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
             }
             Action::Reload => {
                 self.engine.send(Command::PageMenuCancel { req });
-                self.engine.send(Command::Reload(tab.0));
+                self.engine.send(Command::Reload(tab.into()));
                 if !self.bar_inline {
                     self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
             }
             Action::Stop => {
                 self.engine.send(Command::PageMenuCancel { req });
-                self.engine.send(Command::Stop(tab.0));
+                self.engine.send(Command::Stop(tab.into()));
                 if !self.bar_inline {
                     self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
@@ -1287,21 +1287,21 @@ impl State {
             }
             Action::ZoomIn => {
                 self.engine.send(Command::PageMenuCancel { req });
-                self.engine.send(Command::Zoom { tab: tab.0, dir: 1 });
+                self.engine.send(Command::Zoom { tab: tab.into(), dir: 1 });
                 if !self.bar_inline {
                     self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
             }
             Action::ZoomOut => {
                 self.engine.send(Command::PageMenuCancel { req });
-                self.engine.send(Command::Zoom { tab: tab.0, dir: -1 });
+                self.engine.send(Command::Zoom { tab: tab.into(), dir: -1 });
                 if !self.bar_inline {
                     self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
             }
             Action::ZoomReset => {
                 self.engine.send(Command::PageMenuCancel { req });
-                self.engine.send(Command::Zoom { tab: tab.0, dir: 0 });
+                self.engine.send(Command::Zoom { tab: tab.into(), dir: 0 });
                 if !self.bar_inline {
                     self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
@@ -1331,7 +1331,7 @@ impl State {
             }
             Action::DownloadLink => {
                 self.engine.send(Command::PageMenuCancel { req });
-                self.engine.send(Command::StartDownload { tab: tab.0, url: menu.ctx.link_url });
+                self.engine.send(Command::StartDownload { tab: tab.into(), url: menu.ctx.link_url });
                 if !self.bar_inline {
                     self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
@@ -1350,7 +1350,7 @@ impl State {
             }
             Action::DownloadSource => {
                 self.engine.send(Command::PageMenuCancel { req });
-                self.engine.send(Command::StartDownload { tab: tab.0, url: menu.ctx.source_url });
+                self.engine.send(Command::StartDownload { tab: tab.into(), url: menu.ctx.source_url });
                 if !self.bar_inline {
                     self.give_keys(crate::surfaces::Keys::Page(Some(tab)), tx);
                 }
@@ -1374,7 +1374,7 @@ impl State {
             Action::Inspect => {
                 self.engine.send(Command::PageMenuCancel { req });
                 let cmd = Command::InspectElement {
-                    tab: tab.0,
+                    tab: tab.into(),
                     x: menu.ctx.page_x,
                     y: menu.ctx.page_y,
                 };

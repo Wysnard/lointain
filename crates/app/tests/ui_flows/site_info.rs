@@ -9,6 +9,7 @@
 //! - Exact 232pt sidebar geometry on left sidebar, right sidebar, and compact 720×480
 //! - Zero idle redraws / commands / host calls while open
 
+use lointain_engine::tab_page;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -96,7 +97,7 @@ fn lock_click_opens_site_info_separately_from_address_editing() {
         replay.borrow().sent.iter().any(|c| matches!(
             c,
             Command::InspectSite { tab, origin, url, req: r }
-                if *tab == tab_id.0
+                if *tab == tab_id.into()
                     && origin == "https://fieldwork.press"
                     && url == "https://fieldwork.press/dolomites"
                     && *r == req
@@ -128,20 +129,20 @@ fn permission_dispatch_reset_and_site_data_clear_flow_through_engine_seam() {
         notifications: PermissionSetting::Block,
     };
     deliver(&mut rt, &replay, Event::SitePermissions {
-        tab: tab_id.0,
+        tab: tab_id.into(),
         origin: "https://fieldwork.press".into(),
         req: req1,
         permissions: Some(initial),
         error: None,
     });
     deliver(&mut rt, &replay, Event::SiteCookies {
-        tab: tab_id.0,
+        tab: tab_id.into(),
         origin: "https://fieldwork.press".into(),
         req: req1,
         count: Some(4),
     });
     deliver(&mut rt, &replay, Event::SiteStorage {
-        tab: tab_id.0,
+        tab: tab_id.into(),
         origin: "https://fieldwork.press".into(),
         req: req1,
         bytes: Some(2_516_582),
@@ -159,7 +160,7 @@ fn permission_dispatch_reset_and_site_data_clear_flow_through_engine_seam() {
         replay.borrow().sent.iter().any(|c| matches!(
             c,
             Command::SetSitePermission { tab, origin, permission: SitePermission::Location, setting: PermissionSetting::Allow, req }
-                if *tab == tab_id.0 && origin == "https://fieldwork.press" && *req == req2
+                if *tab == tab_id.into() && origin == "https://fieldwork.press" && *req == req2
         )),
         "choosing Allow must dispatch SetSitePermission"
     );
@@ -168,7 +169,7 @@ fn permission_dispatch_reset_and_site_data_clear_flow_through_engine_seam() {
     let mut updated = initial;
     updated.location = PermissionSetting::Allow;
     deliver(&mut rt, &replay, Event::SitePermissions {
-        tab: tab_id.0,
+        tab: tab_id.into(),
         origin: "https://fieldwork.press".into(),
         req: req2,
         permissions: Some(updated),
@@ -183,12 +184,12 @@ fn permission_dispatch_reset_and_site_data_clear_flow_through_engine_seam() {
         replay.borrow().sent.iter().any(|c| matches!(
             c,
             Command::ResetSitePermissions { tab, origin, req }
-                if *tab == tab_id.0 && origin == "https://fieldwork.press" && *req == req3
+                if *tab == tab_id.into() && origin == "https://fieldwork.press" && *req == req3
         )),
         "clicking Reset must dispatch ResetSitePermissions"
     );
     deliver(&mut rt, &replay, Event::SitePermissions {
-        tab: tab_id.0,
+        tab: tab_id.into(),
         origin: "https://fieldwork.press".into(),
         req: req3,
         permissions: Some(SitePermissions::default()),
@@ -211,14 +212,14 @@ fn permission_dispatch_reset_and_site_data_clear_flow_through_engine_seam() {
         replay.borrow().sent.iter().any(|c| matches!(
             c,
             Command::ClearSiteData { tab, origin, req, .. }
-                if *tab == tab_id.0 && origin == "https://fieldwork.press" && *req == req4
+                if *tab == tab_id.into() && origin == "https://fieldwork.press" && *req == req4
         )),
         "clicking Clear site data must dispatch ClearSiteData"
     );
 
     // Failed clear reports honest error and stays retryable.
     deliver(&mut rt, &replay, Event::SiteDataCleared {
-        tab: tab_id.0,
+        tab: tab_id.into(),
         origin: "https://fieldwork.press".into(),
         req: req4,
         ok: false,
@@ -234,7 +235,7 @@ fn permission_dispatch_reset_and_site_data_clear_flow_through_engine_seam() {
     click_key(&mut rt, "site-data-clear");
     let req5 = rt.state.site_info.as_ref().unwrap().req;
     deliver(&mut rt, &replay, Event::SiteDataCleared {
-        tab: tab_id.0,
+        tab: tab_id.into(),
         origin: "https://fieldwork.press".into(),
         req: req5,
         ok: true,
@@ -311,12 +312,12 @@ fn prevents_stale_actions_on_navigation_tab_space_split_and_late_events() {
     click_key(&mut rt, "site-info-button");
     let stale_req = rt.state.site_info.as_ref().unwrap().req;
     assert!(rt.state.site_info.is_some());
-    deliver(&mut rt, &replay, Event::Url(tab_a.0, "https://other.example/".into()));
+    deliver(&mut rt, &replay, Event::Url(tab_a.into(), "https://other.example/".into()));
     assert!(rt.state.site_info.is_none(), "cross-origin navigation must close Site Info");
 
     // 2. Late engine event for old origin/req is ignored with zero effect.
     deliver(&mut rt, &replay, Event::SitePermissions {
-        tab: tab_a.0,
+        tab: tab_a.into(),
         origin: "https://fieldwork.press".into(),
         req: stale_req,
         permissions: Some(SitePermissions { location: PermissionSetting::Allow, ..Default::default() }),
@@ -325,7 +326,7 @@ fn prevents_stale_actions_on_navigation_tab_space_split_and_late_events() {
     assert!(rt.state.site_info.is_none());
 
     // 3. Switching tabs closes Site Info.
-    deliver(&mut rt, &replay, Event::Loading { tab: tab_a.0, loading: false, back: false, forward: false, secure: true });
+    deliver(&mut rt, &replay, Event::Loading { tab: tab_a.into(), loading: false, back: false, forward: false, secure: true });
     click_key(&mut rt, "site-info-button");
     assert!(rt.state.site_info.is_some());
     rt.update(|s, _| s.select(tab_b));
@@ -350,8 +351,8 @@ fn prevents_stale_actions_on_navigation_tab_space_split_and_late_events() {
     rt.frame(1.0 / 60.0);
     click_key(&mut rt, "site-info-button");
     assert!(rt.state.site_info.is_some());
-    replay.borrow_mut().world.key_page = Some(tab_b.0);
-    deliver(&mut rt, &replay, Event::PageFocused(tab_b.0));
+    replay.borrow_mut().world.key_page = Some(tab_b.into());
+    deliver(&mut rt, &replay, Event::PageFocused(tab_b.into()));
     assert!(rt.state.site_info.is_none(), "split pane focus change must close Site Info");
     assert_eq!(rt.state.b.current().active, Some(tab_b));
 }
@@ -382,17 +383,17 @@ fn private_browsing_isolates_site_info_and_closes_on_exit() {
     assert!(replay.borrow().sent.iter().any(|c| matches!(
         c,
         Command::InspectSite { tab, origin, req: r, .. }
-            if *tab == priv_tab.0 && origin == "https://www.bankofexample.com" && *r == req
+            if *tab == priv_tab.into() && origin == "https://www.bankofexample.com" && *r == req
     )));
 
     deliver(&mut rt, &replay, Event::SiteCookies {
-        tab: priv_tab.0,
+        tab: priv_tab.into(),
         origin: "https://www.bankofexample.com".into(),
         req,
         count: Some(2),
     });
     deliver(&mut rt, &replay, Event::SiteStorage {
-        tab: priv_tab.0,
+        tab: priv_tab.into(),
         origin: "https://www.bankofexample.com".into(),
         req,
         bytes: Some(0),
@@ -419,7 +420,7 @@ fn keyboard_escape_layering_and_outside_click_dismiss() {
     click_key(&mut rt, "site-info-button");
     let req = rt.state.site_info.as_ref().unwrap().req;
     deliver(&mut rt, &replay, Event::SitePermissions {
-        tab: tab_id.0,
+        tab: tab_id.into(),
         origin: "https://fieldwork.press".into(),
         req,
         permissions: Some(SitePermissions::default()),
@@ -542,20 +543,20 @@ fn idle_frames_with_site_info_open_do_zero_work() {
     click_key(&mut rt, "site-info-button");
     let req = rt.state.site_info.as_ref().unwrap().req;
     deliver(&mut rt, &replay, Event::SitePermissions {
-        tab: tab_id.0,
+        tab: tab_id.into(),
         origin: "https://fieldwork.press".into(),
         req,
         permissions: Some(SitePermissions::default()),
         error: None,
     });
     deliver(&mut rt, &replay, Event::SiteCookies {
-        tab: tab_id.0,
+        tab: tab_id.into(),
         origin: "https://fieldwork.press".into(),
         req,
         count: Some(2),
     });
     deliver(&mut rt, &replay, Event::SiteStorage {
-        tab: tab_id.0,
+        tab: tab_id.into(),
         origin: "https://fieldwork.press".into(),
         req,
         bytes: Some(1024),
@@ -610,14 +611,14 @@ fn toggle_button_closes_cleanly_and_back_forward_crash_open_tab_dismiss_stale_pa
     click_key(&mut rt, "site-info-button");
     assert!(rt.state.site_info.is_some());
     deliver(&mut rt, &replay, Event::OpenTab {
-        from: tab_id.0,
+        from: tab_id.into(),
         url: "https://example.org/bg".into(),
         foreground: false,
         private: false,
     });
     assert!(rt.state.site_info.is_some(), "background tab must not dismiss active tab's Site Info");
     deliver(&mut rt, &replay, Event::OpenTab {
-        from: tab_id.0,
+        from: tab_id.into(),
         url: "https://example.org/fg".into(),
         foreground: true,
         private: false,
@@ -628,11 +629,11 @@ fn toggle_button_closes_cleanly_and_back_forward_crash_open_tab_dismiss_stale_pa
     rt.update(|s, _| s.select(tab_id));
     rt.frame(1.0 / 60.0);
     click_key(&mut rt, "site-info-button");
-    deliver(&mut rt, &replay, Event::Crashed(tab_id.0));
+    deliver(&mut rt, &replay, Event::Crashed(tab_id.into()));
     assert!(rt.state.site_info.is_none(), "tab crash must dismiss Site Info");
 
     click_key(&mut rt, "site-info-button");
-    deliver(&mut rt, &replay, Event::LoadFailed(tab_id.0, "https://fieldwork.press/dolomites".into()));
+    deliver(&mut rt, &replay, Event::LoadFailed(tab_id.into(), "https://fieldwork.press/dolomites".into()));
     assert!(rt.state.site_info.is_none(), "tab load failure must dismiss Site Info");
 }
 
@@ -648,19 +649,19 @@ fn unsupported_and_refused_states_disable_honestly_and_ignore_stale_data_events(
 
     // Stale events with mismatched req, tab, or origin are completely ignored.
     deliver(&mut rt, &replay, Event::SiteCookies {
-        tab: tab_id.0,
+        tab: tab_id.into(),
         origin: "https://fieldwork.press".into(),
         req: req + 99,
         count: Some(42),
     });
     deliver(&mut rt, &replay, Event::SiteStorage {
-        tab: tab_id.0 + 99,
+        tab: tab_page(tab_id.0 + 99),
         origin: "https://fieldwork.press".into(),
         req,
         bytes: Some(9_999_999),
     });
     deliver(&mut rt, &replay, Event::SiteDataCleared {
-        tab: tab_id.0,
+        tab: tab_id.into(),
         origin: "https://other.example".into(),
         req,
         ok: true,
@@ -675,20 +676,20 @@ fn unsupported_and_refused_states_disable_honestly_and_ignore_stale_data_events(
 
     // When CEF reports permissions & data unavailable, UI disables controls honestly.
     deliver(&mut rt, &replay, Event::SitePermissions {
-        tab: tab_id.0,
+        tab: tab_id.into(),
         origin: "https://fieldwork.press".into(),
         req,
         permissions: None,
         error: Some("Browser profile context unavailable".into()),
     });
     deliver(&mut rt, &replay, Event::SiteCookies {
-        tab: tab_id.0,
+        tab: tab_id.into(),
         origin: "https://fieldwork.press".into(),
         req,
         count: None,
     });
     deliver(&mut rt, &replay, Event::SiteStorage {
-        tab: tab_id.0,
+        tab: tab_id.into(),
         origin: "https://fieldwork.press".into(),
         req,
         bytes: None,
@@ -712,7 +713,7 @@ fn unsupported_and_refused_states_disable_honestly_and_ignore_stale_data_events(
     click_key(&mut rt, "site-data-back");
     let req2 = rt.state.site_info.as_ref().unwrap().req;
     deliver(&mut rt, &replay, Event::SitePermissions {
-        tab: tab_id.0,
+        tab: tab_id.into(),
         origin: "https://fieldwork.press".into(),
         req: req2,
         permissions: Some(SitePermissions {

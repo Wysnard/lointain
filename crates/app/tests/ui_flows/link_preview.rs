@@ -1,6 +1,7 @@
 //! Seam, replay, lifecycle, privacy, and UI interaction tests for Lointain's native Link Preview
 //! and standalone lightweight external-URL window.
 
+use lointain_engine::tab_page;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -10,7 +11,7 @@ use lointain_core::theme::Theme;
 use lointain_core::url as core_url;
 use lointain_core::{Browser, TabId};
 use lointain_engine::seam::{Command, Host, Replay, Step};
-use lointain_engine::{Event, LINK_PREVIEW_BASE};
+use lointain_engine::{Event, PageKey};
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime, Tx};
 
 use crate::common::{assert_state_invariants, replay_state, runtime_for};
@@ -47,13 +48,13 @@ fn deliver(rt: &mut Runtime<State>, replay: &Rc<RefCell<Replay>>, ev: Event) {
 
 #[test]
 fn pinned_tab_syncs_host_and_opens_preview_without_sidebar_or_history_leak() {
-    let preview_key = LINK_PREVIEW_BASE;
+    let preview_key = PageKey::Preview(0);
     let url = "https://www.valgardena.it/en/seceda";
     let (mut rt, replay) = app(vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 3, url: "https://fieldnotes.travel/alps".into(), jar: 0 }),
-        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::CreateTab { tab: tab_page(3), url: "https://fieldnotes.travel/alps".into(), jar: 0 }),
+        Step::Sent(Command::FocusPage(tab_page(3))),
         Step::Sent(Command::CreateTab { tab: preview_key, url: url.into(), jar: 0 }),
         Step::Sent(Command::FocusPage(preview_key)),
     ]);
@@ -70,7 +71,7 @@ fn pinned_tab_syncs_host_and_opens_preview_without_sidebar_or_history_leak() {
         .borrow()
         .host
         .iter()
-        .filter(|h| matches!(h, Host::PinnedTabs(v) if v == &vec![tab.0]))
+        .filter(|h| matches!(h, Host::PinnedTabs(v) if v == &vec![tab.into()]))
         .count();
     assert_eq!(pinned_calls_before, 1, "Host::PinnedTabs sent once when pin set changes");
 
@@ -89,7 +90,7 @@ fn pinned_tab_syncs_host_and_opens_preview_without_sidebar_or_history_leak() {
     rt.state.dirty = false;
 
     // Engine reports an outbound link click from the pinned tab -> Link Preview.
-    deliver(&mut rt, &replay, Event::LinkPreview { from: tab.0, url: url.into(), private: false });
+    deliver(&mut rt, &replay, Event::LinkPreview { from: tab.into(), url: url.into(), private: false });
 
     assert!(rt.state.link_preview.is_some(), "Link Preview should open");
     assert_eq!(rt.state.link_preview.as_ref().unwrap().host_label(), "valgardena.it");
@@ -102,30 +103,30 @@ fn pinned_tab_syncs_host_and_opens_preview_without_sidebar_or_history_leak() {
 
 #[test]
 fn preview_updates_host_live_and_dismisses_via_escape_cef_escape_close_and_scrim() {
-    let k0 = LINK_PREVIEW_BASE;
-    let k1 = LINK_PREVIEW_BASE + 1;
-    let k2 = LINK_PREVIEW_BASE + 2;
+    let k0 = PageKey::Preview(0);
+    let k1 = PageKey::Preview(1);
+    let k2 = PageKey::Preview(2);
     let url = "https://www.valgardena.it/en/seceda";
     let (mut rt, replay) = app(vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 3, url: "https://fieldnotes.travel/alps".into(), jar: 0 }),
-        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::CreateTab { tab: tab_page(3), url: "https://fieldnotes.travel/alps".into(), jar: 0 }),
+        Step::Sent(Command::FocusPage(tab_page(3))),
         // 1) Open + dismiss via Rune Escape
         Step::Sent(Command::CreateTab { tab: k0, url: url.into(), jar: 0 }),
         Step::Sent(Command::FocusPage(k0)),
         Step::Sent(Command::CloseTab(k0)),
-        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::FocusPage(tab_page(3))),
         // 2) Open + dismiss via CEF LinkPreviewEscape
         Step::Sent(Command::CreateTab { tab: k1, url: url.into(), jar: 0 }),
         Step::Sent(Command::FocusPage(k1)),
         Step::Sent(Command::CloseTab(k1)),
-        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::FocusPage(tab_page(3))),
         // 3) Open + dismiss via × button click
         Step::Sent(Command::CreateTab { tab: k2, url: url.into(), jar: 0 }),
         Step::Sent(Command::FocusPage(k2)),
         Step::Sent(Command::CloseTab(k2)),
-        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::FocusPage(tab_page(3))),
     ]);
     settle(&mut rt);
 
@@ -133,7 +134,7 @@ fn preview_updates_host_live_and_dismisses_via_escape_cef_escape_close_and_scrim
     settle(&mut rt);
 
     // 1) Open, navigate inside preview, verify host updates live without leaking to history, then Escape.
-    deliver(&mut rt, &replay, Event::LinkPreview { from: 3, url: url.into(), private: false });
+    deliver(&mut rt, &replay, Event::LinkPreview { from: tab_page(3), url: url.into(), private: false });
     deliver(&mut rt, &replay, Event::Url(k0, "https://docs.dolomites.org/trails".into()));
     deliver(&mut rt, &replay, Event::Title(k0, "Dolomites Trails".into()));
     assert_eq!(rt.state.link_preview.as_ref().unwrap().host_label(), "docs.dolomites.org");
@@ -144,12 +145,12 @@ fn preview_updates_host_live_and_dismisses_via_escape_cef_escape_close_and_scrim
     assert!(rt.state.link_preview.is_none(), "Escape dismisses Link Preview");
 
     // 2) Re-open and dismiss via CEF Escape while preview page holds focus.
-    deliver(&mut rt, &replay, Event::LinkPreview { from: 3, url: url.into(), private: false });
+    deliver(&mut rt, &replay, Event::LinkPreview { from: tab_page(3), url: url.into(), private: false });
     deliver(&mut rt, &replay, Event::LinkPreviewEscape { key: k1 });
     assert!(rt.state.link_preview.is_none(), "CEF LinkPreviewEscape dismisses Link Preview");
 
     // 3) Re-open and dismiss via × button click in the UI tree.
-    deliver(&mut rt, &replay, Event::LinkPreview { from: 3, url: url.into(), private: false });
+    deliver(&mut rt, &replay, Event::LinkPreview { from: tab_page(3), url: url.into(), private: false });
     rt.click("link-preview-close");
     settle(&mut rt);
     assert!(rt.state.link_preview.is_none(), "× button dismisses Link Preview");
@@ -160,18 +161,18 @@ fn preview_updates_host_live_and_dismisses_via_escape_cef_escape_close_and_scrim
 
 #[test]
 fn open_in_tab_promotes_live_preview_into_originating_space() {
-    let k0 = LINK_PREVIEW_BASE;
+    let k0 = PageKey::Preview(0);
     let url = "https://www.valgardena.it/en/seceda";
     let moved_url = "https://www.valgardena.it/en/seceda/map";
     let (mut rt, replay) = app(vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 3, url: "https://fieldnotes.travel/alps".into(), jar: 0 }),
-        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::CreateTab { tab: tab_page(3), url: "https://fieldnotes.travel/alps".into(), jar: 0 }),
+        Step::Sent(Command::FocusPage(tab_page(3))),
         Step::Sent(Command::CreateTab { tab: k0, url: url.into(), jar: 0 }),
         Step::Sent(Command::FocusPage(k0)),
-        Step::Sent(Command::PromoteTab { from: k0, to: 4 }),
-        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::PromoteTab { from: k0, to: tab_page(4) }),
+        Step::Sent(Command::FocusPage(tab_page(4))),
     ]);
     settle(&mut rt);
 
@@ -179,7 +180,7 @@ fn open_in_tab_promotes_live_preview_into_originating_space() {
     rt.state.open_tab("https://fieldnotes.travel/alps");
     settle(&mut rt);
 
-    deliver(&mut rt, &replay, Event::LinkPreview { from: 3, url: url.into(), private: false });
+    deliver(&mut rt, &replay, Event::LinkPreview { from: tab_page(3), url: url.into(), private: false });
     deliver(&mut rt, &replay, Event::Url(k0, moved_url.into()));
     deliver(&mut rt, &replay, Event::Title(k0, "Seceda Map".into()));
 
@@ -199,25 +200,25 @@ fn open_in_tab_promotes_live_preview_into_originating_space() {
 
 #[test]
 fn private_preview_uses_private_context_isolates_history_and_cleans_up_on_end_private() {
-    let k0 = LINK_PREVIEW_BASE;
-    let k1 = LINK_PREVIEW_BASE + 1;
+    let k0 = PageKey::Preview(0);
+    let k1 = PageKey::Preview(1);
     let url = "https://www.valgardena.it/en/seceda";
     let (mut rt, replay) = app(vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreatePrivateTab { tab: 4, url: "https://fieldnotes.travel/alps".into() }),
-        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::CreatePrivateTab { tab: tab_page(4), url: "https://fieldnotes.travel/alps".into() }),
+        Step::Sent(Command::FocusPage(tab_page(4))),
         // Private preview #1 -> promote into Private space
         Step::Sent(Command::CreatePrivateTab { tab: k0, url: url.into() }),
         Step::Sent(Command::FocusPage(k0)),
-        Step::Sent(Command::PromoteTab { from: k0, to: 5 }),
-        Step::Sent(Command::FocusPage(5)),
+        Step::Sent(Command::PromoteTab { from: k0, to: tab_page(5) }),
+        Step::Sent(Command::FocusPage(tab_page(5))),
         // Private preview #2 -> end_private closes preview before EndPrivate
         Step::Sent(Command::CreatePrivateTab { tab: k1, url: url.into() }),
         Step::Sent(Command::FocusPage(k1)),
         Step::Sent(Command::CloseTab(k1)),
-        Step::Sent(Command::CloseTab(4)),
-        Step::Sent(Command::CloseTab(5)),
+        Step::Sent(Command::CloseTab(tab_page(4))),
+        Step::Sent(Command::CloseTab(tab_page(5))),
         Step::Sent(Command::EndPrivate),
         Step::Sent(Command::FocusUi),
     ]);
@@ -227,7 +228,7 @@ fn private_preview_uses_private_context_isolates_history_and_cleans_up_on_end_pr
     rt.state.open_tab("https://fieldnotes.travel/alps");
     settle(&mut rt);
 
-    deliver(&mut rt, &replay, Event::LinkPreview { from: 4, url: url.into(), private: true });
+    deliver(&mut rt, &replay, Event::LinkPreview { from: tab_page(4), url: url.into(), private: true });
     assert!(rt.state.link_preview.as_ref().unwrap().private);
     assert!(rt.state.history.is_empty());
 
@@ -237,7 +238,7 @@ fn private_preview_uses_private_context_isolates_history_and_cleans_up_on_end_pr
     assert!(rt.state.history.is_empty(), "promoted private tab never leaks to history");
 
     // Second private preview cleaned up when ending private browsing.
-    deliver(&mut rt, &replay, Event::LinkPreview { from: 5, url: url.into(), private: true });
+    deliver(&mut rt, &replay, Event::LinkPreview { from: tab_page(5), url: url.into(), private: true });
     assert!(rt.state.link_preview.is_some());
     rt.state.end_private();
     settle(&mut rt);
@@ -250,20 +251,20 @@ fn private_preview_uses_private_context_isolates_history_and_cleans_up_on_end_pr
 
 #[test]
 fn external_macos_http_url_opens_lightweight_window_isolated_from_private_and_promotes() {
-    let k0 = LINK_PREVIEW_BASE;
+    let k0 = PageKey::Preview(0);
     let url = "https://www.valgardena.it/en/seceda";
     let (mut rt, replay) = app(vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreatePrivateTab { tab: 4, url: "https://private.example/secret".into() }),
-        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::CreatePrivateTab { tab: tab_page(4), url: "https://private.example/secret".into() }),
+        Step::Sent(Command::FocusPage(tab_page(4))),
         // External macOS HTTP(S) OpenUrl -> normal lightweight window (NEVER private!)
         Step::Sent(Command::CreateTab { tab: k0, url: url.into(), jar: 0 }),
         Step::Sent(Command::FocusPage(k0)),
         Step::Sent(Command::Activate),
         // Promote -> moves into normal space, keeps private session intact
-        Step::Sent(Command::PromoteTab { from: k0, to: 5 }),
-        Step::Sent(Command::FocusPage(5)),
+        Step::Sent(Command::PromoteTab { from: k0, to: tab_page(5) }),
+        Step::Sent(Command::FocusPage(tab_page(5))),
         Step::Sent(Command::Activate),
     ]);
     settle(&mut rt);
@@ -295,21 +296,21 @@ fn external_macos_http_url_opens_lightweight_window_isolated_from_private_and_pr
 
 #[test]
 fn split_view_restores_source_pane_focus_and_space_switch_cleans_up_preview() {
-    let k0 = LINK_PREVIEW_BASE;
-    let k1 = LINK_PREVIEW_BASE + 1;
+    let k0 = PageKey::Preview(0);
+    let k1 = PageKey::Preview(1);
     let url = "https://www.valgardena.it/en/seceda";
     let (mut rt, replay) = app(vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 3, url: "https://fieldnotes.travel/a".into(), jar: 0 }),
-        Step::Sent(Command::FocusPage(3)),
-        Step::Sent(Command::CreateTab { tab: 4, url: "https://fieldnotes.travel/b".into(), jar: 0 }),
-        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::CreateTab { tab: tab_page(3), url: "https://fieldnotes.travel/a".into(), jar: 0 }),
+        Step::Sent(Command::FocusPage(tab_page(3))),
+        Step::Sent(Command::CreateTab { tab: tab_page(4), url: "https://fieldnotes.travel/b".into(), jar: 0 }),
+        Step::Sent(Command::FocusPage(tab_page(4))),
         // Preview from left split pane (tab 3) -> dismiss restores focus to tab 3
         Step::Sent(Command::CreateTab { tab: k0, url: url.into(), jar: 0 }),
         Step::Sent(Command::FocusPage(k0)),
         Step::Sent(Command::CloseTab(k0)),
-        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::FocusPage(tab_page(3))),
         // Preview #2 -> switching spaces cleanly closes preview
         Step::Sent(Command::CreateTab { tab: k1, url: url.into(), jar: 0 }),
         Step::Sent(Command::FocusPage(k1)),
@@ -323,12 +324,12 @@ fn split_view_restores_source_pane_focus_and_space_switch_cleans_up_preview() {
     let _ = rt.state.b.split(TabId(3), TabId(4), lointain_core::Side::Right);
     settle(&mut rt);
 
-    deliver(&mut rt, &replay, Event::LinkPreview { from: 3, url: url.into(), private: false });
+    deliver(&mut rt, &replay, Event::LinkPreview { from: tab_page(3), url: url.into(), private: false });
     rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
     settle(&mut rt);
     assert!(rt.state.link_preview.is_none());
 
-    deliver(&mut rt, &replay, Event::LinkPreview { from: 4, url: url.into(), private: false });
+    deliver(&mut rt, &replay, Event::LinkPreview { from: tab_page(4), url: url.into(), private: false });
     let work_space = rt.state.b.spaces[1].id;
     rt.state.switch_space(work_space);
     settle(&mut rt);
@@ -343,8 +344,8 @@ fn external_non_http_url_opens_normal_tab_not_lightweight_window() {
     let (mut rt, replay) = app(vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 3, url: format!("{file_url}#navpanes=0"), jar: 0 }),
-        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::CreateTab { tab: tab_page(3), url: format!("{file_url}#navpanes=0"), jar: 0 }),
+        Step::Sent(Command::FocusPage(tab_page(3))),
         Step::Sent(Command::Activate),
     ]);
     settle(&mut rt);
@@ -361,7 +362,7 @@ fn external_non_http_url_opens_normal_tab_not_lightweight_window() {
 
 #[test]
 fn quick_window_follows_its_page_and_closes_on_the_pages_escape() {
-    let k0 = LINK_PREVIEW_BASE;
+    let k0 = PageKey::Preview(0);
     let url = "https://www.valgardena.it/en/seceda";
     let (mut rt, replay) = app(vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None))]);
     settle(&mut rt);
@@ -395,7 +396,7 @@ fn scenario_07_internal_scheme_boundary() {
     // Untrusted page tries window.open("lointain://settings") -> must be ignored
     rt.state.on_engine(
         Event::OpenTab {
-            from: tab.0,
+            from: tab.into(),
             url: "lointain://settings".into(),
             foreground: true,
             private: false,
@@ -451,7 +452,7 @@ fn promoting_a_preview_on_a_muted_site_mutes_the_new_tab() {
     let lp_tab = rt.state.promote_link_preview(&mut tx).expect("link preview promotes");
     assert!(rt.state.audio.effective_muted(&rt.state, lp_tab));
     assert!(
-        replay.borrow().sent.contains(&Command::SetAudioMuted { tab: lp_tab.0, muted: true }),
+        replay.borrow().sent.contains(&Command::SetAudioMuted { tab: lp_tab.into(), muted: true }),
         "promoted Link Preview on muted site must send SetAudioMuted(true): {:?}",
         replay.borrow().sent
     );
@@ -461,7 +462,7 @@ fn promoting_a_preview_on_a_muted_site_mutes_the_new_tab() {
     let qp_tab = rt.state.promote_quick_preview(&mut tx).expect("quick preview promotes");
     assert!(rt.state.audio.effective_muted(&rt.state, qp_tab));
     assert!(
-        replay.borrow().sent.contains(&Command::SetAudioMuted { tab: qp_tab.0, muted: true }),
+        replay.borrow().sent.contains(&Command::SetAudioMuted { tab: qp_tab.into(), muted: true }),
         "promoted Quick Preview on muted site must send SetAudioMuted(true): {:?}",
         replay.borrow().sent
     );
@@ -537,23 +538,23 @@ fn preview_crash_detail_is_recorded_in_session_reports() {
 ///   reports, and corrupt neither regular tabs nor a newer active preview.
 #[test]
 fn preview_events_replacement_self_close_and_late_events_stay_isolated_from_regular_tabs() {
-    let k0 = LINK_PREVIEW_BASE;
-    let k1 = LINK_PREVIEW_BASE + 1;
-    let k2 = LINK_PREVIEW_BASE + 2;
-    let k3 = LINK_PREVIEW_BASE + 3;
+    let k0 = PageKey::Preview(0);
+    let k1 = PageKey::Preview(1);
+    let k2 = PageKey::Preview(2);
+    let k3 = PageKey::Preview(3);
     let (mut rt, replay) = app(vec![Step::Got(Event::Ready)]);
     settle(&mut rt);
 
     rt.state.open_tab("https://origin.example/home");
     settle(&mut rt);
     let regular = rt.state.b.current().active.unwrap();
-    deliver(&mut rt, &replay, Event::Title(regular.0, "Origin Home".into()));
-    deliver(&mut rt, &replay, Event::Loading { tab: regular.0, loading: false, back: true, forward: false, secure: true });
+    deliver(&mut rt, &replay, Event::Title(regular.into(), "Origin Home".into()));
+    deliver(&mut rt, &replay, Event::Loading { tab: regular.into(), loading: false, back: true, forward: false, secure: true });
     let regular_snapshot = rt.state.b.tab(regular).cloned().unwrap();
     let history_before = rt.state.history.clone();
 
     // 1. Open LinkPreview k0 and deliver rich preview events: regular tab & history stay untouched.
-    deliver(&mut rt, &replay, Event::LinkPreview { from: regular.0, url: "https://preview-a.example/".into(), private: false });
+    deliver(&mut rt, &replay, Event::LinkPreview { from: regular.into(), url: "https://preview-a.example/".into(), private: false });
     assert_eq!(rt.state.link_preview.as_ref().map(|p| p.key), Some(k0));
     for ev in [
         Event::Loading { tab: k0, loading: false, back: true, forward: true, secure: false },
@@ -575,7 +576,7 @@ fn preview_events_replacement_self_close_and_late_events_stay_isolated_from_regu
 
     // 2. Replacing LinkPreview k0 with k1 closes k0 and uses fresh key k1.
     let sent_before = replay.borrow().sent.len();
-    deliver(&mut rt, &replay, Event::LinkPreview { from: regular.0, url: "https://preview-b.example/".into(), private: false });
+    deliver(&mut rt, &replay, Event::LinkPreview { from: regular.into(), url: "https://preview-b.example/".into(), private: false });
     assert_eq!(rt.state.link_preview.as_ref().map(|p| p.key), Some(k1));
     assert!(replay.borrow().sent[sent_before..].contains(&Command::CloseTab(k0)));
     assert!(replay.borrow().sent[sent_before..].contains(&Command::CreateTab { tab: k1, url: "https://preview-b.example/".into(), jar: 0 }));
@@ -585,7 +586,7 @@ fn preview_events_replacement_self_close_and_late_events_stay_isolated_from_regu
     deliver(&mut rt, &replay, Event::Closed(k1));
     assert!(rt.state.link_preview.is_none());
     assert!(rt.state.b.tab(regular).is_some(), "preview self-close must never close regular tab");
-    assert!(replay.borrow().sent[sent_before..].contains(&Command::FocusPage(regular.0)));
+    assert!(replay.borrow().sent[sent_before..].contains(&Command::FocusPage(regular.into())));
 
     // 4. QuickPreview replacement (k2 -> k3) and self-close (`Event::Closed(k3)`).
     deliver(&mut rt, &replay, Event::OpenUrl("https://quick-a.example/".into()));
@@ -641,7 +642,7 @@ fn unified_preview_events_preserve_escape_open_tab_and_crash_report_boundaries()
 
     // 1. Open both LinkPreview and QuickPreview simultaneously and confirm `OpenTab` from a preview
     //    key passes through to regular tab creation rather than being swallowed.
-    deliver(&mut rt, &replay, Event::LinkPreview { from: regular.0, url: "https://lp.example/a".into(), private: false });
+    deliver(&mut rt, &replay, Event::LinkPreview { from: regular.into(), url: "https://lp.example/a".into(), private: false });
     deliver(&mut rt, &replay, Event::OpenUrl("https://qp.example/a".into()));
     let lp_key = rt.state.link_preview.as_ref().expect("link preview open").key;
     let qp_key = rt.state.quick_preview.as_ref().expect("quick preview open").key;
@@ -662,7 +663,7 @@ fn unified_preview_events_preserve_escape_open_tab_and_crash_report_boundaries()
     let before_lp = replay.borrow().sent.len();
     deliver(&mut rt, &replay, Event::LinkPreviewEscape { key: lp_key });
     assert!(rt.state.link_preview.is_none());
-    assert_eq!(replay.borrow().sent[before_lp..], vec![Command::CloseTab(lp_key), Command::FocusPage(regular.0)]);
+    assert_eq!(replay.borrow().sent[before_lp..], vec![Command::CloseTab(lp_key), Command::FocusPage(regular.into())]);
 
     // 3. Stale CrashedDetail for dismissed preview records zero failure reports; live preview
     //    CrashedDetail records a PageCrashed failure.

@@ -650,7 +650,7 @@ fn popup_place(s: &State) -> Option<PopoverOver> {
         space.split_of(active)?.partner(active).filter(on_screen)
     });
     match page {
-        Some(t) => Some(PopoverOver::Page(t.0)),
+        Some(t) => Some(PopoverOver::Page(t.into())),
         None => s.b.space_jar(s.b.active_space).map(|j| PopoverOver::Space(j.0)),
     }
 }

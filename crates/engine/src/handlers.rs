@@ -34,19 +34,19 @@ wrap_client! {
         fn dialog_handler(&self) -> Option<DialogHandler> {
             // Only the hidden extension manager page, a closed tab's kept page and an agent's page
             // out of view: pages on screen keep Chromium's own file picker.
-            let k = key_of(&self.key);
-            if asks_nobody(k) { Some(HeldFileDialogs::new()) } else { (k == MANAGER).then(LointainManagerDialogs::new) }
+            let k = self.key.get();
+            if asks_nobody(k) { Some(HeldFileDialogs::new()) } else { (k == PageKey::Manager).then(LointainManagerDialogs::new) }
         }
         fn permission_handler(&self) -> Option<PermissionHandler> {
             // A page on screen keeps Chromium's own prompts.
-            asks_nobody(key_of(&self.key)).then(HeldPermissions::new)
+            asks_nobody(self.key.get()).then(HeldPermissions::new)
         }
         fn jsdialog_handler(&self) -> Option<JsdialogHandler> {
             Some(LointainJsDialogs::new(self.key.clone()))
         }
         fn context_menu_handler(&self) -> Option<ContextMenuHandler> {
-            let k = key_of(&self.key);
-            if k == POPOVER || k == POPUP || k == STRAY {
+            let k = self.key.get();
+            if matches!(k, PageKey::Popover | PageKey::Popup | PageKey::Stray) {
                 None
             } else {
                 Some(LointainContextMenu::new(self.key.clone()))
@@ -79,7 +79,7 @@ wrap_jsdialog_handler! {
             suppress_message: Option<&mut ::std::os::raw::c_int>,
         ) -> ::std::os::raw::c_int {
             if let Some(suppress) = suppress_message
-                && asks_nobody(key_of(&self.key))
+                && asks_nobody(self.key.get())
             {
                 *suppress = 1;
             }
@@ -92,9 +92,9 @@ wrap_jsdialog_handler! {
             _is_reload: ::std::os::raw::c_int,
             callback: Option<&mut JsdialogCallback>,
         ) -> ::std::os::raw::c_int {
-            let key = key_of(&self.key);
+            let key = self.key.get();
             let kept = has_tab(key);
-            if !leaving_page(key, kept) && !is_held_key(key) {
+            if !leaving_page(key, kept) && !key.is_held() {
                 return 0;
             }
             let Some(cb) = callback else { return 0 };
@@ -114,27 +114,34 @@ wrap_jsdialog_handler! {
 /// Whether whatever `key`'s page asks the person for is refused with nothing shown: a closed
 /// tab's kept page, and a page an agent's run works in while it is out of view (an `alert()` would
 /// otherwise jam the agent's tab, and a prompt would appear over whatever the person is doing).
-fn asks_nobody(key: TabKey) -> bool {
-    is_held_key(key) || is_silenced_key(key) || (is_run_tab(key) && out_of_view(key))
+fn asks_nobody(key: PageKey) -> bool {
+    key.is_held() || key.is_silenced() || (is_run_tab(key) && out_of_view(key))
 }
 
 /// Whether a page's "Leave site?" is to be answered Leave without asking: its tab is an ordinary
 /// one (not a preview, popup or other window of the app's own) whose page Lointain already let go.
-fn leaving_page(key: TabKey, page_kept: bool) -> bool {
-    key < LINK_PREVIEW_BASE && !page_kept
+fn leaving_page(key: PageKey, page_kept: bool) -> bool {
+    let tabs_page = match key {
+        PageKey::Tab(_) | PageKey::Closing | PageKey::Lingering(_) | PageKey::Held(_) => true,
+        PageKey::Preview(_) | PageKey::Mirror | PageKey::Sweeper | PageKey::Manager | PageKey::Anchor | PageKey::Popover | PageKey::Stray | PageKey::Popup => false,
+    };
+    tabs_page && !page_kept
 }
 
 #[cfg(test)]
 mod unload_tests {
+    use lointain_core::HeldPage;
+    use crate::tab_page as tab;
     use super::*;
 
     #[test]
     fn only_a_closed_tab_s_leave_site_is_answered_without_asking() {
-        assert!(leaving_page(7, false), "a closed tab's page is let go");
-        assert!(!leaving_page(7, true), "an open tab's page asks the person");
-        assert!(leaving_page(HELD_BASE + 1, false), "a closed tab's kept page is let go without asking");
-        assert!(!leaving_page(LINK_PREVIEW_BASE + 1, false), "a preview window keeps Chromium's dialog");
-        assert!(!leaving_page(POPOVER, false), "the extension popup keeps Chromium's dialog");
+        assert!(leaving_page(tab(7), false), "a closed tab's page is let go");
+        assert!(!leaving_page(tab(7), true), "an open tab's page asks the person");
+        assert!(leaving_page(PageKey::Held(HeldPage(1)), false), "a closed tab's kept page is let go without asking");
+        assert!(!leaving_page(PageKey::Preview(1), false), "a preview window keeps Chromium's dialog");
+        assert!(!leaving_page(PageKey::Popover, false), "the extension popup keeps Chromium's dialog");
+        assert!(leaving_page(PageKey::Closing, false), "a closed tab's page is let go even while a new one has its number");
     }
 }
 
@@ -231,7 +238,7 @@ thread_local! {
 // ---- Downloads and extension installs -------------------------------------------------------
 
 /// Notes a download refused to `key`'s page and says so once.
-fn refuse_download(key: TabKey, id: u32) {
+fn refuse_download(key: PageKey, id: u32) {
     if REFUSED_DOWNLOADS.with(|d| d.borrow_mut().insert(id)) {
         if debug() {
             eprintln!("[download] refused id={id} of an agent's tab {key}");
@@ -315,7 +322,7 @@ fn ensure_install_window(browser: &mut Browser) {
         return;
     }
     install_window_pending(true);
-    if !crate::make_hidden_window(POPUP, Some(ctx)) {
+    if !crate::make_hidden_window(PageKey::Popup, Some(ctx)) {
         install_window_pending(false);
     }
 }
@@ -463,7 +470,7 @@ wrap_download_handler! {
     }
     impl DownloadHandler {
         fn can_download(&self, _browser: Option<&mut Browser>, _url: Option<&CefString>, _request_method: Option<&CefString>) -> i32 {
-            let key = key_of(&self.key);
+            let key = self.key.get();
             if saves_nothing(key) {
                 // No item yet, so no id: the app hears of it from the event alone.
                 emit(Event::DownloadRefused { tab: key });
@@ -478,8 +485,8 @@ wrap_download_handler! {
             let id = engine_download_id(scope, item.id());
             // An agent's page saves nothing: handled, with the callback never run, cancels it.
             // An extension's package too: a run installs nothing.
-            if saves_nothing(key_of(&self.key)) {
-                refuse_download(key_of(&self.key), id);
+            if saves_nothing(self.key.get()) {
+                refuse_download(self.key.get(), id);
                 return 1;
             }
             if item_is_extension(item, id) {
@@ -499,7 +506,7 @@ wrap_download_handler! {
             let name = suggested_name.map(|n| n.to_string()).unwrap_or_default();
             let path = unique_path(&downloads_dir(), &name);
             if debug() {
-                eprintln!("[download] start id={id} cef_id={} tab={} private={} scope={} -> {}", item.id(), key_of(&self.key), scope.0, scope.1, path.display());
+                eprintln!("[download] start id={id} cef_id={} tab={} private={} scope={} -> {}", item.id(), self.key.get(), scope.0, scope.1, path.display());
             }
             // Straight to the folder, no dialog: the sidebar shows it, not Chromium's bubble.
             cb.cont(Some(&CefString::from(path.to_string_lossy().as_ref())), 0);
@@ -513,7 +520,7 @@ wrap_download_handler! {
             let id = engine_download_id(scope, item.id());
             // Refused, or about to be: it never reaches the Downloads list. One that was running
             // before its page became a run's is the person's and is left alone.
-            let key = key_of(&self.key);
+            let key = self.key.get();
             if REFUSED_DOWNLOADS.with(|d| d.borrow().contains(&id)) || (saves_nothing(key) && !DOWNLOADS.with(|d| d.borrow().contains_key(&id))) {
                 if item.is_in_progress() != 0 {
                     refuse_download(key, id);
@@ -548,7 +555,7 @@ wrap_download_handler! {
                     DOWNLOADS.with(|d| d.borrow_mut().insert(id, cb.clone()));
                 }
                 // The page it came from stays awake while it runs (see `ask_busy`).
-                DOWNLOAD_TABS.lock().unwrap().insert(id, key_of(&self.key));
+                DOWNLOAD_TABS.lock().unwrap().insert(id, self.key.get());
             } else {
                 DOWNLOADS.with(|d| d.borrow_mut().remove(&id));
                 let tab = DOWNLOAD_TABS.lock().unwrap().remove(&id);
@@ -562,7 +569,7 @@ wrap_download_handler! {
             // person's, the address is not kept ("Retry" is not offered for it).
             let private = scope.0 || PRIVATE_DOWNLOADS.with(|d| d.borrow().contains(&id));
             let url = if private { String::new() } else { CefString::from(&item.original_url()).to_string() };
-            crate::emit_download(scope, Download { id, tab: key_of(&self.key), name, path, received: item.received_bytes(), total: item.total_bytes().max(0), speed: item.current_speed(), state, url, private });
+            crate::emit_download(scope, Download { id, tab: Some(self.key.get()), name, path, received: item.received_bytes(), total: item.total_bytes().max(0), speed: item.current_speed(), state, url, private });
             // Chrome opens its download bubble over the page as a download starts and ends; the
             // sidebar shows it instead. No setting turns the bubble off in this CEF, so it is
             // ordered out as it appears.
@@ -595,14 +602,14 @@ wrap_display_handler! {
     }
     impl DisplayHandler {
         fn on_address_change(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, url: Option<&CefString>) {
-            let key = key_of(&self.key);
-            if key == POPOVER {
+            let key = self.key.get();
+            if key == PageKey::Popover {
                 if debug() && frame.map(|f| f.is_main() != 0).unwrap_or(false) {
                     eprintln!("[popover] url {}", url.map(|u| u.to_string()).unwrap_or_default());
                 }
                 return;
             }
-            if key == POPUP {
+            if key == PageKey::Popup {
                 if frame.is_some_and(|f| f.is_main() != 0)
                     && let (Some(b), Some(u)) = (_browser, url)
                 {
@@ -611,19 +618,19 @@ wrap_display_handler! {
                 return;
             }
             let main = frame.map(|f| f.is_main() != 0).unwrap_or(false);
-            if key == ANCHOR {
+            if key == PageKey::Anchor {
                 if main && let (Some(b), Some(u)) = (_browser, url) {
                     handoff_shadow_tab(b, &u.to_string());
                 }
                 return;
             }
-            if key == STRAY {
+            if key == PageKey::Stray {
                 if main && let (Some(b), Some(u)) = (_browser, url) {
                     adopt_stray(b, &u.to_string());
                 }
                 return;
             }
-            if is_silenced_key(key) {
+            if key.is_silenced() {
                 return;
             }
             if main {
@@ -636,30 +643,30 @@ wrap_display_handler! {
             }
         }
         fn on_cursor_change(&self, _browser: Option<&mut Browser>, cursor: OsCursor, _type: CursorType, _custom: Option<&CursorInfo>) -> ::std::os::raw::c_int {
-            let key = key_of(&self.key);
+            let key = self.key.get();
             #[cfg(target_os = "macos")]
-            if key != POPOVER && key != POPUP && key != STRAY && key != ANCHOR && !is_silenced_key(key) {
+            if !matches!(key, PageKey::Popover | PageKey::Popup | PageKey::Stray | PageKey::Anchor) && !key.is_silenced() {
                 mac::page_cursor(cursor.cast());
             }
             // Chromium still sets it itself whenever the page's window is key.
             0
         }
         fn on_title_change(&self, browser: Option<&mut Browser>, title: Option<&CefString>) {
-            let key = key_of(&self.key);
-            if is_silenced_key(key) {
+            let key = self.key.get();
+            if key.is_silenced() {
                 return;
             }
             let title = title.map(|t| t.to_string()).unwrap_or_default();
-            if key == POPOVER {
+            if key == PageKey::Popover {
                 if debug() {
                     eprintln!("[popover] title {title}");
                 }
                 return;
             }
-            if key == ANCHOR {
+            if key == PageKey::Anchor {
                 return;
             }
-            if key == POPUP {
+            if key == PageKey::Popup {
                 // A popup's window says what it is and where it really is: "Sign in — github.com".
                 if let Some(b) = browser {
                     let url = b.main_frame().map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default();
@@ -681,8 +688,8 @@ wrap_display_handler! {
             emit(Event::Title(key, title));
         }
         fn on_favicon_urlchange(&self, _browser: Option<&mut Browser>, icon_urls: Option<&mut CefStringList>) {
-            let key = key_of(&self.key);
-            if key == POPOVER || key == POPUP || key == ANCHOR || is_silenced_key(key) {
+            let key = self.key.get();
+            if matches!(key, PageKey::Popover | PageKey::Popup | PageKey::Anchor) || key.is_silenced() {
                 return;
             }
             if let Some(list) = icon_urls {
@@ -695,9 +702,9 @@ wrap_display_handler! {
             }
         }
         fn on_media_access_change(&self, _browser: Option<&mut Browser>, has_video_access: ::std::os::raw::c_int, has_audio_access: ::std::os::raw::c_int) {
-            let key = key_of(&self.key);
+            let key = self.key.get();
             // A page using the camera or the microphone (a call) is busy: kept for `ask_busy`.
-            if key == POPOVER || key == POPUP || key == STRAY || is_silenced_key(key) {
+            if matches!(key, PageKey::Popover | PageKey::Popup | PageKey::Stray) || key.is_silenced() {
                 return;
             }
             let using = has_video_access != 0 || has_audio_access != 0;
@@ -705,21 +712,21 @@ wrap_display_handler! {
                 eprintln!("[media] tab={} camera={} microphone={}", key, has_video_access != 0, has_audio_access != 0);
             }
             page::update(key, |p| p.media_access = using);
-            if using && is_held_key(key) {
+            if using && key.is_held() {
                 // A closed tab's page never holds the camera or the microphone: the app lets it go.
                 emit(Event::BusyReason { tab: key, req: 0, why: "in a call".into() });
                 emit(Event::Busy { tab: key, req: 0, busy: true });
             }
         }
         fn on_fullscreen_mode_change(&self, _browser: Option<&mut Browser>, fullscreen: ::std::os::raw::c_int) {
-            let key = key_of(&self.key);
-            if key == POPOVER || key == POPUP || key == ANCHOR || key == STRAY || is_preview_key(key) || is_held_key(key) || is_silenced_key(key) {
+            let key = self.key.get();
+            if matches!(key, PageKey::Popover | PageKey::Popup | PageKey::Anchor | PageKey::Stray | PageKey::Preview(_) | PageKey::Held(_)) || key.is_silenced() {
                 return;
             }
             set_tab_html_fullscreen(key, fullscreen != 0);
         }
         fn on_auto_resize(&self, _browser: Option<&mut Browser>, new_size: Option<&Size>) -> i32 {
-            if key_of(&self.key) != POPOVER {
+            if self.key.get() != PageKey::Popover {
                 return 0;
             }
             if let Some(sz) = new_size {
@@ -738,13 +745,13 @@ wrap_display_handler! {
             if debug() {
                 let msg = message.map(|m| m.to_string()).unwrap_or_default();
                 let src = source.map(|s| s.to_string()).unwrap_or_default();
-                eprintln!("[console key={} {:?}] {src}:{line} {msg}", key_of(&self.key), level);
+                eprintln!("[console key={} {:?}] {src}:{line} {msg}", self.key.get(), level);
             }
             0
         }
         fn on_status_message(&self, _browser: Option<&mut Browser>, value: Option<&CefString>) {
-            let key = key_of(&self.key);
-            if key == POPOVER || key == POPUP || key == STRAY || key == ANCHOR || is_preview_key(key) || is_silenced_key(key) {
+            let key = self.key.get();
+            if matches!(key, PageKey::Popover | PageKey::Popup | PageKey::Stray | PageKey::Anchor | PageKey::Preview(_)) || key.is_silenced() {
                 return;
             }
             let url = value.map(|v| v.to_string()).unwrap_or_default();
@@ -807,8 +814,8 @@ wrap_life_span_handler! {
             _extra_info: Option<&mut Option<DictionaryValue>>,
             _no_javascript_access: Option<&mut i32>,
         ) -> i32 {
-            let key = key_of(&self.key);
-            if is_held_key(key) || is_silenced_key(key) {
+            let key = self.key.get();
+            if key.is_held() || key.is_silenced() {
                 // A closed tab's page opens nothing.
                 return 1;
             }
@@ -828,7 +835,7 @@ wrap_life_span_handler! {
             // click handler (`window.open("", "_blank")` or `window.open("about:blank", "_blank")`),
             // fetch a PDF with auth headers, and then navigate `w.location.href = blobUrl`.
             // Cancelling `about:blank` makes `window.open` return `null` and breaks that flow.
-            // Let Chromium create the window under `STRAY` so `window.open` returns a real handle;
+            // Let Chromium create the window under `PageKey::Stray` so `window.open` returns a real handle;
             // once the page navigates it off `about:blank`, `adopt_stray` opens it as a Lointain
             // tab and closes the temporary window. Named targets (e.g. form POSTs to `pay`) stay
             // untouched.
@@ -838,7 +845,7 @@ wrap_life_span_handler! {
             {
                 NEXT_POPUP_STRAY.with(|s| s.set(true));
                 if let Some(c) = client {
-                    *c = Some(LointainClient::new(shared_key(STRAY)));
+                    *c = Some(LointainClient::new(SharedKey::new(PageKey::Stray)));
                 }
                 return 0;
             }
@@ -855,13 +862,13 @@ wrap_life_span_handler! {
                 NEXT_POPUP_SIZE.with(|s| s.set(size.unwrap_or((0, 0))));
                 if let Some(c) = client {
                     // Its own client, so its title and closing never reach the tab that opened it.
-                    *c = Some(LointainClient::new(shared_key(POPUP)));
+                    *c = Some(LointainClient::new(SharedKey::new(PageKey::Popup)));
                 }
                 return 0;
             }
             // Inside a Link Preview or lightweight window, plain target=_blank web links navigate
             // inside the preview itself instead of spawning a surprise background tab.
-            if is_preview_key(key)
+            if key.is_preview()
                 && target_disposition == WindowOpenDisposition::NEW_FOREGROUND_TAB
                 && current_modifiers().is_plain()
                 && lointain_core::link_preview::is_web_url(&url)
@@ -877,7 +884,7 @@ wrap_life_span_handler! {
                 .map(|f| CefString::from(&f.url()).to_string())
                 .unwrap_or_default();
             let private = browser.is_some_and(in_private);
-            if !is_preview_key(key) && key != POPOVER && key != POPUP && key != STRAY {
+            if !key.is_preview() && !matches!(key, PageKey::Popover | PageKey::Popup | PageKey::Stray) {
                 let source_kind = if is_pinned_tab(key) {
                     lointain_core::link_preview::SourceTabKind::Pinned
                 } else {
@@ -915,8 +922,8 @@ wrap_life_span_handler! {
                 // an in-flight private download stays private even after `end_private()` runs.
                 let _ = crate::settled_download_scope(b);
             }
-            let key = key_of(&self.key);
-            if key == ANCHOR {
+            let key = self.key.get();
+            if key == PageKey::Anchor {
                 ANCHOR_PENDING.with(|p| p.set(false));
                 if let Some(b) = browser {
                     let is_initial = ANCHOR_WIN.with(|a| a.borrow().is_none());
@@ -955,7 +962,7 @@ wrap_life_span_handler! {
                 }
                 return;
             }
-            if key == POPUP
+            if key == PageKey::Popup
                 && let Some(mut b) = browser.as_deref().cloned()
             {
                 let url = b.main_frame().map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default();
@@ -964,19 +971,19 @@ wrap_life_span_handler! {
                 }
             }
             // A private page's popup window (a sign-in) closes when private browsing ends.
-            if key == POPUP
+            if key == PageKey::Popup
                 && let Some(b) = browser.as_deref()
                 && in_private(&mut b.clone())
             {
                 PRIVATE_POPUPS.with(|p| p.borrow_mut().push(b.clone()));
             }
-            if key == POPOVER
+            if key == PageKey::Popover
                 && let Some(h) = browser.as_deref().and_then(|b| b.host())
             {
                 // Chrome sizes a popup to its page, from 25x25 to 800x600.
                 h.set_auto_resize_enabled(1, Some(&Size { width: 25, height: 25 }), Some(&Size { width: 800, height: 600 }));
             }
-            if key != POPUP && key != POPOVER && key != STRAY && !is_silenced_key(key)
+            if !matches!(key, PageKey::Popup | PageKey::Popover | PageKey::Stray) && !key.is_silenced()
                 && let Some(h) = browser.and_then(|b| b.host())
             {
                 if page::existing(key, |p| p.muted) == Some(true) {
@@ -990,17 +997,17 @@ wrap_life_span_handler! {
             if let Some(id) = _browser.as_deref().map(|b| b.identifier()) {
                 crate::forget_download_scope(id);
             }
-            let key = key_of(&self.key);
-            if key == POPUP
+            let key = self.key.get();
+            if key == PageKey::Popup
                 && let Some(id) = _browser.as_deref().map(|b| b.identifier())
             {
                 INSTALL_WINDOWS.with(|w| w.borrow_mut().retain(|b| b.identifier() != id));
             }
-            if key == POPOVER {
+            if key == PageKey::Popover {
                 popover_gone();
                 return;
             }
-            if key == ANCHOR {
+            if key == PageKey::Anchor {
                 let closing_id = _browser.map(|b| b.identifier());
                 let is_initial = ANCHOR_WIN.with(|a| a.borrow().as_ref().is_some_and(|w| Some(w.browser.identifier()) == closing_id));
                 if is_initial {
@@ -1029,10 +1036,10 @@ wrap_life_span_handler! {
     }
 }
 
-/// Per-page `on_before_close` cleanup and notification. Silenced keys (`CLOSING` / `LINGERING`)
+/// Per-page `on_before_close` cleanup and notification. Silenced pages (`Closing`, `Lingering`)
 /// return immediately without touching another page's mute/audio/zoom state or emitting `Closed`.
-pub(crate) fn on_page_before_close(key: TabKey) {
-    if key == STRAY || key == POPUP || is_silenced_key(key) {
+pub(crate) fn on_page_before_close(key: PageKey) {
+    if matches!(key, PageKey::Stray | PageKey::Popup) || key.is_silenced() {
         return;
     }
     clear_tab_audio(key, false);
@@ -1058,16 +1065,16 @@ wrap_request_handler! {
             user_gesture: ::std::os::raw::c_int,
             is_redirect: ::std::os::raw::c_int,
         ) -> ::std::os::raw::c_int {
-            let key = key_of(&self.key);
-            if is_silenced_key(key) {
+            let key = self.key.get();
+            if key.is_silenced() {
                 return 1;
             }
-            if is_preview_key(key) || key == POPOVER || key == POPUP || key == STRAY {
+            if key.is_preview() || matches!(key, PageKey::Popover | PageKey::Popup | PageKey::Stray) {
                 return 0;
             }
             let (Some(frame), Some(request)) = (frame, request) else { return 0 };
             let is_main = frame.is_main() != 0;
-            if is_main && is_held_key(key) {
+            if is_main && key.is_held() {
                 // A closed tab's page is kept for what is typed in it: leaving by itself (a
                 // timed sign-out, a redirect, a mail link) would lose that.
                 return 1;
@@ -1117,11 +1124,11 @@ wrap_request_handler! {
             target_disposition: WindowOpenDisposition,
             user_gesture: ::std::os::raw::c_int,
         ) -> ::std::os::raw::c_int {
-            let key = key_of(&self.key);
-            if is_silenced_key(key) {
+            let key = self.key.get();
+            if key.is_silenced() {
                 return 1;
             }
-            if is_preview_key(key) || key == POPOVER || key == POPUP || key == STRAY {
+            if key.is_preview() || matches!(key, PageKey::Popover | PageKey::Popup | PageKey::Stray) {
                 return 0;
             }
             let Some(target) = target_url.map(|u| u.to_string()) else { return 0 };
@@ -1157,12 +1164,12 @@ wrap_request_handler! {
             0
         }
         fn on_render_process_terminated(&self, _browser: Option<&mut Browser>, status: TerminationStatus, error_code: i32, error_string: Option<&CefString>) {
-            let key = key_of(&self.key);
-            if key == POPOVER {
+            let key = self.key.get();
+            if key == PageKey::Popover {
                 close_popover();
                 return;
             }
-            if key == POPUP || key == STRAY || is_silenced_key(key) {
+            if matches!(key, PageKey::Popup | PageKey::Stray) || key.is_silenced() {
                 return;
             }
             clear_tab_audio(key, true);
@@ -1185,11 +1192,11 @@ wrap_load_handler! {
     }
     impl LoadHandler {
         fn on_loading_state_change(&self, browser: Option<&mut Browser>, is_loading: i32, can_go_back: i32, can_go_forward: i32) {
-            let key = key_of(&self.key);
+            let key = self.key.get();
             // Chromium skips the address-change call for some pages (plain http after an
             // https-first try, certificate error pages): when a load ends, the main frame's
             // address is the truth.
-            if key == STRAY {
+            if key == PageKey::Stray {
                 if let Some(b) = browser
                     && let Some(u) = b.main_frame().map(|f| CefString::from(&f.url()).to_string())
                 {
@@ -1197,7 +1204,7 @@ wrap_load_handler! {
                 }
                 return;
             }
-            if key == POPOVER {
+            if key == PageKey::Popover {
                 if debug() {
                     let u = browser.and_then(|b| b.main_frame()).map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default();
                     eprintln!("[popover] loading={} url={u}", is_loading != 0);
@@ -1207,7 +1214,7 @@ wrap_load_handler! {
                 }
                 return;
             }
-            if key == ANCHOR {
+            if key == PageKey::Anchor {
                 if let Some(b) = browser
                     && let Some(u) = b.main_frame().map(|f| CefString::from(&f.url()).to_string())
                 {
@@ -1215,7 +1222,7 @@ wrap_load_handler! {
                 }
                 return;
             }
-            if key == POPUP || is_silenced_key(key) {
+            if key == PageKey::Popup || key.is_silenced() {
                 return;
             }
             if is_loading == 0
@@ -1237,8 +1244,8 @@ wrap_load_handler! {
             emit(Event::Loading { tab: key, loading: is_loading != 0, back: can_go_back != 0, forward: can_go_forward != 0, secure: secure(key) });
         }
         fn on_load_start(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, _transition_type: TransitionType) {
-            let key = key_of(&self.key);
-            if key != POPOVER && key != POPUP && key != STRAY && !is_silenced_key(key)
+            let key = self.key.get();
+            if !matches!(key, PageKey::Popover | PageKey::Popup | PageKey::Stray) && !key.is_silenced()
                 && let Some(f) = frame.filter(|f| f.is_main() != 0)
             {
                 clear_tab_audio(key, true);
@@ -1247,8 +1254,8 @@ wrap_load_handler! {
             }
         }
         fn on_load_end(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, http_status_code: i32) {
-            let key = key_of(&self.key);
-            if key == POPOVER || key == POPUP || key == ANCHOR || is_silenced_key(key) {
+            let key = self.key.get();
+            if matches!(key, PageKey::Popover | PageKey::Popup | PageKey::Anchor) || key.is_silenced() {
                 return;
             }
             let main = frame.filter(|f| f.is_main() != 0);
@@ -1266,8 +1273,8 @@ wrap_load_handler! {
             }
         }
         fn on_load_error(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, error_code: Errorcode, error_text: Option<&CefString>, failed_url: Option<&CefString>) {
-            let key = key_of(&self.key);
-            if key == POPOVER || key == POPUP || key == STRAY || key == ANCHOR || is_silenced_key(key) || !frame.map(|f| f.is_main() != 0).unwrap_or(false) {
+            let key = self.key.get();
+            if matches!(key, PageKey::Popover | PageKey::Popup | PageKey::Stray | PageKey::Anchor) || key.is_silenced() || !frame.map(|f| f.is_main() != 0).unwrap_or(false) {
                 return;
             }
             let code = error_code.get_raw() as i32;
@@ -1301,7 +1308,7 @@ wrap_find_handler! {
             active_match_ordinal: i32,
             final_update: i32,
         ) {
-            emit(Event::Found { tab: key_of(&self.key), count: count.max(0) as u32, active: active_match_ordinal.max(0) as u32, last: final_update != 0 });
+            emit(Event::Found { tab: self.key.get(), count: count.max(0) as u32, active: active_match_ordinal.max(0) as u32, last: final_update != 0 });
         }
     }
 }
@@ -1312,8 +1319,8 @@ wrap_focus_handler! {
     }
     impl FocusHandler {
         fn on_got_focus(&self, browser: Option<&mut Browser>) {
-            let key = key_of(&self.key);
-            if key == POPOVER || is_silenced_key(key) {
+            let key = self.key.get();
+            if key == PageKey::Popover || key.is_silenced() {
                 return;
             }
             if let Some(b) = browser {
@@ -1342,7 +1349,7 @@ wrap_keyboard_handler! {
     }
     impl KeyboardHandler {
         fn on_pre_key_event(&self, browser: Option<&mut Browser>, event: Option<&KeyEvent>, _os_event: OsKeyEvent<'_>, is_shortcut: Option<&mut i32>) -> i32 {
-            let key = key_of(&self.key);
+            let key = self.key.get();
             let Some(e) = event else { return 0 };
             if debug() {
                 eprintln!("[key] page={} type={:?} code={:#x} mods={}", key, e.type_, e.windows_key_code, e.modifiers);
@@ -1350,7 +1357,7 @@ wrap_keyboard_handler! {
             if e.type_ != KeyEventType::RAWKEYDOWN {
                 return 0;
             }
-            if key == POPOVER {
+            if key == PageKey::Popover {
                 // Escape, ⌘W or the popup's own key closes the extension popup. Any other browser
                 // key closes it too and then does its job (⌘T opens the bar, ⌘2 goes to a tab);
                 // the rest are the popup's.
@@ -1369,7 +1376,7 @@ wrap_keyboard_handler! {
                     None => 0,
                 };
             }
-            if key == POPUP {
+            if key == PageKey::Popup {
                 // In a popup, ⌘W closes the popup; the browser's own keys stay with the browser.
                 if shortcut_for(e.windows_key_code, e.modifiers).as_deref() == Some("tab.close") {
                     if let Some(h) = browser.and_then(|b| b.host()) {
@@ -1381,7 +1388,7 @@ wrap_keyboard_handler! {
             }
             // In a Link Preview or lightweight external window, Escape or ⌘W dismisses the
             // preview without closing the originating browser tab.
-            if is_preview_key(key) {
+            if key.is_preview() {
                 if (e.windows_key_code == 0x1B && (e.modifiers & (CMD | CTRL | ALT)) == 0)
                     || shortcut_for(e.windows_key_code, e.modifiers).as_deref() == Some("tab.close")
                 {
@@ -1468,9 +1475,9 @@ wrap_keyboard_handler! {
         /// (`lointain_core::keys::PAGE_FIRST`) run here, never before the page. Chromium does not
         /// call this for a key the page used, a page no longer shown, or an input method's key.
         fn on_key_event(&self, _browser: Option<&mut Browser>, event: Option<&KeyEvent>, os_event: OsKeyEvent<'_>) -> i32 {
-            let key = key_of(&self.key);
+            let key = self.key.get();
             let Some(e) = event.filter(|e| e.type_ == KeyEventType::RAWKEYDOWN) else { return 0 };
-            if key == POPUP || is_preview_key(key) {
+            if matches!(key, PageKey::Popup | PageKey::Preview(_)) {
                 return 0;
             }
             #[cfg(target_os = "macos")]
@@ -1481,7 +1488,7 @@ wrap_keyboard_handler! {
             let by_chord = press.chord.and_then(|(code, mods)| shortcut_for(code, mods));
             let Some(id) = by_chord.or_else(|| shortcut_for(e.windows_key_code, e.modifiers)).filter(|id| page_first(id)) else { return 0 };
             if left_by_page(&id, e.focus_on_editable_field != 0, &press) {
-                if key == POPOVER {
+                if key == PageKey::Popover {
                     close_popover();
                 }
                 emit(Event::Shortcut(id));
@@ -1496,7 +1503,7 @@ wrap_keyboard_handler! {
 
 wrap_browser_view_delegate! {
     pub(crate) struct LointainBrowserViewDelegate {
-        key: TabKey,
+        key: PageKey,
     }
     impl ViewDelegate {
         fn on_theme_changed(&self, view: Option<&mut View>) {
@@ -1515,7 +1522,7 @@ wrap_browser_view_delegate! {
         }
         fn chrome_toolbar_type(&self, browser_view: Option<&mut BrowserView>) -> ChromeToolbarType {
             // A popup shows Chromium's own address bar, so a sign-in form says where it is.
-            if self.key == POPUP || browser_view.and_then(|v| v.browser()).is_some_and(|b| b.is_popup() != 0) {
+            if self.key == PageKey::Popup || browser_view.and_then(|v| v.browser()).is_some_and(|b| b.is_popup() != 0) {
                 return ChromeToolbarType::LOCATION;
             }
             match std::env::var("LOINTAIN_TOOLBAR").as_deref() {
@@ -1526,9 +1533,9 @@ wrap_browser_view_delegate! {
         }
         fn on_popup_browser_view_created(&self, _bv: Option<&mut BrowserView>, popup: Option<&mut BrowserView>, _is_devtools: i32) -> i32 {
             // Sign-in popups, DevTools and extension windows get their own framed window;
-            // temporary `STRAY` placeholders (`about:blank`, `loading.html`) stay hidden off-screen
+            // temporary `PageKey::Stray` placeholders (`about:blank`, `loading.html`) stay hidden off-screen
             // until `adopt_stray` opens their real target URL in a Lointain tab.
-            let key = if NEXT_POPUP_STRAY.with(|s| s.replace(false)) { STRAY } else { POPUP };
+            let key = if NEXT_POPUP_STRAY.with(|s| s.replace(false)) { PageKey::Stray } else { PageKey::Popup };
             let mut wdel = LointainWindowDelegate::new(key, RefCell::new(popup.cloned()));
             window_create_top_level(Some(&mut wdel));
             1
@@ -1538,7 +1545,7 @@ wrap_browser_view_delegate! {
 
 wrap_window_delegate! {
     pub(crate) struct LointainWindowDelegate {
-        key: TabKey,
+        key: PageKey,
         view: RefCell<Option<BrowserView>>,
     }
     impl ViewDelegate {}
@@ -1548,7 +1555,7 @@ wrap_window_delegate! {
             let (Some(window), Some(view)) = (window, self.view.borrow().clone()) else { return };
             let mut v = View::from(&view);
             window.add_child_view(Some(&mut v));
-            if !HIDDEN.load(Ordering::SeqCst) && self.key != STRAY {
+            if !HIDDEN.load(Ordering::SeqCst) && self.key != PageKey::Stray {
                 window.show();
             }
         }
@@ -1557,27 +1564,27 @@ wrap_window_delegate! {
         }
         fn on_window_activation_changed(&self, _window: Option<&mut Window>, active: i32) {
             // The popup is a dropdown: clicking anywhere else closes it, as Chrome's does.
-            if self.key == POPOVER && active == 0 {
+            if self.key == PageKey::Popover && active == 0 {
                 #[cfg(target_os = "macos")]
                 mac::on_main_after(0, close_popover_soon);
             }
         }
         fn with_standard_window_buttons(&self, _window: Option<&mut Window>) -> i32 {
             // Popups get close, minimise and zoom buttons; tab windows have none.
-            (self.key == POPUP) as i32
+            (self.key == PageKey::Popup) as i32
         }
         fn is_frameless(&self, _window: Option<&mut Window>) -> i32 {
             // Tab windows are frameless; popups (devtools, extension windows) get a frame.
-            (self.key != POPUP) as i32
+            (self.key != PageKey::Popup) as i32
         }
         fn can_resize(&self, _window: Option<&mut Window>) -> i32 {
             // Only standalone popups (devtools, sign-in, extension windows) are user-resizable;
             // tab and popover child windows are sized by Lointain so macOS never puts native
             // resize borders over the split divider or lets a user drag a page out of its card.
-            (self.key == POPUP) as i32
+            (self.key == PageKey::Popup) as i32
         }
         fn initial_bounds(&self, _window: Option<&mut Window>) -> Rect {
-            if self.key == POPUP {
+            if self.key == PageKey::Popup {
                 let (w, h) = NEXT_POPUP_SIZE.with(|s| s.replace((0, 0)));
                 let (w, h) = if w > 0 && h > 0 { (w.clamp(320, 1400), h.clamp(240, 1000)) } else { (900, 700) };
                 // Centred over the browser window, as Chrome places a sign-in popup.
@@ -1613,8 +1620,8 @@ wrap_dev_tools_message_observer! {
     }
     impl DevToolsMessageObserver {
         fn on_dev_tools_method_result(&self, _browser: Option<&mut Browser>, message_id: i32, success: i32, result: Option<&[u8]>) {
-            let key = key_of(&self.key);
-            if is_silenced_key(key) {
+            let key = self.key.get();
+            if key.is_silenced() {
                 return;
             }
             let text = result.map(|b| String::from_utf8_lossy(b).into_owned()).unwrap_or_else(|| "{}".into());
@@ -1624,8 +1631,8 @@ wrap_dev_tools_message_observer! {
             emit(Event::CdpResult { id: message_id as u64, tab: key, ok: success != 0, result: text });
         }
         fn on_dev_tools_event(&self, browser: Option<&mut Browser>, method: Option<&CefString>, params: Option<&[u8]>) {
-            let key = key_of(&self.key);
-            if is_silenced_key(key) {
+            let key = self.key.get();
+            if key.is_silenced() {
                 return;
             }
             let Some(m) = method.map(|s| s.to_string()) else { return };

@@ -19,6 +19,14 @@ pub use jars::{JarId, JarMap, JarPlan};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TabId(pub u64);
 
+/// A restored id at or above this is given a fresh one: the engine numbers its other pages far
+/// above it, and new ids count up from far below.
+pub const ID_LIMIT: u64 = 1 << 59;
+
+/// A closed tab's page, kept so it can come back: numbered as pages are held, never a tab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct HeldPage(pub u64);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SpaceId(pub u64);
 

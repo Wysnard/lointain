@@ -1,5 +1,6 @@
 //! Comprehensive integration, replay, keyboard, isolation, Undo, and perf tests for Spaces let go to the shelf.
 
+use lointain_core::HeldPage;
 use lointain_core::shelf::ShelfId;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -446,7 +447,7 @@ fn replay_closes_running_pages_on_archive_and_restores_lazily_without_eager_load
     assert!(!rt.state.pages.is_live(tab_a) && !rt.state.pages.is_live(tab_b));
     // Neither page holds anything: both go.
     for n in 1..=2 {
-        replay.borrow_mut().deliver(lointain_engine::Event::Busy { tab: lointain_engine::HELD_BASE + n, req: n, busy: false });
+        replay.borrow_mut().deliver(lointain_engine::Event::Busy { tab: lointain_engine::PageKey::Held(HeldPage(n)), req: n, busy: false });
     }
     rt.frame(1.0 / 60.0);
     assert!(rt.state.held.tabs().is_empty());

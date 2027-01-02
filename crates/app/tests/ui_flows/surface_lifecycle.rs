@@ -42,12 +42,12 @@ fn pending_vs_visible_states_distinguish_armed_loading_and_shown_phases() {
         rt.frame(0.40);
         assert!(rt.state.nav_history.is_open() && !rt.state.nav_history.is_visible());
         let req = rt.state.nav_history.open.as_ref().unwrap().req;
-        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::NavHistory { tab: t, req: r } if *t == tab.0 && *r == req)));
+        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::NavHistory { tab: t, req: r } if *t == tab.into() && *r == req)));
         assert!(!replay.borrow().host.iter().any(|h| matches!(h, Host::NavHistoryOpen(true))));
 
-        assert!(!rt.state.on_nav_history_event(tab.0, req + 99, 1, nav_entries()));
+        assert!(!rt.state.on_nav_history_event(tab.into(), req + 99, 1, nav_entries()));
         assert!(!rt.state.nav_history.is_visible());
-        assert!(rt.state.on_nav_history_event(tab.0, req, 1, nav_entries()));
+        assert!(rt.state.on_nav_history_event(tab.into(), req, 1, nav_entries()));
         assert!(rt.state.nav_history.is_visible());
         assert!(replay.borrow().host.iter().any(|h| matches!(h, Host::NavHistoryOpen(true))));
 
@@ -183,7 +183,7 @@ fn escape_precedence_chain_unwinds_every_on_key_layer_in_exact_order() {
         let sp = rt.state.b.active_space;
         // Stack `link_preview` above and `renaming` below; keep menus closed.
         rt.state.link_preview = Some(lointain::link_preview::LinkPreview {
-            key: lointain_engine::LINK_PREVIEW_BASE + 90,
+            key: lointain_engine::PageKey::Preview(90),
             source_tab: Some(tab),
             source_space: sp,
             private: false,
@@ -230,7 +230,7 @@ fn escape_precedence_chain_unwinds_every_on_key_layer_in_exact_order() {
     let active_tab = rt.state.b.current().active.unwrap();
     let other_tab = rt.state.b.current().tabs.iter().copied().find(|&t| t != active_tab).unwrap();
     let active_space = rt.state.b.active_space;
-    let preview_key = lointain_engine::LINK_PREVIEW_BASE + 77;
+    let preview_key = lointain_engine::PageKey::Preview(77);
 
     {
         let mut tx = Tx::default();
@@ -627,7 +627,7 @@ fn window_level_escape_leaves_a_composing_card_drawer_or_bar_and_what_is_under_t
         rt.state.find.tab = Some(tab);
         rt.update(|s, tx| assert!(lointain::on_key(s, &escape(), tx)));
         assert!(!rt.state.bar.open);
-        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::StopFinding(t) if *t == tab.0)));
+        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::StopFinding(t) if *t == tab.into())));
     }
 }
 
@@ -665,7 +665,7 @@ fn dismissal_vs_cancellation_cleanup_and_queued_moves() {
             .as_ref()
             .expect("queued cross-jar tab_b move must arm pending_move")
             .req;
-        r.borrow_mut().deliver(Event::Busy { tab: tab_b.0, req, busy: false });
+        r.borrow_mut().deliver(Event::Busy { tab: tab_b.into(), req, busy: false });
         rt.frame(1.0 / 60.0);
         assert_eq!(rt.state.b.tab(tab_b).unwrap().space, sp2);
 
@@ -731,7 +731,7 @@ fn dismissal_vs_cancellation_cleanup_and_queued_moves() {
         {
             let r = replay.borrow();
             assert!(r.sent[sent_before..].iter().any(|c| matches!(c, Command::CloseTab(k) if *k == k2)));
-            assert!(r.sent[sent_before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.0)));
+            assert!(r.sent[sent_before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.into())));
         }
     }
 
@@ -769,7 +769,7 @@ fn dismissal_vs_cancellation_cleanup_and_queued_moves() {
             let before = replay.borrow().sent.len();
             rt.state.open_bar(next_mode, &mut tx);
             assert!(rt.state.bar.open && rt.state.bar.mode == next_mode);
-            assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::StopFinding(t) if *t == tab.0)));
+            assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::StopFinding(t) if *t == tab.into())));
         }
         let mut tx = Tx::default();
         lointain::find::open(&mut rt.state, &mut tx);
@@ -778,7 +778,7 @@ fn dismissal_vs_cancellation_cleanup_and_queued_moves() {
         let before = replay.borrow().sent.len();
         rt.state.select(other);
         rt.frame(1.0 / 60.0);
-        assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::StopFinding(t) if *t == tab.0)));
+        assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::StopFinding(t) if *t == tab.into())));
     }
 
     // 7. `pending_move` 2s timeout opens `MoveBusy` ("not answering") and `poll_pending_move`
@@ -876,7 +876,7 @@ fn focus_returns_after_escape_confirm() {
     rt.frame(1.0 / 60.0);
     rt.update(|s, tx| assert!(lointain::bar::on_key(s, &esc, tx)));
     assert!(rt.state.confirm.is_none() && rt.state.restore_focus.is_none());
-    assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.0)));
+    assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.into())));
 }
 
 #[test]
@@ -946,7 +946,7 @@ fn focus_returns_after_escape_link_preview_overlay() {
         "on_overlay_key Escape must close ephemeral preview tab"
     );
     assert!(
-        r.sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.0)),
+        r.sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.into())),
         "on_overlay_key Escape must return focus to source tab"
     );
 }
@@ -1167,7 +1167,7 @@ fn creating_space_typed_draft_cancels_cleanly_on_replacement() {
     // 3. Page ZoomMenu opens zoom_popover on the original tab; zero phantom Spaces.
     {
         let (mut rt, replay, sp, active, spaces_before) = new_space_draft();
-        replay.borrow_mut().deliver(Event::ZoomMenu { tab: active.0 });
+        replay.borrow_mut().deliver(Event::ZoomMenu { tab: active.into() });
         rt.frame(1.0 / 60.0);
         assert!(rt.state.creating_space.is_none() && rt.state.zoom_popover.is_some());
         assert_eq!(rt.state.b.spaces.len(), spaces_before);
@@ -1255,11 +1255,11 @@ fn app_quit_and_non_surface_page_shortcuts_work_under_modals_while_surface_opens
         // Non-surface page commands execute cleanly while Find is open.
         replay.borrow_mut().deliver(Event::Shortcut("page.reload".into()));
         rt.frame(1.0 / 60.0);
-        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::Reload(t) if *t == first.0)), "page.reload works under Find");
+        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::Reload(t) if *t == first.into())), "page.reload works under Find");
 
         replay.borrow_mut().deliver(Event::Shortcut("page.zoom_in".into()));
         rt.frame(1.0 / 60.0);
-        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::Zoom { tab, dir: 1 } if *tab == first.0)), "page.zoom_in steps zoom under Find");
+        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::Zoom { tab, dir: 1 } if *tab == first.into())), "page.zoom_in steps zoom under Find");
         assert!(rt.state.zoom_popover.is_none(), "zoom_popover stays closed while Find is open");
 
         replay.borrow_mut().deliver(Event::Shortcut("tab.next".into()));
@@ -1408,7 +1408,7 @@ fn clicking_tab_commits_typed_folder_and_new_space_shortcut_obeys_space_switch_b
         let there = rt.state.b.current().active.unwrap();
         assert!(rt.state.bar.open && rt.state.bar.mode == BarMode::Find, "Find stays open when the Space changes");
         assert!(
-            replay.borrow().sent[from..].iter().any(|c| matches!(c, Command::Find { tab: t, text, .. } if *t == there.0 && text == "abc")),
+            replay.borrow().sent[from..].iter().any(|c| matches!(c, Command::Find { tab: t, text, .. } if *t == there.into() && text == "abc")),
             "Find must search the page of the Space it is now over"
         );
         rt.state.switch_space(sp);
@@ -1419,7 +1419,7 @@ fn clicking_tab_commits_typed_folder_and_new_space_shortcut_obeys_space_switch_b
         assert!(rt.state.bar.open && rt.state.bar.mode == BarMode::Find, "Find stays open in the new Space");
         assert_eq!(rt.state.find.tab, None, "with no page there to search");
         assert!(
-            replay.borrow().sent.iter().any(|c| matches!(c, Command::StopFinding(t) if *t == tab.0)),
+            replay.borrow().sent.iter().any(|c| matches!(c, Command::StopFinding(t) if *t == tab.into())),
             "the page left behind must not keep its highlights"
         );
     }
@@ -1441,7 +1441,7 @@ fn focus_returns_after_escape_sidebar_keys() {
     let before = replay.borrow().sent.len();
     sidebar_keys::leave(&mut rt.state, &mut tx);
     assert!(!rt.state.sidebar_keys.is_on() && !rt.state.sidebar);
-    assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.0)));
+    assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.into())));
 
     sidebar_keys::toggle(&mut rt.state, &mut tx);
     rt.state.downloads_drawer.open = true;
@@ -1477,7 +1477,7 @@ fn focus_returns_after_escape_bar() {
     rt.state.open_bar(BarMode::NewTab, &mut tx);
     let before = replay.borrow().sent.len();
     rt.state.close_bar(&mut tx);
-    assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.0)));
+    assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.into())));
 
     rt.state.open_bar(BarMode::NewTab, &mut tx);
     rt.state.enter_command_scope(lointain_core::scope::CommandScope::Spaces);
@@ -1505,7 +1505,7 @@ fn focus_returns_after_escape_agent_pill() {
     assert!(
         replay.borrow().sent[before_esc..]
             .iter()
-            .any(|c| matches!(c, Command::FocusPage(t) if *t == active_tab.0)),
+            .any(|c| matches!(c, Command::FocusPage(t) if *t == active_tab.into())),
         "agent_pill::give_back on Escape must return focus to the active web page"
     );
 
@@ -1590,7 +1590,7 @@ fn focus_returns_after_escape_nav_history() {
         nav_history::open(s, NavDirection::Back, [162.0, 5.0, 28.0, 28.0], false, true, tx);
     });
     let req_kb = rt.state.nav_history.open.as_ref().expect("nav_history open").req;
-    rt.state.on_nav_history_event(active.0, req_kb, 1, nav_entries());
+    rt.state.on_nav_history_event(active.into(), req_kb, 1, nav_entries());
     rt.frame(1.0 / 60.0);
     press(&mut rt, Key::Escape);
     assert!(!rt.state.nav_history.is_open());
@@ -1601,7 +1601,7 @@ fn focus_returns_after_escape_nav_history() {
         nav_history::open(s, NavDirection::Back, [162.0, 5.0, 28.0, 28.0], false, false, tx);
     });
     let req_ptr = rt.state.nav_history.open.as_ref().expect("nav_history open").req;
-    rt.state.on_nav_history_event(active.0, req_ptr, 1, nav_entries());
+    rt.state.on_nav_history_event(active.into(), req_ptr, 1, nav_entries());
     rt.frame(1.0 / 60.0);
     press(&mut rt, Key::Escape);
     assert!(!rt.state.nav_history.is_open());
@@ -2375,8 +2375,8 @@ fn a_press_in_the_page_closes_the_zoom_popover_and_colour_picker() {
     let tab = rt.state.b.current().active.unwrap();
     rt.update(|s, tx| s.open_zoom_popover(tab, false, tx));
     rt.state.appearance.open = true;
-    replay.borrow_mut().world.key_page = Some(tab.0);
-    replay.borrow_mut().deliver(Event::PageFocused(tab.0));
+    replay.borrow_mut().world.key_page = Some(tab.into());
+    replay.borrow_mut().deliver(Event::PageFocused(tab.into()));
     rt.frame(1.0 / 60.0);
     assert!(rt.state.zoom_popover.is_none() && !rt.state.appearance.open);
 }
@@ -2418,7 +2418,7 @@ fn a_page_menu_over_a_closed_kept_tab_gives_the_keys_to_the_page_on_screen() {
     rt.update(|s, tx| s.close_page_menu(tx));
     let r = replay.borrow();
     let focused: Vec<_> = r.sent[before..].iter().filter(|c| matches!(c, Command::FocusPage(_))).collect();
-    assert_eq!(focused, [&Command::FocusPage(active.0)]);
+    assert_eq!(focused, [&Command::FocusPage(active.into())]);
 }
 
 /// A preview does not cover the window, so one can be up when a row is picked up.

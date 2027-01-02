@@ -38,7 +38,7 @@ fn a_kept_link_with_no_saved_title_keeps_the_first_one_chromium_reports() {
         tab.saved_title = None;
     });
     let t = rt.state.b.current().active.unwrap();
-    replay.borrow_mut().deliver(Event::Title(t.0, "The Dolomites".into()));
+    replay.borrow_mut().deliver(Event::Title(t.into(), "The Dolomites".into()));
     rt.frame(1.0 / 60.0);
     assert_eq!(rt.state.b.tab(t).unwrap().saved_title.as_deref(), Some("The Dolomites"));
 }
@@ -47,7 +47,7 @@ fn a_kept_link_with_no_saved_title_keeps_the_first_one_chromium_reports() {
 fn a_normal_pages_icon_is_kept_for_its_site() {
     let (mut rt, replay) = app(|_| {});
     let t = rt.state.b.current().active.unwrap();
-    replay.borrow_mut().deliver(Event::FaviconRgba(t.0, 1, 1, vec![255, 0, 0, 255]));
+    replay.borrow_mut().deliver(Event::FaviconRgba(t.into(), 1, 1, vec![255, 0, 0, 255]));
     rt.frame(1.0 / 60.0);
     assert!(rt.state.host_icons.contains_key("fieldnotes.travel"), "kept for the site");
     assert!(rt.state.nav_history.private_host_icons.is_empty(), "not filed as a private page's icon");

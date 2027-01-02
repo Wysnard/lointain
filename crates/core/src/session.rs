@@ -977,6 +977,9 @@ mod tests {
 
         let json = serde_json::to_string(&save(&b)).unwrap();
         let r = restore(&serde_json::from_str(&json).unwrap()).unwrap();
+        let mut damaged = save(&b);
+        damaged.archived_folders[0].id = crate::model::ID_LIMIT;
+        assert!(restore(&damaged).unwrap().archived_folders[0].id.0 < crate::model::ID_LIMIT, "no id the engine numbers other pages with");
         assert!(r.check().is_empty(), "{:?}", r.check());
         let sp = r.current();
         let run = sp.folders.iter().find(|x| x.name == "Run").unwrap();
@@ -1404,6 +1407,13 @@ mod split_tests {
         assert_eq!(r.archived.len(), 2);
         assert_eq!(r.archived[0].id, arch_id, "ArchiveId stays stable across restarts");
         assert_eq!(r.archived[0].archived_at, 1_797_125_000);
+        // An id only a damaged file holds is not kept: tabs made after it would be numbered as
+        // the engine's other pages.
+        let mut damaged = parsed.clone();
+        damaged.archived[0].id = crate::model::ID_LIMIT;
+        let mut after = restore(&damaged).unwrap();
+        assert!(after.archived[0].id.0 < crate::model::ID_LIMIT);
+        assert!(after.new_tab(after.active_space, "https://after.example/").unwrap().0 < crate::model::ID_LIMIT);
         let no_tabs = restore_without_open_tabs(&parsed).unwrap();
         assert_eq!(save(&no_tabs).archived, parsed.archived, "the shelf survives a start without the open tabs");
         assert_eq!(save(&r), parsed);

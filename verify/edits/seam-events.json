@@ -31,14 +31,14 @@
  },
  {
   "file": "crates/app/src/find.rs",
-  "find": "        s.engine.send(Command::StopFinding(t.0));\n    }\n    s.find.found = None;\n}",
+  "find": "        s.engine.send(Command::StopFinding(t.into()));\n    }\n    s.find.found = None;\n}",
   "replace": "    let _ = t;\n    }\n    s.find.found = None;\n}",
   "why": "find closed from outside keeps the highlights"
  },
  {
   "file": "crates/app/src/state/events.rs",
-  "find": "                    self.close_for_good(TabId(k));",
-  "replace": "",
+  "find": "self.b.tab(id).is_some() {\n                    self.close_for_good(id);",
+  "replace": "self.b.tab(id).is_some() {",
   "why": "a page that closed itself keeps its tab"
  }
 ]

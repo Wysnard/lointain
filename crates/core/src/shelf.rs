@@ -33,8 +33,8 @@ pub struct ClosedTab {
     pub order: u64,
     /// The Undo it was closed with.
     pub offer: u64,
-    /// The key of its live page, while one waits (`held.rs` in the app).
-    pub page: Option<u64>,
+    /// Its live page, while one waits (`held.rs` in the app).
+    pub page: Option<crate::HeldPage>,
     /// Its Space was let go since: it waits with that Space, and comes back with it.
     pub with_space: Option<ArchiveId>,
 }
