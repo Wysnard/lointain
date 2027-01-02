@@ -932,7 +932,7 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
     changed
 }
 
-/// Applies side effects emitted by [`PageOp::start`] or [`PageOp::step`] on the live browser.
+/// Applies side effects emitted by [`PageOp::start_with_timeout`] or [`PageOp::step`] on the live browser.
 fn apply_page_effects(
     s: &mut State,
     effects: Vec<OpEffect>,

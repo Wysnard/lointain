@@ -1430,7 +1430,6 @@ impl HeadlessWorld {
                         turn();
                         for event in self.drain(engine).iter().filter_map(op_event) {
                             match event {
-                                OpEvent::Crashed { tab: t } if t == tab => return Some(IpcResponse::err(page_op::TAB_CRASHED)),
                                 OpEvent::LoadFailedDetail { tab: t, url, error } if t == tab => {
                                     let detail = if error.trim().is_empty() { url } else { error };
                                     return Some(IpcResponse::err(page_op::format_load_failed(detail)));

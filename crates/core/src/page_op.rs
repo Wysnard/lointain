@@ -188,7 +188,7 @@ fn fail(msg: impl Into<String>) -> Next {
     done(IpcResponse::err(msg))
 }
 
-/// Side effect emitted by [`PageOp::start`] or [`PageOp::step`] for the adapter to execute.
+/// Side effect emitted by [`PageOp::start_with_timeout`] or [`PageOp::step`] for the adapter to execute.
 #[derive(Debug, Clone)]
 pub enum OpEffect {
     SendCdp { id: u64, tab: u64, method: String, params: String },
@@ -292,11 +292,6 @@ impl PageOp {
             Step::StateReadback { enter: true, .. } => Some(extract_eval_value(ok, raw).map(says).unwrap_or_default()),
             _ => None,
         }
-    }
-
-    #[cfg(test)]
-    fn start(tab: u64, req: PageRequest, now_ms: u64, next_id: &mut impl FnMut() -> u64) -> Next {
-        Self::start_with_timeout(tab, req, None, None, now_ms, next_id)
     }
 
     /// Starts `req` on `tab`; nothing stays in flight when it is answered at once (a bad key).
@@ -661,477 +656,371 @@ fn decode_screenshot_response(ok: bool, raw: &str) -> IpcResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::{Value, json};
 
-    fn id_gen() -> impl FnMut() -> u64 {
-        let mut n = 0u64;
-        move || {
-            n += 1;
-            n
+    fn eval_json(v: Value) -> String {
+        json!({ "result": { "type": "object", "value": v } }).to_string()
+    }
+
+    /// A command on tab 1, and what its last step asked for.
+    struct Run {
+        op: Option<PageOp>,
+        effects: Vec<OpEffect>,
+        next: u64,
+    }
+
+    impl Run {
+        fn new(req: PageRequest) -> Self {
+            Self::within(req, None)
+        }
+
+        fn within(req: PageRequest, timeout_ms: Option<u64>) -> Self {
+            let mut next = 0;
+            let (op, effects) = PageOp::start_with_timeout(1, req, timeout_ms, None, 0, &mut || {
+                next += 1;
+                next
+            });
+            Self { op, effects, next }
+        }
+
+        fn hears(&mut self, event: OpEvent<'_>, now_ms: u64) -> &mut Self {
+            let op = self.op.take().expect("still in flight");
+            (self.op, self.effects) = op.step(event, now_ms, &mut || {
+                self.next += 1;
+                self.next
+            });
+            self
+        }
+
+        fn ticks(&mut self, now_ms: u64) -> &mut Self {
+            self.hears(OpEvent::Tick, now_ms)
+        }
+
+        fn loading(&mut self, loading: bool, now_ms: u64) -> &mut Self {
+            self.hears(OpEvent::Loading { tab: 1, loading }, now_ms)
+        }
+
+        /// Chromium's answer to the last command, by its id.
+        fn answers(&mut self, ok: bool, result: &str, now_ms: u64) -> &mut Self {
+            self.hears(OpEvent::CdpResult { id: self.next, ok, result }, now_ms)
+        }
+
+        fn says(&mut self, v: Value, now_ms: u64) -> &mut Self {
+            self.answers(true, &eval_json(v), now_ms)
+        }
+
+        fn sent(&self) -> Vec<(&str, Value)> {
+            let sent = |e| match e {
+                &OpEffect::SendCdp { ref method, ref params, .. } => Some((method.as_str(), serde_json::from_str(params).unwrap())),
+                _ => None,
+            };
+            self.effects.iter().filter_map(sent).collect()
+        }
+
+        fn methods(&self) -> Vec<&str> {
+            self.sent().into_iter().map(|(method, _)| method).collect()
+        }
+
+        fn deadline(&self) -> u64 {
+            self.op.as_ref().unwrap().deadline_ms()
+        }
+
+        /// Nothing is sent and nothing answered.
+        fn waits(&self) -> bool {
+            self.op.is_some() && self.effects.iter().all(|e| matches!(e, OpEffect::WakeAfterMs(_)))
+        }
+
+        fn arrived(&self) -> bool {
+            self.op.is_none() && matches!(self.effects[..], [OpEffect::CompleteGoto { tab: 1 }])
+        }
+
+        fn answer(&self) -> Result<Value, &str> {
+            assert!(self.op.is_none());
+            let [OpEffect::Complete(r)] = &self.effects[..] else { panic!("{:?}", self.effects) };
+            r.error.as_deref().map_or_else(|| Ok(r.data.clone().unwrap()), Err)
         }
     }
 
-    fn eval_json(v: serde_json::Value) -> String {
-        serde_json::json!({ "result": { "type": "object", "value": v } }).to_string()
+    fn click() -> PageRequest {
+        PageRequest::Click { target: "#b".into() }
     }
 
-    fn cdp_effects(effs: &[OpEffect]) -> Vec<(u64, u64, &str, serde_json::Value)> {
-        effs.iter()
-            .filter_map(|e| match e {
-                OpEffect::SendCdp { id, tab, method, params } => {
-                    Some((*id, *tab, method.as_str(), serde_json::from_str(params).unwrap_or(serde_json::Value::Null)))
-                }
-                _ => None,
-            })
-            .collect()
+    fn typing() -> PageRequest {
+        PageRequest::Type { target: "#b".into(), text: "abc".into(), clear: true, submit: true }
     }
 
-    fn completed(effs: &[OpEffect]) -> Option<&IpcResponse> {
-        effs.iter().find_map(|e| match e {
-            OpEffect::Complete(r) => Some(r),
-            _ => None,
-        })
+    fn goto(prev: Option<&str>, target: Option<&str>) -> PageRequest {
+        PageRequest::Goto { timeout_ms: 2000, prev_url: prev.map(Into::into), target_url: target.map(Into::into) }
+    }
+
+    fn wait(spec: WaitSpec) -> PageRequest {
+        PageRequest::Wait { spec, timeout_ms: 2000 }
     }
 
     #[test]
     fn check_automatable_tab_rejects_all_native_and_internal_urls() {
-        assert!(check_automatable_tab("https://example.com").is_ok());
-        assert!(check_automatable_tab("http://127.0.0.1:8080/page").is_ok());
-        assert!(check_automatable_tab("about:blank").is_ok());
-        assert_eq!(
-            check_automatable_tab("lointain://settings").unwrap_err(),
-            "cannot run page automation on native lointain://settings tab"
-        );
-        assert_eq!(
-            check_automatable_tab("lointain://settings/extensions?id=abc").unwrap_err(),
-            "cannot run page automation on native lointain://settings tab"
-        );
-        assert_eq!(
-            check_automatable_tab("lointain://history").unwrap_err(),
-            "cannot run page automation on native lointain://history tab"
-        );
-        assert_eq!(
-            check_automatable_tab("lointain://custom/sub").unwrap_err(),
-            "cannot run page automation on native lointain://custom tab"
-        );
+        for url in ["https://example.com", "http://127.0.0.1:8080/page", "about:blank"] {
+            assert!(check_automatable_tab(url).is_ok(), "{url}");
+        }
+        for (url, page) in [
+            ("lointain://settings", "settings"),
+            ("lointain://settings/extensions?id=abc", "settings"),
+            ("lointain://history", "history"),
+            ("lointain://custom/sub", "custom"),
+        ] {
+            assert_eq!(check_automatable_tab(url).unwrap_err(), format!("cannot run page automation on native lointain://{page} tab"));
+        }
     }
 
     #[test]
-    fn click_full_flow_metadata_coords_done_and_checkbox_readback() {
-        let mut next_id = id_gen();
-        let (op, effs) = PageOp::start(7, PageRequest::Click { target: "#cb".into() }, 1000, &mut next_id);
-        let op = op.unwrap();
-        assert_eq!(op.tab(), 7);
-        assert_eq!(op.deadline_ms(), 16_000);
-        let cdp = cdp_effects(&effs);
-        assert_eq!(cdp.len(), 1);
-        assert_eq!(cdp[0].2, "Runtime.evaluate");
+    fn a_click_presses_where_the_element_is_and_says_whether_a_box_is_ticked() {
+        let mut run = Run::new(click());
+        assert_eq!((run.methods(), run.deadline()), (vec!["Runtime.evaluate"], 15_000));
+        run.says(json!({ "ok": true, "x": 12.5, "y": 34.0, "tag": "input", "text": "Agree", "ticks": true, "was": false, "marked": true }), 100);
+        let button = |kind: &str| json!({ "type": kind, "x": 12.5, "y": 34.0, "button": "left", "clickCount": 1 });
+        let mouse = [json!({ "type": "mouseMoved", "x": 12.5, "y": 34.0 }), button("mousePressed"), button("mouseReleased")];
+        assert_eq!(run.sent(), mouse.map(|params| ("Input.dispatchMouseEvent", params)));
+        // The answers to the first two are not the one it waits for.
+        let last = run.next;
+        for id in [last - 2, last - 1] {
+            assert!(run.hears(OpEvent::CdpResult { id, ok: true, result: "{}" }, 120).waits());
+        }
+        assert_eq!(run.answers(true, "{}", 150).methods(), ["Runtime.evaluate"]);
+        assert_eq!(run.deadline(), 15_000, "one time for all its steps");
+        let data = json!({ "clicked": true, "x": 12.5, "y": 34.0, "tag": "input", "text": "Agree", "was": false, "marked": true, "checked": true });
+        assert_eq!(run.says(json!({ "ok": true, "checked": true }), 200).answer(), Ok(data));
 
-        // Resolve returns checkbox with ticks=true, was=false, marked=true.
-        let meta = serde_json::json!({
-            "ok": true, "x": 12.5, "y": 34.0, "tag": "input", "text": "Agree",
-            "done": false, "ticks": true, "was": false, "marked": true
-        });
-        let (op, effs) = op.step(OpEvent::CdpResult { id: cdp[0].0, ok: true, result: &eval_json(meta) }, 1100, &mut next_id);
-        let op = op.unwrap();
-        assert_eq!(op.deadline_ms(), 16_000, "shared 15s budget never resets");
-        let mouse = cdp_effects(&effs);
-        assert_eq!(mouse.len(), 3);
-        assert_eq!(mouse[0].3["type"], "mouseMoved");
-        assert_eq!(mouse[1].3["type"], "mousePressed");
-        assert_eq!(mouse[2].3["type"], "mouseReleased");
-
-        // Intermediate mouseMoved/mousePressed CDP results are ignored.
-        let (op, effs) = op.step(OpEvent::CdpResult { id: mouse[0].0, ok: true, result: "{}" }, 1120, &mut next_id);
-        assert!(op.is_some() && effs.is_empty());
-        let op = op.unwrap();
-
-        // Final mouseReleased triggers state_js because ticks == true.
-        let (op, effs) = op.step(OpEvent::CdpResult { id: mouse[2].0, ok: true, result: "{}" }, 1150, &mut next_id);
-        let op = op.unwrap();
-        assert_eq!(op.deadline_ms(), 16_000);
-        let state_cdp = cdp_effects(&effs);
-        assert_eq!(state_cdp.len(), 1);
-        assert_eq!(state_cdp[0].2, "Runtime.evaluate");
-
-        let (op, effs) = op.step(
-            OpEvent::CdpResult { id: state_cdp[0].0, ok: true, result: &eval_json(serde_json::json!({ "ok": true, "checked": true })) },
-            1200,
-            &mut next_id,
-        );
-        assert!(op.is_none());
-        let resp = completed(&effs).unwrap();
-        assert!(resp.ok);
-        let d = resp.data.as_ref().unwrap();
-        assert_eq!(d["clicked"], true);
-        assert_eq!(d["x"], 12.5);
-        assert_eq!(d["y"], 34.0);
-        assert_eq!(d["was"], false);
-        assert_eq!(d["marked"], true);
-        assert_eq!(d["checked"], true);
-
-        // Missing x/y with done: true preserves null x/y and runs Runtime.evaluate("true").
-        let (op, effs) = PageOp::start(7, PageRequest::Click { target: "@e1".into() }, 2000, &mut next_id);
-        let cid = cdp_effects(&effs)[0].0;
-        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: cid, ok: true, result: &eval_json(serde_json::json!({ "ok": true, "done": true })) }, 2050, &mut next_id);
-        let done_cdp = cdp_effects(&effs);
-        assert_eq!(done_cdp.len(), 1);
-        assert_eq!(done_cdp[0].2, "Runtime.evaluate");
-        assert_eq!(done_cdp[0].3["expression"], "true");
-        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: done_cdp[0].0, ok: true, result: &eval_json(serde_json::json!(true)) }, 2100, &mut next_id);
-        assert!(op.is_none());
-        let d = completed(&effs).unwrap().data.as_ref().unwrap();
-        assert!(d["x"].is_null() && d["y"].is_null());
-        assert!(d["was"].is_null() && d["marked"].is_null());
+        // The script may have clicked by itself: no mouse, and a place only if it gave one.
+        let mut run = Run::new(click());
+        assert_eq!(run.says(json!({ "ok": true, "done": true }), 50).sent()[0].1["expression"], "true");
+        let none = json!({ "clicked": true, "x": null, "y": null, "tag": null, "text": null, "was": null, "marked": null });
+        assert_eq!(run.says(json!(true), 100).answer(), Ok(none));
     }
 
     #[test]
-    fn type_readback_tag_normalization_and_submit_fail_closed_on_insert_error() {
-        let mut next_id = id_gen();
-        // 1. Type with missing tag and submit: true runs focus -> insertText -> state_js -> Enter.
-        let (op, effs) = PageOp::start(
-            3,
-            PageRequest::Type { target: "#q".into(), text: "abc".into(), clear: true, submit: true },
-            500,
-            &mut next_id,
-        );
-        let op = op.unwrap();
-        assert_eq!(op.deadline_ms(), 15_500);
-        let cid = cdp_effects(&effs)[0].0;
+    fn a_typing_puts_the_text_in_reads_the_field_and_only_then_presses_enter() {
+        let mut run = Run::new(typing());
+        assert_eq!((run.methods(), run.deadline()), (vec!["Runtime.evaluate"], 15_000));
+        assert_eq!(run.says(json!({ "ok": true }), 50).sent(), [("Input.insertText", json!({ "text": "abc" }))]);
+        assert_eq!(run.answers(true, "{}", 100).methods(), ["Runtime.evaluate"]);
+        run.says(json!({ "ok": true, "value": "abc" }), 150);
+        let keys = run.sent();
+        assert_eq!(keys.iter().map(|k| (k.1["type"].as_str().unwrap(), k.1["key"].as_str().unwrap())).collect::<Vec<_>>(), [("keyDown", "Enter"), ("keyUp", "Enter")]);
+        assert_eq!(run.deadline(), 15_000, "one time for all its steps");
+        assert_eq!(run.answers(true, "{}", 200).answer(), Ok(json!({ "typed": true, "tag": "", "value": "abc" })));
+    }
 
-        let (op, effs) = op.step(OpEvent::CdpResult { id: cid, ok: true, result: &eval_json(serde_json::json!({ "ok": true })) }, 550, &mut next_id);
-        let op = op.unwrap();
-        assert_eq!(op.deadline_ms(), 15_500);
-        let ins = cdp_effects(&effs);
-        assert_eq!(ins.len(), 1);
-        assert_eq!(ins[0].2, "Input.insertText");
+    /// A page that cannot be asked what came of it (it went elsewhere at once) leaves that unsaid, and Enter
+    /// is pressed all the same.
+    #[test]
+    fn a_page_gone_before_it_is_read_again_leaves_the_state_unsaid() {
+        let mut run = Run::new(click());
+        run.says(json!({ "ok": true, "x": 1, "y": 2, "ticks": true }), 10).answers(true, "{}", 20);
+        assert!(run.answers(false, "context destroyed", 30).answer().unwrap().get("checked").is_none());
+        let mut run = Run::new(typing());
+        run.says(json!({ "ok": true, "tag": "input" }), 10).answers(true, "{}", 20);
+        assert_eq!(run.answers(false, "gone", 30).methods().len(), 2);
+        assert_eq!(run.answers(true, "{}", 40).answer(), Ok(json!({ "typed": true, "tag": "input" })));
+    }
 
-        let (op, effs) = op.step(OpEvent::CdpResult { id: ins[0].0, ok: true, result: "{}" }, 600, &mut next_id);
-        let op = op.unwrap();
-        let st = cdp_effects(&effs);
-        assert_eq!(st.len(), 1);
-        assert_eq!(st[0].2, "Runtime.evaluate");
+    /// An answer that is a refusal ends the command there: nothing more is sent to the page.
+    #[test]
+    fn a_refused_step_ends_the_command_and_sends_nothing_more() {
+        let found = || (true, eval_json(json!({ "ok": true, "x": 1, "y": 2, "ticks": true, "tag": "input" })));
+        let gone = || (true, eval_json(json!({ "ok": false, "error": "element not found: #b" })));
+        let lost = || (false, "lost".to_string());
+        for (req, answers, why) in [
+            (click(), vec![gone()], "element not found: #b"),
+            (click(), vec![found(), lost()], "click failed: lost"),
+            (typing(), vec![gone()], "element not found: #b"),
+            (typing(), vec![found(), lost()], "type failed: lost"),
+            (typing(), vec![found(), found(), found(), lost()], "type failed: lost"),
+            (PageRequest::Press { key: "Enter".into() }, vec![lost()], "press failed: lost"),
+        ] {
+            let mut run = Run::new(req);
+            assert!(matches!(run.effects.last(), Some(OpEffect::WakeAfterMs(_))), "a command in flight asks for a wake");
+            for (ok, result) in &answers {
+                run.answers(*ok, result, 1);
+            }
+            assert_eq!(run.answer(), Err(why));
+        }
+    }
 
-        let (op, effs) = op.step(
-            OpEvent::CdpResult { id: st[0].0, ok: true, result: &eval_json(serde_json::json!({ "ok": true, "value": "abc" })) },
-            650,
-            &mut next_id,
-        );
-        let op = op.unwrap();
-        let enter = cdp_effects(&effs);
-        assert_eq!(enter.len(), 2);
-        assert_eq!(enter[0].2, "Input.dispatchKeyEvent");
-        assert_eq!(enter[1].2, "Input.dispatchKeyEvent");
+    /// `loading: false` may be late news of what the tab was doing before: it counts after the page was seen
+    /// to load, or once the grace is over.
+    #[test]
+    fn a_goto_arrives_when_its_own_page_has_loaded() {
+        let here = || json!({ "ok": true });
+        let mut run = Run::new(goto(None, None));
+        assert!(run.loading(false, GOTO_GRACE_MS).waits());
+        assert!(run.loading(true, 160).waits());
+        assert_eq!(run.loading(false, 170).sent()[0].1["expression"], GOTO_VERIFY_JS);
+        assert!(run.says(here(), 175).arrived());
 
-        let (op, effs) = op.step(OpEvent::CdpResult { id: enter[1].0, ok: true, result: "{}" }, 700, &mut next_id);
-        assert!(op.is_none());
-        let d = completed(&effs).unwrap().data.as_ref().unwrap();
-        assert_eq!(d["typed"], true);
-        assert_eq!(d["tag"], "");
-        assert_eq!(d["value"], "abc");
+        // The tab was already loading, and nothing more is said of it.
+        let mut run = Run::new(goto(None, None));
+        assert!(run.loading(false, 80).waits() && run.ticks(GOTO_GRACE_MS).waits());
+        assert_eq!(run.ticks(GOTO_GRACE_MS + 1).methods(), ["Runtime.evaluate"]);
+        assert!(run.says(here(), 155).arrived());
 
-        // 2. Drift 4: failed Input.insertText with submit: true fails closed with 0 Enter keys!
-        let (op, effs) = PageOp::start(
-            3,
-            PageRequest::Type { target: "#q".into(), text: "abc".into(), clear: false, submit: true },
-            1000,
-            &mut next_id,
-        );
-        let cid = cdp_effects(&effs)[0].0;
-        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: cid, ok: true, result: &eval_json(serde_json::json!({ "ok": true, "tag": "input" })) }, 1010, &mut next_id);
-        let ins_id = cdp_effects(&effs)[0].0;
-        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: ins_id, ok: false, result: "insert rejected" }, 1020, &mut next_id);
-        assert!(op.is_none());
-        assert!(cdp_effects(&effs).is_empty(), "must emit zero Enter keys after insertText failure");
-        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("type failed: insert rejected"));
+        let mut run = Run::new(goto(None, None));
+        assert!(run.loading(false, GOTO_GRACE_MS + 1).says(here(), 155).arrived());
     }
 
     #[test]
-    fn goto_wait_grace_window_load_failed_and_timeout_clamping() {
-        let mut next_id = id_gen();
-        let goto = |timeout_ms| PageRequest::Goto { timeout_ms, prev_url: None, target_url: None };
-        // Clamping: below 1000 -> 1000; above 60000 -> 60000.
-        let (op_min, _) = PageOp::start(4, goto(50), 100, &mut next_id);
-        assert_eq!(op_min.unwrap().deadline_ms(), 1_100);
-        let (op_max, _) = PageOp::start(4, goto(999_999), 100, &mut next_id);
-        assert_eq!(op_max.unwrap().deadline_ms(), 60_100);
+    fn a_goto_that_does_not_arrive_says_why() {
+        const DOWN: &str = "https://down.example/";
+        let failed = |tab| OpEvent::LoadFailed { tab, url: DOWN };
+        let named = |error| OpEvent::LoadFailedDetail { tab: 1, url: DOWN, error };
+        let ends = |events: &[(OpEvent<'_>, u64)], why: &str| {
+            let mut run = Run::new(goto(None, None));
+            let (last, before) = events.split_last().unwrap();
+            for &(event, now) in before {
+                assert!(run.hears(event, now).waits(), "{event:?}");
+            }
+            assert_eq!(run.hears(last.0, last.1).answer(), Err(why));
+        };
+        let [loaded, loads] = [false, true].map(|loading| OpEvent::Loading { tab: 1, loading });
+        // Chromium names the error right after it says that the load failed.
+        ends(&[(failed(9), 10), (failed(1), 20), (named("ERR_NAME_NOT_RESOLVED"), 21)], "page load failed: ERR_NAME_NOT_RESOLVED");
+        // With no name, what then finishes loading is its error page.
+        ends(&[(failed(1), 20), (loaded, 25)], "page load failed: https://down.example/");
+        ends(&[(failed(1), 20), (OpEvent::Tick, 50), (OpEvent::Tick, 70)], "page load failed: https://down.example/");
+        ends(&[(OpEvent::LoadFailedDetail { tab: 1, url: "  ", error: "  " }, 5)], "page load failed");
+        ends(&[(loads, 5), (OpEvent::Tick, 2000)], "timed out waiting for page response: page load timed out");
 
-        // Drift 13: premature loading=false at <= 150ms without prior loading=true is ignored.
-        let (op, _) = PageOp::start(4, goto(2000), 1000, &mut next_id);
-        let (op, effs) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: false }, 1100, &mut next_id);
-        assert!(op.is_some() && effs.is_empty());
-        // Still ignored at exact boundary 150ms (`>` 150ms required).
-        let (op, effs) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: false }, 1150, &mut next_id);
-        assert!(op.is_some() && effs.is_empty());
-        // Real loading=true arms saw_loading (clearing early_done), then loading=false enters GotoVerify.
-        let (op, effs) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: true }, 1160, &mut next_id);
-        assert!(op.is_some() && effs.is_empty());
-        let (op, effs) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: false }, 1170, &mut next_id);
-        let verify_id = cdp_effects(&effs)[0].0;
-        let (op, effs) = op.unwrap().step(
-            OpEvent::CdpResult { id: verify_id, ok: true, result: &eval_json(serde_json::json!({ "ok": true })) },
-            1175,
-            &mut next_id,
-        );
-        assert!(op.is_none());
-        assert!(matches!(effs.as_slice(), [OpEffect::CompleteGoto { tab: 4 }]));
+        // Loaded, but Chromium's own error page (a certificate), or one that does not answer.
+        let mut run = Run::new(goto(None, None));
+        run.loading(false, 151);
+        assert_eq!(run.says(json!({ "ok": false, "error": "ERR_SSL_PROTOCOL_ERROR" }), 155).answer(), Err("page load failed: ERR_SSL_PROTOCOL_ERROR"));
+        let mut run = Run::new(goto(None, None));
+        let hint = "timed out waiting for page response: the page loaded but is not answering (a dialog may be open)";
+        assert_eq!(run.loading(false, 151).ticks(2000).answer(), Err(hint));
+    }
 
-        // Early loading=false inside 150ms grace with NO following loading=true
-        // (e.g. goto issued while tab was already loading) finishes on Tick after 150ms grace.
-        let (op, _) = PageOp::start(4, goto(2000), 1000, &mut next_id);
-        let (op, effs) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: false }, 1080, &mut next_id);
-        assert!(op.is_some() && effs.is_empty(), "still waiting inside 150ms grace");
-        let (op, effs) = op.unwrap().step(OpEvent::Tick, 1150, &mut next_id);
-        assert!(op.is_some() && cdp_effects(&effs).is_empty(), "boundary 150ms still waits");
-        let (op, effs) = op.unwrap().step(OpEvent::Tick, 1151, &mut next_id);
-        let verify_id = cdp_effects(&effs)[0].0;
-        let (op, effs) = op.unwrap().step(
-            OpEvent::CdpResult { id: verify_id, ok: true, result: &eval_json(serde_json::json!({ "ok": true })) },
-            1155,
-            &mut next_id,
-        );
-        assert!(op.is_none() && matches!(effs.as_slice(), [OpEffect::CompleteGoto { tab: 4 }]));
+    /// The failure of the page being left is not this navigation's, until it starts loading.
+    #[test]
+    fn a_goto_ignores_late_news_of_the_page_it_replaces() {
+        const OLD: &str = "https://old.example/";
+        let refused = OpEvent::LoadFailedDetail { tab: 1, url: OLD, error: "ERR_CONNECTION_REFUSED" };
+        let mut run = Run::new(goto(Some(OLD), Some("https://new.example/")));
+        assert!(run.hears(OpEvent::LoadFailed { tab: 1, url: "https://old.example" }, 10).effects.is_empty());
+        assert!(run.hears(refused, 11).effects.is_empty());
+        assert!(run.loading(true, 15).hears(OpEvent::LoadFailed { tab: 1, url: OLD }, 16).waits());
+        assert_eq!(run.hears(refused, 17).answer(), Err("page load failed: ERR_CONNECTION_REFUSED"), "sent back to it, and it is down");
 
-        // GotoVerify fails on chrome-error:// interstitials (TLS/blocked port) and distinguishes
-        // post-load dialog hangs from page-load timeouts.
-        let (op, _) = PageOp::start(4, goto(2000), 1000, &mut next_id);
-        let (op, effs) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: false }, 1151, &mut next_id);
-        let verify_id = cdp_effects(&effs)[0].0;
-        let (op, effs) = op.unwrap().step(
-            OpEvent::CdpResult { id: verify_id, ok: true, result: &eval_json(serde_json::json!({ "ok": false, "error": "ERR_SSL_PROTOCOL_ERROR" })) },
-            1155,
-            &mut next_id,
-        );
-        assert!(op.is_none());
-        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("page load failed: ERR_SSL_PROTOCOL_ERROR"));
-
-        // Post-load GotoVerify timeout (e.g. page opened alert() on load) reports dialog hint with PAGE_TIMEOUT prefix.
-        let (op, _) = PageOp::start(4, goto(1000), 0, &mut next_id);
-        let (op, _) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: true }, 10, &mut next_id);
-        let (op, _) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: false }, 20, &mut next_id);
-        let (op, effs) = op.unwrap().step(OpEvent::Tick, 1000, &mut next_id);
-        assert!(op.is_none());
-        assert_eq!(
-            completed(&effs).unwrap().error.as_deref(),
-            Some("timed out waiting for page response: the page loaded but is not answering (a dialog may be open)")
-        );
-
-        // After 150ms grace, loading=false -> GotoVerify -> ok completes even without prior loading=true.
-        let (op, _) = PageOp::start(4, goto(2000), 1000, &mut next_id);
-        let (op, effs) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: false }, 1151, &mut next_id);
-        let verify_id = cdp_effects(&effs)[0].0;
-        let (op, effs) = op.unwrap().step(
-            OpEvent::CdpResult { id: verify_id, ok: true, result: &eval_json(serde_json::json!({ "ok": true })) },
-            1155,
-            &mut next_id,
-        );
-        assert!(op.is_none());
-        assert!(matches!(effs.as_slice(), [OpEffect::CompleteGoto { tab: 4 }]));
-
-        // GotoWait timeout includes contextual detail with PAGE_TIMEOUT prefix.
-        let (op, _) = PageOp::start(4, goto(1000), 0, &mut next_id);
-        let (op, effs) = op.unwrap().step(OpEvent::Tick, 1000, &mut next_id);
-        assert!(op.is_none());
-        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("timed out waiting for page response: page load timed out"));
-
-        // Drift 19 (real Chromium order): LoadFailed(url) holds briefly, then LoadFailedDetail returns ERR_*!
-        let (op, _) = PageOp::start(4, goto(2000), 1000, &mut next_id);
-        let (op, effs) = op.unwrap().step(OpEvent::LoadFailed { tab: 99, url: "https://other.example/" }, 1010, &mut next_id);
-        assert!(op.is_some() && effs.is_empty());
-        let (op, effs) = op.unwrap().step(OpEvent::LoadFailed { tab: 4, url: "https://down.example/" }, 1020, &mut next_id);
-        assert!(op.is_some(), "LoadFailed holds briefly for paired LoadFailedDetail");
-        assert!(completed(&effs).is_none());
-        let (op, effs) = op.unwrap().step(
-            OpEvent::LoadFailedDetail { tab: 4, url: "https://down.example/", error: "ERR_NAME_NOT_RESOLVED" },
-            1021,
-            &mut next_id,
-        );
-        assert!(op.is_none());
-        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("page load failed: ERR_NAME_NOT_RESOLVED"));
-
-        // LoadFailed without LoadFailedDetail fails on Loading(false) (never succeeds!) or after 50ms Tick.
-        let (op, _) = PageOp::start(4, goto(2000), 1000, &mut next_id);
-        let (op, _) = op.unwrap().step(OpEvent::LoadFailed { tab: 4, url: "https://nodetail.example/" }, 1020, &mut next_id);
-        let (op, effs) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: false }, 1025, &mut next_id);
-        assert!(op.is_none());
-        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("page load failed: https://nodetail.example/"));
-
-        let (op, _) = PageOp::start(4, goto(2000), 1000, &mut next_id);
-        let (op, _) = op.unwrap().step(OpEvent::LoadFailed { tab: 4, url: "https://tickfail.example/" }, 1020, &mut next_id);
-        let (op, effs) = op.unwrap().step(OpEvent::Tick, 1050, &mut next_id);
-        assert!(op.is_some() && completed(&effs).is_none(), "still waiting inside 50ms detail window");
-        let (op, effs) = op.unwrap().step(OpEvent::Tick, 1070, &mut next_id);
-        assert!(op.is_none());
-        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("page load failed: https://tickfail.example/"));
-
-        // Stale LoadFailed / LoadFailedDetail matching prev_url BEFORE Loading(true) is ignored!
-        let (op, _) = PageOp::start(
-            4,
-            PageRequest::Goto {
-                timeout_ms: 2000,
-                prev_url: Some("https://old.example/".into()),
-                target_url: Some("https://new.example/".into()),
-            },
-            1000,
-            &mut next_id,
-        );
-        let (op, effs) = op.unwrap().step(OpEvent::LoadFailed { tab: 4, url: "https://old.example" }, 1010, &mut next_id);
-        assert!(op.is_some() && effs.is_empty());
-        let (op, effs) = op.unwrap().step(
-            OpEvent::LoadFailedDetail { tab: 4, url: "https://old.example/", error: "ERR_CONNECTION_REFUSED" },
-            1011,
-            &mut next_id,
-        );
-        assert!(op.is_some() && effs.is_empty());
-        // Once Loading(true) arrives (new navigation started), even a failure whose URL equals
-        // prev_url (e.g. redirect back to a now-down current page) MUST fail fast, never succeed!
-        let (op, _) = op.unwrap().step(OpEvent::Loading { tab: 4, loading: true }, 1015, &mut next_id);
-        let (op, _) = op.unwrap().step(OpEvent::LoadFailed { tab: 4, url: "https://old.example/" }, 1016, &mut next_id);
-        let (op, effs) = op.unwrap().step(
-            OpEvent::LoadFailedDetail { tab: 4, url: "https://old.example/", error: "ERR_CONNECTION_REFUSED" },
-            1017,
-            &mut next_id,
-        );
-        assert!(op.is_none());
-        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("page load failed: ERR_CONNECTION_REFUSED"));
-
-        // Case/default-port retry (`https://Down.example:443/` when prev_url is `https://down.example/`)
-        // matches target_url after normalization and NEVER gets dropped as stale!
-        let (op, _) = PageOp::start(
-            4,
-            PageRequest::Goto {
-                timeout_ms: 2000,
-                prev_url: Some("https://down.example/".into()),
-                target_url: Some("https://Down.example:443/".into()),
-            },
-            1000,
-            &mut next_id,
-        );
-        let (op, _) = op.unwrap().step(OpEvent::LoadFailed { tab: 4, url: "https://down.example/" }, 1010, &mut next_id);
-        let (op, effs) = op.unwrap().step(
-            OpEvent::LoadFailedDetail { tab: 4, url: "https://down.example/", error: "ERR_NAME_NOT_RESOLVED" },
-            1011,
-            &mut next_id,
-        );
-        assert!(op.is_none());
-        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("page load failed: ERR_NAME_NOT_RESOLVED"));
+        // The same address asked for again, however it is written.
+        let mut run = Run::new(goto(Some(OLD), Some("https://Old.example:443/")));
+        assert_eq!(run.hears(refused, 11).answer(), Err("page load failed: ERR_CONNECTION_REFUSED"));
+        assert!(urls_match("https://Down.Example:443/path/", "https://down.example/path") && !urls_match(OLD, "https://new.example/"));
     }
 
     #[test]
-    fn crashed_and_closed_fail_any_tab_op_fast_but_ignore_wait_ms_and_other_tabs() {
-        let mut next_id = id_gen();
-        let reqs: Vec<PageRequest> = vec![
+    fn a_command_ends_with_its_tab_and_not_with_another() {
+        let read = [
             PageRequest::Eval { expr: "1".into() },
             PageRequest::Snapshot { interactive_only: false },
             PageRequest::Text { selector: None },
             PageRequest::Scroll { dir: ScrollDir::Down, amount: 100, selector: None },
             PageRequest::Screenshot { full_page: false },
-            PageRequest::Click { target: "@e1".into() },
-            PageRequest::Type { target: "#q".into(), text: "a".into(), clear: false, submit: false },
             PageRequest::Press { key: "Enter".into() },
-            PageRequest::Goto { timeout_ms: 1000, prev_url: None, target_url: None },
-            PageRequest::Wait { spec: WaitSpec::Selector { selector: "#x".into() }, timeout_ms: 1000 },
+            wait(WaitSpec::Selector { selector: "#x".into() }),
+            click(),
+            typing(),
+            goto(None, None),
         ];
-        for req in reqs {
-            // Crashed on target tab -> "tab crashed"; other tab ignored.
-            let (op, _) = PageOp::start(5, req.clone(), 0, &mut next_id);
-            let (op, effs) = op.unwrap().step(OpEvent::Crashed { tab: 9 }, 10, &mut next_id);
-            assert!(op.is_some() && effs.is_empty());
-            let (op, effs) = op.unwrap().step(OpEvent::Crashed { tab: 5 }, 20, &mut next_id);
-            assert!(op.is_none());
-            assert_eq!(completed(&effs).unwrap().error.as_deref(), Some(TAB_CRASHED));
-
-            // Closed on target tab -> "tab closed"; other tab ignored.
-            let (op, _) = PageOp::start(5, req, 0, &mut next_id);
-            let (op, effs) = op.unwrap().step(OpEvent::Closed { tab: 9 }, 10, &mut next_id);
-            assert!(op.is_some() && effs.is_empty());
-            let (op, effs) = op.unwrap().step(OpEvent::Closed { tab: 5 }, 20, &mut next_id);
-            assert!(op.is_none());
-            assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("tab closed"));
+        let ends: [(fn(u64) -> OpEvent<'static>, &str); 3] = [
+            (|tab| OpEvent::Crashed { tab }, TAB_CRASHED),
+            (|tab| OpEvent::Closed { tab }, "tab closed"),
+            (|tab| OpEvent::Slept { tab }, TAB_SLEPT),
+        ];
+        for (end, why) in ends {
+            for req in &read {
+                let mut run = Run::new(req.clone());
+                // A load that fails is only a `goto`'s business.
+                if !matches!(req, PageRequest::Goto { .. }) {
+                    assert!(run.hears(OpEvent::LoadFailed { tab: 1, url: "https://x.example/" }, 5).effects.is_empty());
+                    assert!(run.hears(OpEvent::LoadFailedDetail { tab: 1, url: "https://x.example/", error: "ERR_FAILED" }, 6).effects.is_empty());
+                }
+                assert!(run.hears(end(9), 10).effects.is_empty(), "{req:?}");
+                assert_eq!(run.hears(end(1), 20).answer(), Err(why), "{req:?}");
+            }
+            let mut loaded = Run::new(goto(None, None));
+            assert_eq!(loaded.loading(false, 151).hears(end(1), 152).answer(), Err(why), "asked where it is");
+            // A timer is no tab's.
+            let mut timer = Run::new(wait(WaitSpec::Ms { ms: 200 }));
+            assert!(timer.hears(end(1), 10).waits() && timer.hears(end(0), 20).waits());
+            assert_eq!(timer.ticks(200).answer(), Ok(json!({ "waited_ms": 200 })));
         }
-
-        // WaitSpec::Ms uses tab=0 so Crashed/Closed on tab 5 (or even 0) never kills it.
-        let (op, _) = PageOp::start(5, PageRequest::Wait { spec: WaitSpec::Ms { ms: 200 }, timeout_ms: 500 }, 100, &mut next_id);
-        let op = op.unwrap();
-        assert_eq!(op.tab(), 0);
-        assert_eq!(op.deadline_ms(), 300);
-        let (op, effs) = op.step(OpEvent::Closed { tab: 5 }, 150, &mut next_id);
-        assert!(op.is_some() && effs.is_empty());
-        let (op, effs) = op.unwrap().step(OpEvent::Crashed { tab: 0 }, 160, &mut next_id);
-        assert!(op.is_some() && effs.is_empty());
-        let (op, effs) = op.unwrap().step(OpEvent::Tick, 300, &mut next_id);
-        assert!(op.is_none());
-        assert_eq!(completed(&effs).unwrap().data.as_ref().unwrap()["waited_ms"], 200);
     }
 
     #[test]
-    fn wait_poll_press_text_fallback_and_tick_timeout_liveness() {
-        let mut next_id = id_gen();
+    fn a_wait_asks_again_until_it_holds() {
+        let mut run = Run::new(wait(WaitSpec::Text { text: "hi".into() }));
+        assert!(run.says(json!(false), 10).effects.is_empty());
+        assert!(run.ticks(50).waits());
+        assert_eq!(run.ticks(10 + WAIT_POLL_INTERVAL_MS).methods(), ["Runtime.evaluate"]);
+        assert_eq!(run.says(json!(true), 120).answer().unwrap()["matched"], true);
 
-        // Drift 5: Text fallback error is always "text extraction failed".
-        let (op, effs) = PageOp::start(2, PageRequest::Text { selector: None }, 0, &mut next_id);
-        let cid = cdp_effects(&effs)[0].0;
-        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: cid, ok: true, result: &eval_json(serde_json::json!({ "ok": false })) }, 10, &mut next_id);
-        assert!(op.is_none());
-        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("text extraction failed"));
+        for (spec, why) in [
+            (WaitSpec::Selector { selector: "#never".into() }, "no match for selector #never"),
+            (WaitSpec::Text { text: "hi".into() }, "text \"hi\" did not appear"),
+            (WaitSpec::Url { contains: "/done".into() }, "URL did not contain \"/done\""),
+        ] {
+            assert_eq!(Run::new(wait(spec)).ticks(2000).answer(), Err(format!("{PAGE_TIMEOUT}: {why}").as_str()));
+        }
+        // No selector at all: it would never hold.
+        let syntax = json!({ "exceptionDetails": { "exception": { "description": "SyntaxError: '###' is not a valid selector." } } }).to_string();
+        let mut run = Run::new(wait(WaitSpec::Selector { selector: "###".into() }));
+        assert_eq!(run.answers(true, &syntax, 10).answer(), Err("invalid selector: ###"));
+        assert_eq!(Run::new(wait(WaitSpec::Ms { ms: 0 })).answer(), Ok(json!({ "waited_ms": 0 })));
+    }
 
-        // Press: 10s budget, invalid key fails synchronously with 0 CDP.
-        let (op, effs) = PageOp::start(2, PageRequest::Press { key: "badmod+x".into() }, 0, &mut next_id);
-        assert!(op.is_none() && cdp_effects(&effs).is_empty());
-        assert!(completed(&effs).unwrap().error.as_deref().unwrap().contains("unknown key modifier"));
-        let (op, effs) = PageOp::start(2, PageRequest::Press { key: "Enter".into() }, 100, &mut next_id);
-        let op = op.unwrap();
-        assert_eq!(op.deadline_ms(), 10_100);
-        assert_eq!(cdp_effects(&effs).len(), 2);
-        let (op, effs) = op.step(OpEvent::Tick, 10_100, &mut next_id);
-        assert!(op.is_none());
-        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some(PAGE_TIMEOUT));
+    #[test]
+    fn a_press_sends_the_key_down_and_up_with_its_modifiers() {
+        let mut run = Run::new(PageRequest::Press { key: "ctrl+shift+k".into() });
+        let keys = run.sent();
+        for (key, kind) in keys.iter().zip(["keyDown", "keyUp"]) {
+            assert_eq!((key.0, &key.1["type"], &key.1["modifiers"], &key.1["code"]), ("Input.dispatchKeyEvent", &json!(kind), &json!(10), &json!("KeyK")));
+        }
+        assert_eq!(keys.len(), 2);
+        assert_eq!(run.answers(true, "{}", 10).answer(), Ok(json!({ "pressed": "ctrl+shift+k" })));
+        assert!(Run::new(PageRequest::Press { key: "badmod+x".into() }).answer().unwrap_err().contains("unknown key modifier"));
+        assert_eq!(Run::new(PageRequest::Press { key: "Enter".into() }).ticks(PRESS_TIMEOUT_MS).answer(), Err(PAGE_TIMEOUT));
+    }
 
-        // WaitPoll: clamps to [500, 60_000], emits initial CDP immediately in start(), polls every 100ms.
-        let (op, effs) = PageOp::start(2, PageRequest::Wait { spec: WaitSpec::Text { text: "hi".into() }, timeout_ms: 100 }, 1000, &mut next_id);
-        let op = op.unwrap();
-        assert_eq!(op.deadline_ms(), 1500);
-        let cid1 = cdp_effects(&effs)[0].0;
-        // Returns false -> next check at 1010 + 100 = 1110.
-        let (op, effs) = op.step(OpEvent::CdpResult { id: cid1, ok: true, result: &eval_json(serde_json::json!(false)) }, 1010, &mut next_id);
-        assert!(effs.is_empty());
-        // Tick at 1050 does not fire CDP yet.
-        let (op, effs) = op.unwrap().step(OpEvent::Tick, 1050, &mut next_id);
-        assert!(cdp_effects(&effs).is_empty());
-        // Tick at 1110 fires second CDP eval.
-        let (op, effs) = op.unwrap().step(OpEvent::Tick, 1110, &mut next_id);
-        let cid2 = cdp_effects(&effs)[0].0;
-        // Returns true -> completes!
-        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: cid2, ok: true, result: &eval_json(serde_json::json!(true)) }, 1120, &mut next_id);
-        assert!(op.is_none());
-        assert_eq!(completed(&effs).unwrap().data.as_ref().unwrap()["matched"], true);
+    #[test]
+    fn every_command_has_its_time_within_bounds() {
+        let eval = || PageRequest::Eval { expr: "1".into() };
+        let press = || PageRequest::Press { key: "Enter".into() };
+        let timed = |timeout_ms| [PageRequest::Goto { timeout_ms, prev_url: None, target_url: None }, PageRequest::Wait { spec: WaitSpec::Text { text: "a".into() }, timeout_ms }];
+        let [short_goto, short_wait] = timed(50);
+        let [long_goto, long_wait] = timed(999_999);
+        for (req, own, deadline) in [
+            (eval(), None, 15_000),
+            (eval(), Some(4_000), 4_000),
+            (eval(), Some(40_000), 40_000),
+            (press(), None, 10_000),
+            (press(), Some(99_000), MAX_OP_MS),
+            (short_goto, None, 1_000),
+            (long_goto, None, MAX_OP_MS),
+            (short_wait, None, 500),
+            (long_wait, None, MAX_OP_MS),
+            (wait(WaitSpec::Ms { ms: 999_999 }), None, MAX_OP_MS),
+        ] {
+            assert_eq!(Run::within(req.clone(), own).deadline(), deadline, "{req:?}");
+        }
+    }
 
-        // WaitPoll timeout produces contextual PAGE_TIMEOUT at deadline_ms.
-        let (op, _) = PageOp::start(2, PageRequest::Wait { spec: WaitSpec::Selector { selector: "#never".into() }, timeout_ms: 500 }, 0, &mut next_id);
-        let (op, effs) = op.unwrap().step(OpEvent::Tick, 500, &mut next_id);
-        assert!(op.is_none());
-        assert_eq!(
-            completed(&effs).unwrap().error.as_deref(),
-            Some("timed out waiting for page response: no match for selector #never")
-        );
-
-        // Invalid CSS selector in WaitPoll fails immediately instead of looping to timeout.
-        let (op, effs) = PageOp::start(2, PageRequest::Wait { spec: WaitSpec::Selector { selector: "###".into() }, timeout_ms: 5000 }, 0, &mut next_id);
-        let cid = cdp_effects(&effs)[0].0;
-        let bad_sel = serde_json::json!({
-            "exceptionDetails": { "text": "Uncaught", "exception": { "description": "SyntaxError: Failed to execute 'querySelector' on 'Document': '###' is not a valid selector." } }
-        })
-        .to_string();
-        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: cid, ok: true, result: &bad_sel }, 10, &mut next_id);
-        assert!(op.is_none());
-        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("invalid selector: ###"));
-
-        // start_with_timeout overrides CDP op deadline (clamped to [500, 60_000]).
-        let (op_short, _) = PageOp::start_with_timeout(2, PageRequest::Eval { expr: "1".into() }, Some(4_000), None, 100, &mut next_id);
-        assert_eq!(op_short.unwrap().deadline_ms(), 4_100);
-        let (op_long, _) = PageOp::start_with_timeout(2, PageRequest::Eval { expr: "1".into() }, Some(40_000), None, 100, &mut next_id);
-        assert_eq!(op_long.unwrap().deadline_ms(), 40_100);
-        let (op_cap, _) = PageOp::start_with_timeout(2, PageRequest::Press { key: "Enter".into() }, Some(99_000), None, 100, &mut next_id);
-        assert_eq!(op_cap.unwrap().deadline_ms(), 60_100);
+    #[test]
+    fn which_requests_are_page_commands() {
+        let wait = IpcRequest::Wait { tab: Some(3), spec: WaitSpec::Ms { ms: 5 }, timeout_ms: 500 };
+        let (tab, timer) = PageRequest::try_from_ipc(wait).unwrap();
+        assert!(tab == Some(3) && !timer.needs_tab());
+        let (tab, click) = PageRequest::try_from_ipc(IpcRequest::Click { tab: Some(3), target: "@e1".into() }).unwrap();
+        assert!(tab == Some(3) && click.needs_tab());
+        assert!(PageRequest::try_from_ipc(IpcRequest::Status).is_err());
+        assert!(PageRequest::try_from_ipc(IpcRequest::Goto { tab: None, url: "https://a.example/".into(), timeout_ms: 1000 }).is_err());
     }
 
     /// Only an answer that leads to a press has to say where it is from; an unreadable page says "".
@@ -1145,11 +1034,10 @@ mod tests {
             let first = script.lines().nth(1).unwrap();
             assert!(first.starts_with(r#"  if (location.href !== "https://a.example/\"") return { ok: false, elsewhere: true"#), "{first}");
         }
-        let mut next_id = id_gen();
-        let said = |v: serde_json::Value| eval_json(v);
+        let said = eval_json;
         let here = said(serde_json::json!({ "ok": true, "page": "https://a.example/" }));
         let gone = said(serde_json::json!({ "ok": false, "error": "element not found: #q", "page": "https://a.example/" }));
-        let mut start = |req| PageOp::start(1, req, 0, &mut next_id).0.unwrap();
+        let start = |req| Run::new(req).op.unwrap();
         let typing = start(PageRequest::Type { target: "#q".into(), text: "a".into(), clear: true, submit: true });
         let click = start(PageRequest::Click { target: "#q".into() });
         for op in [&typing, &click] {
@@ -1190,123 +1078,20 @@ mod tests {
         assert_eq!(decode_screenshot_response(false, "not attached").error.as_deref(), Some("screenshot failed: not attached"));
         assert_eq!(decode_screenshot_response(true, "{").error.as_deref(), Some("invalid screenshot JSON from Chromium"));
         assert_eq!(decode_screenshot_response(true, "{}").error.as_deref(), Some("Chromium returned no screenshot data"));
-    }
 
-    #[test]
-    fn depth_edge_cases_empty_load_failed_state_readback_fallback_and_ms_bounds() {
-        let mut next_id = id_gen();
-
-        // Empty / whitespace LoadFailedDetail produces clean "page load failed" without trailing colon.
-        let (op, _) = PageOp::start(4, PageRequest::Goto { timeout_ms: 1000, prev_url: None, target_url: None }, 0, &mut next_id);
-        let (op, effs) = op.unwrap().step(OpEvent::LoadFailedDetail { tab: 4, url: "   ", error: "   " }, 5, &mut next_id);
-        assert!(op.is_none());
-        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("page load failed"));
-
-        // Non-GotoWait ops ignore LoadFailed and LoadFailedDetail completely.
-        let (op, _) = PageOp::start(4, PageRequest::Eval { expr: "1".into() }, 0, &mut next_id);
-        let (op, effs) = op.unwrap().step(OpEvent::LoadFailed { tab: 4, url: "https://x.example/" }, 5, &mut next_id);
-        assert!(op.is_some() && effs.is_empty());
-        let (op, effs) = op.unwrap().step(OpEvent::LoadFailedDetail { tab: 4, url: "https://x.example/", error: "ERR_ABORTED" }, 6, &mut next_id);
-        assert!(op.is_some() && effs.is_empty());
-
-        // Click checkbox StateReadback failure still completes ok without `checked`.
-        let (op, effs) = PageOp::start(4, PageRequest::Click { target: "#cb".into() }, 0, &mut next_id);
-        let cid = cdp_effects(&effs)[0].0;
-        let (op, effs) = op.unwrap().step(
-            OpEvent::CdpResult { id: cid, ok: true, result: &eval_json(serde_json::json!({ "ok": true, "x": 1, "y": 2, "ticks": true })) },
-            10,
-            &mut next_id,
-        );
-        let fin_id = cdp_effects(&effs).last().unwrap().0;
-        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: fin_id, ok: true, result: "{}" }, 20, &mut next_id);
-        let st_id = cdp_effects(&effs)[0].0;
-        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: st_id, ok: false, result: "context destroyed" }, 30, &mut next_id);
-        assert!(op.is_none());
-        let resp = completed(&effs).unwrap();
-        assert!(resp.ok && resp.data.as_ref().unwrap().get("checked").is_none());
-
-        // Type+submit StateReadback failure still dispatches Enter and preserves shared 15s deadline.
-        let (op, effs) = PageOp::start(4, PageRequest::Type { target: "#q".into(), text: "x".into(), clear: false, submit: true }, 100, &mut next_id);
-        let cid = cdp_effects(&effs)[0].0;
-        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: cid, ok: true, result: &eval_json(serde_json::json!({ "ok": true, "tag": "input" })) }, 110, &mut next_id);
-        let ins_id = cdp_effects(&effs)[0].0;
-        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: ins_id, ok: true, result: "{}" }, 120, &mut next_id);
-        let st_id = cdp_effects(&effs)[0].0;
-        let (op, effs) = op.unwrap().step(OpEvent::CdpResult { id: st_id, ok: false, result: "gone" }, 130, &mut next_id);
-        let op = op.unwrap();
-        assert_eq!(op.deadline_ms(), 15_100);
-        let enter_up = cdp_effects(&effs).last().unwrap().0;
-        let (op, effs) = op.step(OpEvent::CdpResult { id: enter_up, ok: true, result: "{}" }, 140, &mut next_id);
-        assert!(op.is_none());
-        let resp = completed(&effs).unwrap();
-        assert!(resp.ok && resp.data.as_ref().unwrap().get("value").is_none());
-
-        // WaitSpec::Ms clamps above MAX_OP_MS (60_000) and completes synchronously for ms=0.
-        let (op_cap, _) = PageOp::start(4, PageRequest::Wait { spec: WaitSpec::Ms { ms: 999_999 }, timeout_ms: 500 }, 50, &mut next_id);
-        assert_eq!(op_cap.unwrap().deadline_ms(), 60_050);
-        let (op_zero, effs) = PageOp::start(4, PageRequest::Wait { spec: WaitSpec::Ms { ms: 0 }, timeout_ms: 500 }, 50, &mut next_id);
-        assert!(op_zero.is_none());
-        assert_eq!(completed(&effs).unwrap().data.as_ref().unwrap()["waited_ms"], 0);
-
-        // Snapshot, Scroll, and Screenshot start/complete cleanly with 15s deadline.
-        let (op_snap, effs) = PageOp::start(4, PageRequest::Snapshot { interactive_only: true }, 0, &mut next_id);
-        let op_snap = op_snap.unwrap();
-        assert!(op_snap.is_snapshot() && op_snap.deadline_ms() == DEFAULT_CDP_TIMEOUT_MS);
-        let cid = cdp_effects(&effs)[0].0;
-        let (op_snap, effs) = op_snap.step(OpEvent::CdpResult { id: cid, ok: true, result: &eval_json(serde_json::json!({ "url": "https://a.example/", "nodes": [] })) }, 10, &mut next_id);
-        assert!(op_snap.is_none() && completed(&effs).unwrap().ok);
-
-        let (op_scr, effs) = PageOp::start(4, PageRequest::Scroll { dir: ScrollDir::Down, amount: 200, selector: None }, 0, &mut next_id);
-        let cid = cdp_effects(&effs)[0].0;
-        let (op_scr, effs) = op_scr.unwrap().step(OpEvent::CdpResult { id: cid, ok: true, result: &eval_json(serde_json::json!({ "ok": false })) }, 10, &mut next_id);
-        assert!(op_scr.is_none() && completed(&effs).unwrap().error.as_deref() == Some("scroll failed"));
-
-        let (op_shot, effs) = PageOp::start(4, PageRequest::Screenshot { full_page: true }, 0, &mut next_id);
-        let cdp = cdp_effects(&effs);
-        assert_eq!((cdp[0].2, cdp[0].3["captureBeyondViewport"].as_bool()), ("Page.captureScreenshot", Some(true)));
-        let (op_shot, effs) = op_shot.unwrap().step(OpEvent::CdpResult { id: cdp[0].0, ok: true, result: r#"{"data":"UE5H"}"# }, 10, &mut next_id);
-        assert!(op_shot.is_none() && completed(&effs).unwrap().data.as_ref().unwrap()["data_base64"] == "UE5H");
-
-        // PageRequest::try_from_ipc converts all 9 CDP/wait ops and returns non-page/Goto ops untouched.
-        let (tab, pr) = PageRequest::try_from_ipc(IpcRequest::Wait { tab: Some(3), spec: WaitSpec::Ms { ms: 5 }, timeout_ms: 500 }).unwrap();
-        assert_eq!(tab, Some(3));
-        assert!(!pr.needs_tab());
-        let (tab, pr) = PageRequest::try_from_ipc(IpcRequest::Click { tab: Some(3), target: "@e1".into() }).unwrap();
-        assert_eq!(tab, Some(3));
-        assert!(pr.needs_tab());
-        assert!(PageRequest::try_from_ipc(IpcRequest::Status).is_err());
-        assert!(PageRequest::try_from_ipc(IpcRequest::Goto { tab: None, url: "https://a.example/".into(), timeout_ms: 1000 }).is_err());
-
-        // OpEvent::Slept fails in-flight tab ops with retry hint while ignoring other tabs and WaitSpec::Ms (tab 0).
-        let (op_eval, _) = PageOp::start(4, PageRequest::Eval { expr: "1".into() }, 0, &mut next_id);
-        let (op_eval, effs) = op_eval.unwrap().step(OpEvent::Slept { tab: 99 }, 5, &mut next_id);
-        assert!(op_eval.is_some() && effs.is_empty());
-        let (op_eval, effs) = op_eval.unwrap().step(OpEvent::Slept { tab: 4 }, 10, &mut next_id);
-        assert!(op_eval.is_none());
-        assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("tab went to sleep: try again"));
-        let (op_ms, _) = PageOp::start(4, PageRequest::Wait { spec: WaitSpec::Ms { ms: 200 }, timeout_ms: 500 }, 0, &mut next_id);
-        let (op_ms, effs) = op_ms.unwrap().step(OpEvent::Slept { tab: 4 }, 10, &mut next_id);
-        assert!(op_ms.is_some() && effs.is_empty());
-
-        // Decoder helpers: target_point, resolved_target, finished, and decode_eval_response variants.
-        let found = eval_json(serde_json::json!({ "ok": true, "x": 4.5, "y": 8, "tag": "a" }));
-        let v = resolved_target(true, &found).unwrap();
-        assert_eq!(target_point(&v), (4.5, 8.0));
-        assert_eq!(target_point(&serde_json::json!({})), (0.0, 0.0));
-        assert_eq!(resolved_target(true, &eval_json(serde_json::json!({ "ok": false, "error": "element not found: @e9" }))).unwrap_err(), "element not found: @e9");
-        assert_eq!(resolved_target(true, &eval_json(serde_json::json!({}))).unwrap_err(), "element not found");
+        // A script's own refusal, its words or ours; what it says otherwise.
+        let failed = eval_json(json!({ "ok": false }));
+        for (kind, why) in [(EvalKind::Text, "text extraction failed"), (EvalKind::Scroll, "scroll failed")] {
+            assert_eq!(decode_eval_response(true, &failed, kind).error.as_deref(), Some(why));
+            assert_eq!(decode_eval_response(true, &eval_json(json!({ "ok": false, "error": "no" })), kind).error.as_deref(), Some("no"));
+        }
+        let text = json!({ "ok": true, "text": "Hi" });
+        for (kind, data) in [(EvalKind::Text, json!({ "text": "Hi" })), (EvalKind::Raw, json!({ "value": text })), (EvalKind::Snapshot, text.clone()), (EvalKind::Scroll, text.clone())] {
+            assert_eq!(decode_eval_response(true, &eval_json(text.clone()), kind), IpcResponse::ok(data));
+        }
+        assert_eq!(resolved_target(true, &eval_json(json!({}))).unwrap_err(), "element not found");
         assert_eq!(resolved_target(false, "boom").unwrap_err(), "CDP error: boom");
-        let done = finished(true, "", "click", serde_json::json!({ "clicked": true }));
-        assert!(done.ok && done.data.unwrap()["clicked"] == true);
-        assert_eq!(finished(false, "gone", "press", serde_json::Value::Null).error.as_deref(), Some("press failed: gone"));
-        let failed = eval_json(serde_json::json!({ "ok": false }));
-        assert_eq!(decode_eval_response(true, &failed, EvalKind::Text).error.as_deref(), Some("text extraction failed"));
-        assert_eq!(decode_eval_response(true, &failed, EvalKind::Scroll).error.as_deref(), Some("scroll failed"));
-        let text = eval_json(serde_json::json!({ "ok": true, "text": "Hi" }));
-        assert_eq!(decode_eval_response(true, &text, EvalKind::Text).data.unwrap(), serde_json::json!({ "text": "Hi" }));
-        assert_eq!(decode_eval_response(true, &text, EvalKind::Raw).data.unwrap()["value"]["text"], "Hi");
-        assert_eq!(decode_eval_response(true, &text, EvalKind::Snapshot).data.unwrap()["text"], "Hi");
-        assert!(urls_match("https://Down.Example:443/path/", "https://down.example/path"));
-        assert!(!urls_match("https://a.example/", "https://b.example/"));
+        assert!(Run::new(PageRequest::Snapshot { interactive_only: true }).op.unwrap().is_snapshot());
+        assert_eq!(Run::new(PageRequest::Screenshot { full_page: true }).sent()[0].1["captureBeyondViewport"], true);
     }
 }

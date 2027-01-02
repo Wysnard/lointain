@@ -154,5 +154,53 @@
   "find": "(v[\"ok\"] == true && v[\"done\"] != true) || v[\"elsewhere\"] == true",
   "replace": "v[\"ok\"] == true && v[\"done\"] != true",
   "why": "a script that did nothing on another page is not told apart from one that found nothing"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "done(finished(ok, result, \"click\", data))",
+  "replace": "done(finished(true, result, \"click\", data))",
+  "why": "a click Chromium refused is said to be made"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "Step::TypeFinish { data } => done(finished(ok,",
+  "replace": "Step::TypeFinish { data } => done(finished(true,",
+  "why": "an Enter Chromium refused is said to be pressed"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "done(finished(ok, result, \"press\"",
+  "replace": "done(finished(true, result, \"press\"",
+  "why": "a key Chromium refused is said to be pressed"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "                    to(Step::ClickFinish { target, meta }, sent)\n                }\n                Err(e) => fail(e),",
+  "replace": "                    to(Step::ClickFinish { target, meta }, sent)\n                }\n                Err(_) => to(Step::ClickFinish { target, meta: serde_json::Value::Null }, click_cdp(tab, 0.0, 0.0, next_id)),",
+  "why": "a click on an element that is not there presses the corner of the page"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "if ok && meta[\"ticks\"] == true",
+  "replace": "if meta[\"ticks\"] == true",
+  "why": "a box is read after a click that was not made"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "        effects.push(OpEffect::WakeAfterMs(POLL_WAKE_MS));\n        (Some(PageOp { tab, deadline_ms: now",
+  "replace": "        let _ = &mut effects;\n        (Some(PageOp { tab, deadline_ms: now",
+  "why": "a command that waits asks for no wake"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "        \"modifiers\": spec.modifiers,",
+  "replace": "        \"modifiers\": 0,",
+  "why": "a key loses its modifiers"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "OpEvent::CdpResult { id, ok, result } if self.cdp == Some(id)",
+  "replace": "OpEvent::CdpResult { id: _, ok, result } if self.cdp.is_some()",
+  "why": "the answer to another command is taken for its own"
  }
 ]

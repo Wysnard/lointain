@@ -166,5 +166,29 @@
   "find": "t.pending_url = Some(url.clone());",
   "replace": "t.url = url.clone();",
   "why": "headless navigate_existing overwrites committed URL before load finishes (R2 F10)"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "tx.wake_after_key(crate::wakes::COMMANDS, d);",
+  "replace": "let _ = (&tx, d);",
+  "why": "a command that waits never wakes an idle app"
+ },
+ {
+  "file": "crates/app/src/cli.rs",
+  "find": "if let Some(fallback) = load_fail {",
+  "replace": "if let Some(fallback) = load_fail.filter(|_| false) {",
+  "why": "hidden: a page that fails as its title settles is said to have loaded"
+ },
+ {
+  "file": "crates/app/src/cli.rs",
+  "find": "Event::OpenTab { url, foreground, private: false, .. } if !lointain_core::url::is_internal(url) => {",
+  "replace": "Event::OpenTab { url, foreground, .. } if !lointain_core::url::is_internal(url) => {",
+  "why": "hidden: a private link opens a tab that is not private"
+ },
+ {
+  "file": "crates/app/src/cli.rs",
+  "find": ".or_else(|| i.checked_sub(1).and_then(|p| self.tab_order.get(p).copied()))",
+  "replace": "",
+  "why": "hidden: closing the last tab in the row leaves none active"
  }
 ]
