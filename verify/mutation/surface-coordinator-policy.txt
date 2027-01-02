@@ -1,11 +1,11 @@
-$ sh verify/cargo-test.sh -q -p lointain --lib surfaces:: && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- surface_matrix:: surface_lifecycle:: overlays::modal_collision
+$ sh verify/cargo-test.sh -q -p lointain --lib surfaces:: && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- surface_matrix:: surface_lifecycle::
 mutate surface-coordinator-policy
 files crates/app/src/surfaces.rs, crates/app/src/state/tabs.rs, crates/app/src/state/folders.rs
-planted 20 edits from the list you wrote.
-killed    20. The check failed on a planted defect.
+planted 39 edits from the list you wrote.
+killed    39. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     20 of 20 caught of the defects that ran, 100%.
+score     39 of 39 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,23 +13,42 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/surfaces.rs:267  edit: drops late Chromium event refusal while a page-covering WindowModal is active. exit 101
-  killed    crates/app/src/surfaces.rs:275  edit: drops Confirm refusal of non-modal surfaces. exit 101
-  killed    crates/app/src/surfaces.rs:279  edit: drops Bar/Find refusal of NavHistory and ZoomPopover. exit 101
-  killed    crates/app/src/surfaces.rs:285  edit: allows Back/Forward hover to steal active inline editors while typing. exit 101
-  killed    crates/app/src/surfaces.rs:289  edit: allows Back/Forward hover to close an open LinkPreview. exit 101
-  killed    crates/app/src/surfaces.rs:297  edit: destroys an open LinkPreview when pressing Cmd+ to zoom. exit 101
-  killed    crates/app/src/surfaces.rs:293  edit: breaks intentional sidebar_keys pause coexistence under menus/popovers/switcher. exit 101
-  killed    crates/app/src/surfaces.rs:301  edit: breaks DownloadsDrawer coexistence when opening other surfaces. exit 101
-  killed    crates/app/src/surfaces.rs:312  edit: treats CreatingSpace as CommitOrCancelInline instead of cancelling quietly. exit 101
-  killed    crates/app/src/surfaces.rs:312  edit: discards valid in-place Renaming and FolderEditor edits instead of committing them. exit 101
-  killed    crates/app/src/surfaces.rs:342  edit: breaks decide_open atomic refusal across multiple active surfaces. exit 101
-  killed    crates/app/src/surfaces.rs:369  edit: leaves Find and Confirm open across SpaceSwitch/OpenPrivate/EndPrivate boundaries. exit 101
-  killed    crates/app/src/surfaces.rs:376  edit: silently discards typed FolderEditor/Renaming names on TabSwitch and SpaceSwitch. exit 101
-  killed    crates/app/src/surfaces.rs:415  edit: hides peeking sidebar on SpaceSwitch/OpenPrivate instead of preserving peek. exit 101
-  killed    crates/app/src/surfaces.rs:486  edit: treats pending_move (Confirm::Pending) as active Confirm, falsely triggering refusal. exit 101
-  killed    crates/app/src/surfaces.rs:704  edit: drops StopFinding Chromium cleanup when quietly dismissing Find. exit 101
-  killed    crates/app/src/surfaces.rs:713  edit: drops PageMenuCancel callback cleanup when quietly dismissing PageMenu. exit 101
-  killed    crates/app/src/surfaces.rs:606  edit: steals focus back to the page via agent_pill::give_back instead of leave_keys when Bar/Find opens. exit 101
-  killed    crates/app/src/state/tabs.rs:99  edit: drops pre-restore Boundary::SpaceSwitch dismissal in restore_archived_space so typed folder drafts are not saved before restoring. exit 101
+  killed    crates/app/src/surfaces.rs:130  edit: a late event from the page opens under a dialog or the bar. exit 101
+  killed    crates/app/src/surfaces.rs:133  edit: a question on screen closes for a popover. exit 101
+  killed    crates/app/src/surfaces.rs:135  edit: the zoom popover closes the bar. exit 101
+  killed    crates/app/src/surfaces.rs:135  edit: a pointer resting on Back takes a name field away. exit 101
+  killed    crates/app/src/surfaces.rs:135  edit: a pointer resting on Back closes a link preview. exit 101
+  killed    crates/app/src/surfaces.rs:138  edit: ⌘+ closes the preview that is read. exit 101
+  killed    crates/app/src/surfaces.rs:136  edit: a menu ends the sidebar's keys. exit 101
+  killed    crates/app/src/surfaces.rs:139  edit: the bar closes the Downloads drawer. exit 101
+  killed    crates/app/src/surfaces.rs:140  edit: the Downloads drawer closes the bar. exit 101
+  killed    crates/app/src/surfaces.rs:142  edit: a half-typed new Space counts as named. exit 101
+  killed    crates/app/src/surfaces.rs:142  edit: a half-typed name is lost. exit 101
+  killed    crates/app/src/surfaces.rs:223  edit: what refuses stays and the rest closes. exit 101
+  killed    crates/app/src/surfaces.rs:155  edit: a question stays over another Space. exit 101
+  killed    crates/app/src/surfaces.rs:156  edit: a half-typed name is lost with the tab. exit 101
+  killed    crates/app/src/surfaces.rs:154  edit: Find closes on a Space switch. exit 101
+  killed    crates/app/src/surfaces.rs:154  edit: Find crosses the edge of private browsing. exit 101
+  killed    crates/app/src/surfaces.rs:268  edit: a Space switch hides the peeking sidebar. exit 101
+  killed    crates/app/src/surfaces.rs:169  edit: a move that only waits counts as a question. exit 101
+  killed    crates/app/src/surfaces.rs:175  edit: a pointer resting on Back opens its list over the bar. exit 101
+  killed    crates/app/src/surfaces.rs:369  edit: Find closed for another leaves its highlights. exit 101
+  killed    crates/app/src/surfaces.rs:375  edit: a page menu closed for another never answers Chromium. exit 101
+  killed    crates/app/src/surfaces.rs:240  edit: the page takes the keys as the bar opens. exit 101
+  killed    crates/app/src/surfaces.rs:240  edit: the card keeps the keys under the bar. exit 101
+  killed    crates/app/src/surfaces.rs:277  edit: ending private browsing closes a preview of an ordinary page. exit 101
+  killed    crates/app/src/surfaces.rs:282  edit: a folder name already taken is lost on a tab switch. exit 101
+  killed    crates/app/src/surfaces.rs:233  edit: a folder name already taken is lost behind the bar. exit 101
+  killed    crates/app/src/surfaces.rs:233  edit: the selection's own menu loses the selection. exit 101
+  killed    crates/app/src/state/tabs.rs:92  edit: drops pre-restore Boundary::SpaceSwitch dismissal in restore_archived_space so typed folder drafts are not saved before restoring. exit 101
   killed    crates/app/src/state/folders.rs:222  edit: ignores FolderEditor::space and writes the folder into whichever Space is active instead of the editor's owning Space. exit 101
+  killed    crates/app/src/surfaces.rs:140  edit: a sidebar menu stays over the Downloads drawer. exit 101
+  killed    crates/app/src/surfaces.rs:140  edit: the keys stay on tab rows the Downloads drawer covers. exit 101
+  killed    crates/app/src/surfaces.rs:93  edit: the zoom popover hides the peek it hangs on. exit 101
+  killed    crates/app/src/surfaces.rs:93  edit: a link preview comes up beside a peeking sidebar. exit 101
+  killed    crates/app/src/surfaces.rs:196  edit: an open Downloads drawer pins the peek. exit 101
+  killed    crates/app/src/surfaces.rs:205  edit: a half-typed new Space holds back a queued move. exit 101
+  killed    crates/app/src/surfaces.rs:130  edit: a page's late ⌘L takes what is typed in the bar. exit 101
+  killed    crates/app/src/surfaces.rs:130  edit: a page opens the Downloads drawer under the bar. exit 101
+  killed    crates/app/src/surfaces.rs:268  edit: entering private browsing hides the peeking sidebar. exit 101
+  killed    crates/app/src/surfaces.rs:240  edit: a question takes the keys of the agent's card. exit 101

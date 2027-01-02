@@ -1,42 +1,36 @@
 # made by 100x verify mutate
-# command: sh verify/cargo-test.sh -q -p lointain --lib surfaces:: && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- surface_matrix:: surface_lifecycle:: overlays::modal_collision
-# defect: crates/app/src/surfaces.rs:267 edit: drops late Chromium event refusal while a page-covering WindowModal is active
+# command: sh verify/cargo-test.sh -q -p lointain --lib surfaces:: && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- surface_matrix:: surface_lifecycle::
+# defect: crates/app/src/surfaces.rs:130 edit: a late event from the page opens under a dialog or the bar
 # exit: 101
-# digest: 873fd324a7a041e4
-FAIL  surface-coordinator-policy. a planted defect made the check fail at crates/app/src/surfaces.rs:267: edit: drops late Chromium event refusal while a page-covering WindowModal is active (exit 101)
-running 8 tests
-.... 4/8
-surfaces::tests::policy_table_covers_all_450_ordered_triples_with_zero_unintended_coexistence --- FAILED
-surfaces::tests::surface_phase_and_blocks_queued_moves_match_pending_and_visible_semantics --- FAILED
-. 7/8
-surfaces::tests::move_busy_confirm_replaces_bar_while_late_chromium_events_are_refused --- FAILED
+# digest: 4c8f77faa8e8d9ea
+FAIL  surface-coordinator-policy. a planted defect made the check fail at crates/app/src/surfaces.rs:130: edit: a late event from the page opens under a dialog or the bar (exit 101)
+warning: unused variable: `origin`
+   --> crates/app/src/surfaces.rs:127:47
+    |
+127 | pub fn policy(active: Surface, next: Surface, origin: OpenOrigin) -> Reaction {
+    |                                               ^^^^^^ help: if this is intentional, prefix it with an underscore: `_origin`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
 
+
+running 6 tests
+. 1/6
+surfaces::tests::a_page_opens_nothing_under_what_covers_it --- FAILED
+....
 failures:
 
----- surfaces::tests::policy_table_covers_all_450_ordered_triples_with_zero_unintended_coexistence stdout ----
+---- surfaces::tests::a_page_opens_nothing_under_what_covers_it stdout ----
 
-thread 'surfaces::tests::policy_table_covers_all_450_ordered_triples_with_zero_unintended_coexistence' (45701539) panicked at crates/app/src/surfaces.rs:771:25:
-assertion `left == right` failed: Bar -> Bar (ChromiumEvent) must refuse
+thread 'surfaces::tests::a_page_opens_nothing_under_what_covers_it' (58392911) panicked at crates/app/src/surfaces.rs:458:17:
+assertion `left == right` failed: Bar under Bar
   left: Coexist
  right: Refuse
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
----- surfaces::tests::surface_phase_and_blocks_queued_moves_match_pending_and_visible_semantics stdout ----
-
-thread 'surfaces::tests::surface_phase_and_blocks_queued_moves_match_pending_and_visible_semantics' (45701541) panicked at crates/app/src/surfaces.rs:1005:9:
-assertion failed: s.would_refuse_open_with_origin(Surface::Bar, OpenOrigin::ChromiumEvent)
-
----- surfaces::tests::move_busy_confirm_replaces_bar_while_late_chromium_events_are_refused stdout ----
-
-thread 'surfaces::tests::move_busy_confirm_replaces_bar_while_late_chromium_events_are_refused' (45701538) panicked at crates/app/src/surfaces.rs:1110:9:
-assertion failed: !s.on_engine(lointain_engine::Event::PageContextMenu(ctx), &mut tx)
-
 
 failures:
-    surfaces::tests::move_busy_confirm_replaces_bar_while_late_chromium_events_are_refused
-    surfaces::tests::policy_table_covers_all_450_ordered_triples_with_zero_unintended_coexistence
-    surfaces::tests::surface_phase_and_blocks_queued_moves_match_pending_and_visible_semantics
+    surfaces::tests::a_page_opens_nothing_under_what_covers_it
 
-test result: FAILED. 5 passed; 3 failed; 0 ignored; 0 measured; 323 filtered out; finished in 0.01s
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 356 filtered out; finished in 0.01s
 
 error: test failed, to rerun pass `-p lointain --lib`

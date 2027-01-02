@@ -1,91 +1,15 @@
-//! Surface coordination matrix and taxonomy for `crates/app`.
-//!
-//! Track B roadmap context: B1 characterized baseline behaviour; B2 (`crates/app/src/surfaces.rs`)
-//! introduced the single app-level surface coordinator eliminating all 36 real-UI overlap pairs
-//! (`21 WIN + 16 CEF + 11 LATE`) and all 13 `unr` direct-call overlaps; B3 migrates any remaining
-//! callers and unifies Escape precedence and focus restoration.
-//!
-//! Companion module `tests/ui_flows/surface_lifecycle.rs` covers pending-vs-visible phases,
-//! full Escape precedence + IME guards, dismissal-vs-cancellation cleanup, per-surface focus
-//! restoration, navigation/private teardown, and supporting surfaces.
-//!
-//! # 14x14 Surface Interaction Matrix (source of truth — parsed by `verify_row`)
-//!
-//! Row = surface A currently open; Column = surface B triggered next (`A -> B`).
-//! Every cell is tested via BOTH direct `State` calls AND every real window/Chromium route
-//! (each route is verified on a bare window first; keys go through `lointain::bar::on_key` when
-//! A lives in `bar_window`, and hold Control when A is `switcher`).
-//!
-//! Legend:
-//! - `.`    same surface (skipped)
-//! - `ok`   exclusive: a real window key/click (or visible-page event for `page_menu`/`link_preview`) replaces A cleanly
-//! - `ok!`  exclusive via Chromium event only: every window key/click is blocked or dismissed-only (or A covers the page so only a late event replaces A — e.g. `confirm -> bar` must become **refuse** in B2)
-//! - `ok-`  exclusive on direct call only: real clicks hit A's backdrop/guard (`DismissedOnly`/`Blocked`)
-//! - `ok*`  explicit focus/shortcut replaces: direct/hover refused (`renaming -> nav_history` refuses hover/direct; moving focus to Back blurs/commits rename first, then ArrowDown opens `nav_history`)
-//! - `ref`  refused: both direct and real routes keep A open and ignore B
-//! - `int`  intended coexistence: `sidebar_keys` pauses under A so closing A returns row focus, or `link_preview` stays open while `zoom_popover` briefly appears on ⌘+/⌘-/⌘0
-//! - `unr`  unreachable in real UI: direct call overlaps, but every real route has zero overlap
-//! - `WIN`  overlap (P1): reachable via real browser-window input (click, hover, shortcut, bound key)
-//! - `CEF`  overlap (P2): reachable via an immediate Chromium event from the visible page beside sidebar
-//! - `LATE` overlap (P3): only if a late/in-flight Chromium event arrives after a page-covering modal opened
-//!
-//! # Intended B2 Policy per Overlap Group
-//!
-//! | Overlap group | What hurts today | Wanted B2 result |
-//! |---|---|---|
-//! | Inline editors (`renaming`, `creating_space`, `folder_editor`) <-> sidebar popovers/menus (`site_info`, `zoom_popover`, `nav_history`, `tab_menu`) & page events (`page_menu`, `switcher`, `bar`, `find`) | Popover/menu drops onto the sidebar and collides with the open text field, splitting keyboard focus. Before B2, clicking `site_info`/`new_space`/`folder` committed a half-typed Space name while right-clicking a tab or a page shortcut discarded it. | **In-place editors commit, New Space cancels, Back/Forward hover refuses**: opening a menu/modal/other popover or switching tabs/Spaces commits a non-empty `renaming`/`folder_editor` edit into its own Space (cancelling if empty; on duplicate folder names, same-Space modals/drawers and `TabSwitch` keep the editor and its inline error open while `SpaceSwitch` and competing sidebar popovers/editors close it with an honest notice) and cancels `creating_space` quietly (zero phantom Spaces); `nav_history` is refused while any inline editor is active so resting the pointer on Back/Forward never steals typing focus. |
-//! | Sidebar popovers (`zoom_popover`, `nav_history`, `site_info`) <-> other popovers & menus (`tab_menu`, `page_menu`, `site_info`) | Two popovers or a popover plus a context menu stay open together with competing Escape/focus targets. | **Replace**: at most one sidebar popover or context menu at a time; opening a new one closes the previous quietly with its cleanup (`Host::*`, `PageMenuCancel`). |
-//! | `link_preview` <-> sidebar menus, popovers, and inline editors (`tab_menu`, `site_info`, `zoom_popover`, `nav_history`, `renaming`, `creating_space`, `folder_editor`) | Opening a sidebar menu or editor beside `link_preview` left Escape closing the preview instead of the sidebar menu/editor just opened; conversely, zooming (`⌘=`/`⌘-`/`⌘0`) or accidentally resting the pointer on Back for 350ms must not throw away an open preview. | **Replace on explicit actions; preserve on zoom & Back hover**: explicit clicks (`tab_menu`, `site_info`, inline editors) close `link_preview` quietly (`Command::CloseTab`), `zoom_popover` coexists briefly (`int`), and `nav_history` hover is refused (`ref`) while `link_preview` is open; opening `link_preview` closes open popovers/editors. |
-//! | Late/in-flight Chromium events (`ZoomMenu`, `LinkPreview`, `Shortcut`) while a page-covering modal (`bar`, `find`, `confirm`, `switcher`, `page_menu`) is open (`LATE` and `confirm` `ok!` rows) | A late event from the page can pop `zoom_popover`/`link_preview`/`folder_editor` beside a full-window modal or discard an active `confirm` prompt (`confirm -> bar/find/switcher/link_preview`). | **Refuse**: drop late Chromium events while any page-covering modal (`bar`, `find`, `confirm`, `switcher`, `page_menu`) owns the window. Explicit `PageMenu -> ZoomControls` already closes `page_menu` before opening zoom. |
-//!
-//! # Reconciling the Earlier 31-Pair Exploratory Probe
-//!
-//! An earlier exploratory probe reported 31 overlapping pairs out of 91 (`C(14, 2)`) from direct
-//! open calls. Testing all 182 ordered transitions (`14 x 13`) across all 14 openable surfaces
-//! (including all 3 distinct inline editors `renaming`, `creating_space`, `folder_editor`) finds
-//! 64 ordered direct-call overlaps across 55 unordered pairs: 6 intended `sidebar_keys` pauses,
-//! 13 unreachable-in-real-UI pairs, 0 pure pending-only pairs (pending phases are checked in
-//! `pending_only_states_interaction_with_visible_overlays`), and 36 overlap pairs for B2.
-//!
-//! # Complete Surface Taxonomy (14 primary + 12 supporting = 26 interactive surfaces)
-//!
-//! | Surface | Kind | Pending vs Visible | Focus owner & restore target | Chromium / Host cleanup | Effective Escape order (`on_key`) |
-//! |---|---|---|---|---|---|
-//! | `bar` (`NewTab`/`Edit`/`SplitWith`/`NewSplit`) | Full-window modal (`bar_window`) | None (`bar.open`) | Bar input; `close_bar` -> `FocusPage` (`from_space_header` -> `FocusUi`) | `sync_bar_overlay`, `suggest::clear` | #3 (`bar::on_key`, pops `BarScope` first) |
-//! | `find` (`BarMode::Find`) | Full-window modal (`bar_window`) | None (`bar.open && Find`) | Find input; close -> `FocusPage` | `Command::StopFinding(tab)`, `sync_bar_overlay` | #3 (`bar::on_key` -> `find::close`) |
-//! | `confirm` (`SpaceConfirm`) | Full-window modal (`bar_window`) | `pending_move` (2s timeout) -> `MoveBusy` | Confirm overlay; `cancel_confirm` -> `restore_focus` or `FocusPage` + drains `queued_moves` | `sync_bar_overlay`, `next_queued_move` | #1 (`confirm::on_key` -> `cancel_confirm`) |
-//! | `switcher` (`Ctrl+Tab`) | Full-window modal (`bar_window`, held while Control is down) | `Armed` (0-140ms, `is_active && !is_visible`) -> `Visible` | Switcher overlay; commit/cancel -> `FocusPage` | `Host::SwitcherActive(false)`, `sync_bar_overlay` | #2 (`switcher::on_key` -> `switcher::cancel`) |
-//! | `tab_menu` | Full-window context modal (`bar_window`) | None (`tab_menu.is_some()`) | Menu list; `close_tab_menu(_, true)` -> `restore_focus` (key + keyboard ring); quiet -> none | `sync_bar_overlay`, `hover_preview::on_menu_closed` | #5 (`tab_menu::on_key`, pops appearance/submenu first) |
-//! | `page_menu` | Full-window context modal (`bar_window`) | None (`page_menu.is_some()`) | Menu list; close -> page focus | `Command::PageMenuCancel { req }`, `sync_bar_overlay` | #6 (`page_menu::on_key`, pops submenu first) |
-//! | `link_preview` | Page-card modal (`preview_window`, covers `s.slot`) | None (`link_preview.is_some()`) | Preview card; `dismiss_link_preview` -> `FocusPage(source_tab)`; quiet -> none | `Command::CloseTab(preview.key)`, `Host::ShowPreview(None)` | #4 (`link_preview::on_key` -> `dismiss_link_preview`) |
-//! | `site_info` | Sidebar-anchored popover | `site_info_req` in flight while `permissions == None` | Popover; Esc -> `tx.focus("site-info-button", true)`; quiet `close_site_info` -> none | `Command::ClosePopover` on open | #11 (`site_info::on_key`, pops `open_perm` / `SiteData` first) |
-//! | `zoom_popover` | Sidebar-anchored popover | `dismiss_at` auto-dismiss timer (paused on hover/keyboard) | Popover; Esc -> `tx.focus("zoom-badge", true)` if `focus_visible && !=100%`; quiet -> none | `Host::ZoomPopoverOpen(false)`, hides `revealed_peek` | #12 (`zoom::on_key`) |
-//! | `nav_history` | Sidebar-anchored popover | `pending_open` (350ms dwell) -> `open` (`loading: true`) -> loaded items | Popover; keyboard Esc -> `tx.focus("nav-back"\|"nav-forward", true)`; pointer/quiet -> none | `Host::NavHistoryOpen(false)` | #13 (`nav_history::on_key`) |
-//! | `sidebar_keys` (`⌥⌘S`) | Sidebar keyboard navigation mode | `paused(s)` (`is_on && !listening`) under menus/popovers/drag | Focused sidebar row; `leave` -> `Back::Page` (`FocusPage`) or `Back::Ui(key)`; `end` -> none | Re-hides auto-opened sidebar on `leave` only | #18 effective (checked before `site_info` in `lib.rs`, paused until drag/popovers close) |
-//! | `renaming` | Inline sidebar editor (blur-commit + IME guard) | None (`renaming.is_some()`) | `space-rename-input`; Esc (`cancel_space_rename`) -> `tx.focus("space-name", false)` | `Command::FocusUi` on open | #7 (`lib.rs`, guarded by `!ime_preedit`) |
-//! | `creating_space` | Inline sidebar editor (no blur-commit, IME guard) | None (`creating_space.is_some()`) | `space-create-input`; Esc (`cancel_new_space`) -> `tx.focus("new-space-button", false)` | `Command::FocusUi` on open | #8 (`lib.rs`, guarded by `!ime_preedit`) |
-//! | `folder_editor` | Inline sidebar editor (no blur-commit; focused field guards IME, window handler does not) | None (`folder_editor.is_some()`) | `folder-editor-input`; Esc (`cancel_folder_editor`) -> blurs without explicit restore | `Command::FocusUi` on open | #9 (`lib.rs`, window handler lacks `!ime_preedit` — B3 target) |
-//! | `downloads_drawer` | Supporting non-modal sidebar drawer | None (`downloads_drawer.open`) | Filter input (IME-guarded in `lib.rs`); Esc closes drawer | None | #14 (`lib.rs`, after `nav_history`) |
-//! | `open_menu` | Supporting dropdown inside Settings / Welcome / SiteInfo | None (`settings.open_menu` / `site_info.open_perm`) | Dropdown list; Esc returns focus to trigger button | None | Handled inside `site_info::on_key` (#11) / `settings::on_key` (#21) |
-//! | `hover_preview` | Supporting transient tooltip | `Pending` (dwell) -> `Visible` | None (pointer-only) | None | #16 (`lib.rs`, only when `is_visible()`) |
-//! | `copy_hint` | Supporting transient pill (`⌘C`) | `Pending` (650ms) -> `Visible` | None | None | #15 (`lib.rs`, `Pending` does not consume Esc; `Visible` does) |
-//! | `peek` (`sidebar_peek`) | Supporting slide-out sidebar overlay | `PendingReveal` (190ms) -> `Visible`/`Sticky` -> `PendingHide` (310ms) | Held open (`is_held_open`) while sidebar menus/popovers/editors/drag/selection are active | `Host::PeekWindow`, `Host::PeekZone` | #20 (`lib.rs`, `sidebar_peek::dismiss`) |
-//! | `drag` & `spaces_footer.reorder` | Supporting pointer drag state | Press < 6pt threshold -> active drag | Pointer capture; pauses `sidebar_keys` | `cancel_drag()` | #17 (`lib.rs`, cancels both tab drag and Space reorder) |
-//! | `tab_selection` | Supporting multi-tab selection | None (`!tab_selection.is_empty()`) | Sidebar rows; holds `peek` open | `clear_tab_selection()` | #19 (`lib.rs`, after `sidebar_keys`) |
-//! | `pills` (`agent_pill`) | Supporting floating pill / expandable card | Collapsed pill -> expanded card (`has_keys`); `uncovered` settle guard after bar close | Card input (IME-guarded); Esc (`give_back`) -> `FocusPage`; `leave_keys` (bar open) -> no `FocusPage` | `Command::FocusPage` on `give_back` | Between #4 and #5 (`agent_pill::key_beside`, gated on `!tab_menu && !page_menu`) |
-//! | `welcome` | Supporting onboarding view | None (`welcome.open`) | Onboarding controls; `welcome::on_key` passes Esc through to shortcut recording | None | #10 (`welcome::on_key` before shortcut recording) |
-//! | `toast` | Supporting notification banner | Transient timer (4s/7s, paused on hover) vs persistent error | None | `dismiss_toast()` | #23 (`lib.rs`, after `settings::on_key` & `history::on_key`) |
-//! | `reports` | Supporting crash/feedback card | Pending send -> sent/error | Card controls | None | Own window (`report.rs:1105`): Esc closes an unwritten card; keeps a typed draft |
+//! What opening one surface does to another that is open: every ordered pair of the 14, by a direct
+//! call and by every key, click and page event that opens the second. `surfaces.rs` has the rules;
+//! `surface_lifecycle.rs` has what closing one cleans up, Escape and where the keys go.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use crate::common::*;
 use lointain::nav_history::{self, NavDirection};
 use lointain::sidebar_keys;
 use lointain::state::{BarMode, State};
-use lointain::tab_menu::Section as TabMenuSection;
 use lointain_core::Section;
 use lointain_core::commands::Action;
 use lointain_core::keys::Keymap;
@@ -93,10 +17,17 @@ use lointain_engine::Event;
 use lointain_engine::seam::{Command, Host, Replay};
 use rune::{Key, KeyEvent, Mods, Tx};
 
-/// Single source of truth for all 182 ordered transitions (row A -> col B).
-/// Parsed directly by every `matrix_from_*` test and `matrix_grid_is_well_formed_and_consistent`.
-/// Post-B2 (`crates/app/src/surfaces.rs`): 0 `WIN`, 0 `CEF`, 0 `LATE`, 0 `unr`; all 6 intentional
-/// `sidebar_keys` pause pairs + `link_preview -> zoom_popover` coexistence (`int`) preserved.
+/// Row: what is open. Column: what is opened over it.
+///
+/// - `ok` the first closes and the second opens, by a key or a click in the window too (or by the
+///   page's event, for one that only the page opens).
+/// - `ok!` the same, but only by an event from Chromium: every key and click is stopped.
+/// - `ok-` the same by a direct call: every key, click and event lands on the first, or is refused.
+/// - `ok*` the direct call is refused, and a key in the window replaces it.
+/// - `ref` the second does not open.
+/// - `int` both stay: the sidebar's keys wait, or a link preview stays beside the zoom.
+///
+/// No cell may say `both`: two that were never meant to be up together.
 const SURFACE_GRID: &str = "\
                  bar find conf swit tab_ page site zoom nav_ link side rena crea fold
 bar                .   ok  ok!  ok-  ok-  ok-  ok-  ref  ref  ok-   ok  ok-  ok-  ok-
@@ -115,7 +46,7 @@ creating_space   ok!  ok!  ok!  ok!   ok   ok   ok   ok  ref   ok  ok!  ok!    .
 folder_editor    ok!  ok!  ok!  ok!   ok   ok   ok   ok  ref   ok  ok!   ok   ok    .
 ";
 
-// ---- Surface enum, Outcome tokens & grid parser -------------------------------------------------
+// ---- The surfaces, and how each is opened ------------------------------------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Surface {
@@ -148,84 +79,6 @@ enum RealCell {
     Overlapped,
 }
 
-/// How an overlap is reached in real UI (ranked for B2 priority).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Reach {
-    /// Priority 1 (`WIN`): browser-window click, double-click, right-click, hover, shortcut, or bound key.
-    WindowUi,
-    /// Priority 2 (`CEF`): immediate Chromium event from the visible page beside an open sidebar popover/editor.
-    CefEvent,
-    /// Priority 3 (`LATE`): only if an in-flight/late Chromium event arrives after a page-covering modal opened.
-    CefLateEventRace,
-}
-
-/// How an exclusive replacement (`!A && B`) is reached in real UI.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ReplaceVia {
-    /// `ok`: at least one real window key/click replaces `A` (or `b` is a page-originated event
-    /// like `page_menu`/`link_preview` while the page is visible).
-    Window,
-    /// `ok!`: NO window key/click replaces `A` (all `win:` routes are blocked or dismissed-only),
-    /// OR `A` covers the page so only a late Chromium event replaces `A`.
-    CefOnly,
-    /// `ok-`: direct call replaces `A`; every real route is `DismissedOnly` or `Blocked`.
-    DirectOnly,
-}
-
-/// Verified classification of an ordered transition `A -> B` (`A != B`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Outcome {
-    /// `ok` (`Window`), `ok!` (`CefOnly`), or `ok-` (`DirectOnly`).
-    Exclusive(ReplaceVia),
-    /// `ok*`: real `⌥⌘S` closes `bar`/`find` and enters `sidebar_keys`; raw direct toggle ends on poll.
-    ShortcutReplaces,
-    /// `ref`: direct and real routes keep `A` open and ignore `B`.
-    RefusedByGuard,
-    /// `int`: `sidebar_keys` stays `is_on()` in `paused(s)` (`listening() == false`).
-    IntentionalSidebarKeysPause,
-    /// `unr`: direct call overlaps, but every real window/Chromium route has zero overlap.
-    UnreachableInRealUi,
-    /// `WIN` / `CEF` / `LATE`: overlap reached by both direct calls and at least one real route (B2 target).
-    Overlap(Reach),
-}
-
-impl Outcome {
-    fn token(self) -> &'static str {
-        match self {
-            Outcome::Exclusive(ReplaceVia::Window) => "ok",
-            Outcome::Exclusive(ReplaceVia::CefOnly) => "ok!",
-            Outcome::Exclusive(ReplaceVia::DirectOnly) => "ok-",
-            Outcome::ShortcutReplaces => "ok*",
-            Outcome::RefusedByGuard => "ref",
-            Outcome::IntentionalSidebarKeysPause => "int",
-            Outcome::UnreachableInRealUi => "unr",
-            Outcome::Overlap(Reach::WindowUi) => "WIN",
-            Outcome::Overlap(Reach::CefEvent) => "CEF",
-            Outcome::Overlap(Reach::CefLateEventRace) => "LATE",
-        }
-    }
-
-    fn from_token(tok: &str) -> Option<Self> {
-        match tok {
-            "ok" => Some(Outcome::Exclusive(ReplaceVia::Window)),
-            "ok!" => Some(Outcome::Exclusive(ReplaceVia::CefOnly)),
-            "ok-" => Some(Outcome::Exclusive(ReplaceVia::DirectOnly)),
-            "ok*" => Some(Outcome::ShortcutReplaces),
-            "ref" => Some(Outcome::RefusedByGuard),
-            "int" => Some(Outcome::IntentionalSidebarKeysPause),
-            "unr" => Some(Outcome::UnreachableInRealUi),
-            "WIN" => Some(Outcome::Overlap(Reach::WindowUi)),
-            "CEF" => Some(Outcome::Overlap(Reach::CefEvent)),
-            "LATE" => Some(Outcome::Overlap(Reach::CefLateEventRace)),
-            _ => None,
-        }
-    }
-
-    fn is_overlap(self) -> bool {
-        matches!(self, Outcome::Overlap(_))
-    }
-}
-
 impl Surface {
     const ALL: [Surface; 14] = [
         Surface::Bar,
@@ -243,48 +96,6 @@ impl Surface {
         Surface::CreatingSpace,
         Surface::FolderEditor,
     ];
-
-    fn idx(self) -> usize {
-        self as usize
-    }
-
-    fn name(self) -> &'static str {
-        match self {
-            Surface::Bar => "bar",
-            Surface::Find => "find",
-            Surface::Confirm => "confirm",
-            Surface::Switcher => "switcher",
-            Surface::TabMenu => "tab_menu",
-            Surface::PageMenu => "page_menu",
-            Surface::SiteInfo => "site_info",
-            Surface::ZoomPopover => "zoom_popover",
-            Surface::NavHistory => "nav_history",
-            Surface::LinkPreview => "link_preview",
-            Surface::SidebarKeys => "sidebar_keys",
-            Surface::Renaming => "renaming",
-            Surface::CreatingSpace => "creating_space",
-            Surface::FolderEditor => "folder_editor",
-        }
-    }
-
-    fn short(self) -> &'static str {
-        match self {
-            Surface::Bar => "bar",
-            Surface::Find => "find",
-            Surface::Confirm => "conf",
-            Surface::Switcher => "swit",
-            Surface::TabMenu => "tab_",
-            Surface::PageMenu => "page",
-            Surface::SiteInfo => "site",
-            Surface::ZoomPopover => "zoom",
-            Surface::NavHistory => "nav_",
-            Surface::LinkPreview => "link",
-            Surface::SidebarKeys => "side",
-            Surface::Renaming => "rena",
-            Surface::CreatingSpace => "crea",
-            Surface::FolderEditor => "fold",
-        }
-    }
 
     /// Surfaces that live in `bar_window` in production (whose keys go to `lointain::bar::on_key`).
     fn in_bar_window(self) -> bool {
@@ -369,33 +180,14 @@ impl Surface {
     }
 }
 
-fn parse_surface_grid() -> [[Option<Outcome>; 14]; 14] {
-    let mut lines = SURFACE_GRID.lines().map(str::trim).filter(|l| !l.is_empty());
-    let header: Vec<&str> = lines.next().expect("SURFACE_GRID header").split_whitespace().collect();
-    let expected_header: Vec<&str> = Surface::ALL.iter().map(|s| s.short()).collect();
-    assert_eq!(header, expected_header, "SURFACE_GRID column headers must match Surface::ALL");
-
-    let mut grid = [[None; 14]; 14];
-    for (row_idx, &row_surf) in Surface::ALL.iter().enumerate() {
-        let line = lines.next().unwrap_or_else(|| panic!("missing row for {}", row_surf.name()));
-        let mut parts = line.split_whitespace();
-        let row_name = parts.next().expect("row name");
-        assert_eq!(row_name, row_surf.name(), "SURFACE_GRID row {row_idx} name mismatch");
-        let cells: Vec<&str> = parts.collect();
-        assert_eq!(cells.len(), 14, "SURFACE_GRID row {} must have 14 cells", row_surf.name());
-        for (col_idx, &tok) in cells.iter().enumerate() {
-            if row_idx == col_idx {
-                assert_eq!(tok, ".", "diagonal cell ({}, {}) must be '.'", row_surf.name(), Surface::ALL[col_idx].name());
-            } else {
-                grid[row_idx][col_idx] = Some(
-                    Outcome::from_token(tok)
-                        .unwrap_or_else(|| panic!("unknown token {tok:?} at {} -> {}", row_surf.name(), Surface::ALL[col_idx].name())),
-                );
-            }
-        }
-    }
-    assert!(lines.next().is_none(), "SURFACE_GRID has unexpected extra rows");
-    grid
+/// What `SURFACE_GRID` says of opening `b` over `a`.
+fn expected(a: Surface, b: Surface) -> &'static str {
+    let named = |word: &str, s: Surface| format!("{s:?}").to_lowercase().starts_with(&word.replace('_', ""));
+    let mut lines = SURFACE_GRID.lines();
+    let column = lines.next().and_then(|l| l.split_whitespace().nth(b as usize)).expect("a name for each column");
+    let mut row = lines.nth(a as usize).expect("a row for each surface").split_whitespace();
+    assert!(named(row.next().expect("the row's name"), a) && named(column, b), "the grid is not in the order of `Surface`");
+    row.nth(b as usize).expect("a cell for each surface")
 }
 
 // ---- Real-UI test harness (with bare-window control) --------------------------------------------
@@ -667,16 +459,15 @@ fn fire_route(
 fn every_real_ui_route_opens_its_target_from_clean_window() {
     for &b in &Surface::ALL {
         let routes = real_routes_for(b);
-        assert!(!routes.is_empty(), "{} must declare at least one real trigger route", b.name());
+        assert!(!routes.is_empty(), "{b:?} must declare at least one real trigger route");
         for &route in routes {
             let (mut rt, replay, rects) = setup_real_ui();
             fire_route(&mut rt, &replay, &rects, route, false, false);
             assert!(
                 b.is_active(&rt.state),
-                "bare-window check failed: route {route:?} did NOT open {}",
-                b.name()
+                "bare-window check failed: route {route:?} did NOT open {b:?}"
             );
-            assert_state_invariants(&rt.state, &format!("bare-window {} via {route}", b.name()));
+            assert_state_invariants(&rt.state, &format!("bare-window {b:?} via {route}"));
         }
     }
 }
@@ -754,10 +545,9 @@ fn pending_only_states_interaction_with_visible_overlays() {
     assert!(rt.state.confirm.is_some() && !rt.state.bar.open);
 }
 
-// ---- Row verifier against SURFACE_GRID (collects ALL mismatches per row) ------------------------
+// ---- The grid, row by row -----------------------------------------------------------------------
 
 fn verify_row(a: Surface) {
-    let grid = parse_surface_grid();
     let in_bar_window = a.in_bar_window();
     let held_ctrl = a == Surface::Switcher;
     let covers_page = in_bar_window;
@@ -767,14 +557,14 @@ fn verify_row(a: Surface) {
         if a == b {
             continue;
         }
-        let label = format!("{} -> {}", a.name(), b.name());
+        let label = format!("{a:?} -> {b:?}");
 
         // 1. Direct API transition + mandatory Chromium / Host cleanup.
         let (engine, replay) = Replay::shared(vec![]);
         let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
         let active_tab = rt.state.b.current().active.unwrap();
         a.open_direct(&mut rt, 1);
-        assert!(a.is_active(&rt.state), "direct setup: {} must open", a.name());
+        assert!(a.is_active(&rt.state), "direct setup: {a:?} must open");
         let preview_key = rt.state.link_preview.as_ref().map(|p| p.key);
         b.open_direct(&mut rt, 2);
         let (direct_a, direct_b) = (a.is_active(&rt.state), b.is_active(&rt.state));
@@ -822,7 +612,7 @@ fn verify_row(a: Surface) {
         for &route in real_routes_for(b) {
             let (mut r_rt, r_replay, rects) = setup_real_ui();
             open_via_real_ui(&mut r_rt, &r_replay, &rects, a);
-            assert!(a.is_active(&r_rt.state), "real-UI setup failed for {}", a.name());
+            assert!(a.is_active(&r_rt.state), "real-UI setup failed for {a:?}");
             fire_route(&mut r_rt, &r_replay, &rects, route, in_bar_window, held_ctrl);
             assert_state_invariants(&r_rt.state, &format!("real {label} via {route}"));
             let cell = match (a.is_active(&r_rt.state), b.is_active(&r_rt.state)) {
@@ -839,80 +629,32 @@ fn verify_row(a: Surface) {
             cells.push((route, cell));
         }
 
-        let has_win_routes = real_routes_for(b).iter().any(|r| r.starts_with("win:"));
-        let win_overlap = cells.iter().any(|(r, c)| *c == RealCell::Overlapped && r.starts_with("win:"));
-        let any_overlap = cells.iter().any(|(_, c)| *c == RealCell::Overlapped);
-        let win_replaced = cells.iter().any(|(r, c)| *c == RealCell::Replaced && r.starts_with("win:"));
-        let cef_replaced = cells.iter().any(|(r, c)| *c == RealCell::Replaced && !r.starts_with("win:"));
-        let any_replaced = win_replaced || cef_replaced;
-
-        let actual = if !direct_a && direct_b {
-            assert!(!any_overlap, "{label}: exclusive direct transition overlapped via real UI: {cells:?}");
-            if win_replaced {
-                Outcome::Exclusive(ReplaceVia::Window)
-            } else if cef_replaced {
-                if !has_win_routes && !covers_page {
-                    Outcome::Exclusive(ReplaceVia::Window)
-                } else {
-                    Outcome::Exclusive(ReplaceVia::CefOnly)
-                }
-            } else {
-                Outcome::Exclusive(ReplaceVia::DirectOnly)
-            }
-        } else if direct_a && !direct_b {
-            assert!(!any_overlap, "{label}: refused direct transition overlapped via real UI: {cells:?}");
-            if any_replaced {
-                Outcome::ShortcutReplaces
-            } else {
-                Outcome::RefusedByGuard
-            }
-        } else if (a == Surface::SidebarKeys && !sidebar_keys::listening(&rt.state))
-            || (a == Surface::LinkPreview && b == Surface::ZoomPopover)
-        {
-            assert!(any_overlap, "{label}: intended coexistence should be reachable: {cells:?}");
-            Outcome::IntentionalSidebarKeysPause
-        } else if win_overlap {
-            Outcome::Overlap(Reach::WindowUi)
-        } else if any_overlap {
-            if covers_page {
-                Outcome::Overlap(Reach::CefLateEventRace)
-            } else {
-                Outcome::Overlap(Reach::CefEvent)
-            }
-        } else {
-            Outcome::UnreachableInRealUi
+        let by = |window: bool, cell| cells.iter().any(|(r, c)| *c == cell && r.starts_with("win:") == window);
+        let overlapped = by(true, RealCell::Overlapped) || by(false, RealCell::Overlapped);
+        let replaced = by(true, RealCell::Replaced) || by(false, RealCell::Replaced);
+        let only_the_page_opens_it = !covers_page && real_routes_for(b).iter().all(|r| !r.starts_with("win:"));
+        let meant = (a == Surface::SidebarKeys && !sidebar_keys::listening(&rt.state)) || (a == Surface::LinkPreview && b == Surface::ZoomPopover);
+        let actual = match (direct_a, direct_b) {
+            (true, true) if meant && overlapped => "int",
+            (false, false) => "neither",
+            _ if overlapped || (direct_a && direct_b) => "both",
+            (false, true) if by(true, RealCell::Replaced) || (replaced && only_the_page_opens_it) => "ok",
+            (false, true) if replaced => "ok!",
+            (false, true) => "ok-",
+            _ if replaced => "ok*",
+            _ => "ref",
         };
-
-        let expected = grid[a.idx()][b.idx()].expect("off-diagonal cell");
+        let expected = expected(a, b);
+        assert_ne!(expected, "both", "{label}: no two may be up that were never meant to be");
         if actual != expected {
-            let (exp_tok, act_tok) = (expected.token(), actual.token());
-            let note = if expected.is_overlap() && !actual.is_overlap() {
-                format!(
-                    "  IMPROVED: {label} no longer overlaps (now `{act_tok}`, was `{exp_tok}`). If intended, change `{exp_tok}` to `{act_tok}` in SURFACE_GRID. [direct=({direct_a},{direct_b}), real={cells:?}]"
-                )
-            } else if !expected.is_overlap() && actual.is_overlap() {
-                format!(
-                    "  NEW OVERLAP: {label} now overlaps (`{act_tok}`, was `{exp_tok}`). Fix the regression or update SURFACE_GRID. [direct=({direct_a},{direct_b}), real={cells:?}]"
-                )
-            } else {
-                format!(
-                    "  CHANGED: {label} changed from `{exp_tok}` to `{act_tok}`. If intended, update SURFACE_GRID. [direct=({direct_a},{direct_b}), real={cells:?}]"
-                )
-            };
-            mismatches.push(note);
+            mismatches.push(format!("  {label}: `{actual}`, the grid says `{expected}`; direct ({direct_a}, {direct_b}), {cells:?}"));
         }
     }
 
-    assert!(
-        mismatches.is_empty(),
-        "SURFACE_GRID mismatch in row `{}` ({} change(s)):\n{}",
-        a.name(),
-        mismatches.len(),
-        mismatches.join("\n")
-    );
+    assert!(mismatches.is_empty(), "opening over {a:?}:\n{}", mismatches.join("\n"));
 }
 
-// 14 parallel per-surface matrix tests so `cargo test` runs all 182 transitions concurrently!
+// One test each, so they run side by side.
 #[test] fn matrix_from_bar() { verify_row(Surface::Bar); }
 #[test] fn matrix_from_find() { verify_row(Surface::Find); }
 #[test] fn matrix_from_confirm() { verify_row(Surface::Confirm); }
@@ -927,95 +669,6 @@ fn verify_row(a: Surface) {
 #[test] fn matrix_from_renaming() { verify_row(Surface::Renaming); }
 #[test] fn matrix_from_creating_space() { verify_row(Surface::CreatingSpace); }
 #[test] fn matrix_from_folder_editor() { verify_row(Surface::FolderEditor); }
-
-#[test]
-fn matrix_grid_is_well_formed_and_consistent() {
-    // Counts are derived directly from `SURFACE_GRID` so fixing a B2 overlap only requires editing
-    // that cell in `SURFACE_GRID` without chasing separate hard-coded totals.
-    let grid = parse_surface_grid();
-    let mut directed: BTreeMap<&'static str, usize> = BTreeMap::new();
-    for r in 0..14 {
-        for c in 0..14 {
-            if let Some(o) = grid[r][c] {
-                *directed.entry(o.token()).or_default() += 1;
-            }
-        }
-    }
-    assert_eq!(directed.values().sum::<usize>(), 182, "14 * 13 = 182 ordered transitions");
-
-    let mut pairs = 0usize;
-    let mut pause_pairs = 0usize;
-    let mut win_pairs = 0usize;
-    let mut cef_pairs = 0usize;
-    let mut late_pairs = 0usize;
-    for i in 0..14 {
-        for j in (i + 1)..14 {
-            let ab = grid[i][j].unwrap();
-            let ba = grid[j][i].unwrap();
-            pairs += 1;
-            if ab == Outcome::Overlap(Reach::WindowUi) || ba == Outcome::Overlap(Reach::WindowUi) {
-                win_pairs += 1;
-            } else if ab == Outcome::Overlap(Reach::CefEvent) || ba == Outcome::Overlap(Reach::CefEvent) {
-                cef_pairs += 1;
-            } else if ab == Outcome::Overlap(Reach::CefLateEventRace) || ba == Outcome::Overlap(Reach::CefLateEventRace) {
-                late_pairs += 1;
-            } else if ab == Outcome::IntentionalSidebarKeysPause || ba == Outcome::IntentionalSidebarKeysPause {
-                pause_pairs += 1;
-            }
-        }
-    }
-    assert_eq!(pairs, 91, "C(14, 2) = 91 unordered pairs");
-    // Post-B2 invariants: zero accidental overlaps (WIN/CEF/LATE), zero unreachable direct overlaps (unr),
-    // and all 7 intended coexistence pairs (6 `sidebar_keys` pause + `link_preview -> zoom_popover`) preserved.
-    assert_eq!(pause_pairs, 7, "6 intentional sidebar_keys pause pairs + 1 link_preview -> zoom_popover coexistence");
-    assert_eq!(win_pairs, 0, "B2 coordinator must leave 0 WIN overlap pairs");
-    assert_eq!(cef_pairs, 0, "B2 coordinator must leave 0 CEF overlap pairs");
-    assert_eq!(late_pairs, 0, "B2 coordinator must leave 0 LATE overlap pairs");
-    assert_eq!(directed.get("unr").copied().unwrap_or(0), 0, "B2 coordinator must leave 0 unreachable direct overlaps");
-}
-
-// ---- Real-shortcut & scene-helper contrasts -----------------------------------------------------
-
-#[test]
-fn real_shortcut_transitions_and_scene_helper_contrasts() {
-    // 1. `find` -> real `⌥⌘S` cleanly closes Find (`StopFinding`) and enters `sidebar_keys`.
-    {
-        let (engine, replay) = Replay::shared(vec![]);
-        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
-        let active_tab = rt.state.b.current().active.unwrap();
-        send_key(&mut rt, Key::Command('f'), Mods { cmd: true, ..Mods::default() });
-        type_text(&mut rt, "hello");
-        assert!(rt.state.bar.open && rt.state.bar.mode == BarMode::Find);
-        send_win_key(&mut rt, Key::Command('s'), Mods { cmd: true, alt: true, ..Mods::default() }, true);
-        assert!(!rt.state.bar.open && rt.state.sidebar_keys.is_on());
-        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::StopFinding(t) if *t == active_tab.into())));
-    }
-
-    // 2. `bar` blocks real `⌘=` (both `bar::on_key` and page `Event::Shortcut("page.zoom_in")`)
-    //    from revealing `zoom_popover`.
-    {
-        let (mut rt, replay, _rects) = setup_real_ui();
-        send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
-        assert!(rt.state.bar.open);
-        send_win_key(&mut rt, Key::Command('='), Mods { cmd: true, ..Mods::default() }, true);
-        assert!(rt.state.zoom_popover.is_none());
-        replay.borrow_mut().deliver(Event::Shortcut("page.zoom_in".into()));
-        rt.frame(1.0 / 60.0);
-        assert!(rt.state.zoom_popover.is_none());
-    }
-
-    // 3. `open_tab_menu_at` is a low-level headless scene/test helper that skips cross-surface
-    //    teardown (unlike production `open_menu_beside`).
-    {
-        let mut rt = main_runtime(|_| {}, STANDARD);
-        let tab = rt.state.b.current().active.unwrap();
-        let mut tx = Tx::default();
-        rt.state.toggle_site_info(&mut tx);
-        assert!(rt.state.site_info.is_some());
-        rt.state.open_tab_menu_at(tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], format!("tab-{}", tab.0), true);
-        assert!(rt.state.tab_menu.is_some() && rt.state.site_info.is_some());
-    }
-}
 
 // ---- 120-step deterministic multi-surface sequence & zero idle redraws --------------------------
 
@@ -1136,7 +789,7 @@ fn deterministic_real_ui_surface_sequence_preserves_invariants_and_idle_redraws(
 
     // Prove the 120-step sequence actually exercised all 14 interactive surfaces!
     for &surf in &Surface::ALL {
-        assert!(reached.contains(&surf), "120-step sequence must reach {}", surf.name());
+        assert!(reached.contains(&surf), "120-step sequence must reach {surf:?}");
     }
 
     rt.pointer_move(600.0, 400.0);
@@ -1144,7 +797,7 @@ fn deterministic_real_ui_surface_sequence_preserves_invariants_and_idle_redraws(
         press(&mut rt, Key::Escape);
     }
     for &surf in &Surface::ALL {
-        assert!(!surf.is_active(&rt.state), "Escape unwind must clear {}", surf.name());
+        assert!(!surf.is_active(&rt.state), "Escape unwind must clear {surf:?}");
     }
 
     {

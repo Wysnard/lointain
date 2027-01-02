@@ -5424,6 +5424,66 @@
   "why": "crates/app/src/state/tabs.rs:733 self.switch_space(id) does nothing"
  },
  {
+  "file": "crates/app/src/surfaces.rs",
+  "find": "            crate::agent_pill::leave_keys(self);",
+  "replace": "            { let _ = (&(self),); };",
+  "why": "crates/app/src/surfaces.rs:240 crate::agent_pill::leave_keys(self) does nothing"
+ },
+ {
+  "file": "crates/app/src/surfaces.rs",
+  "find": "        }\n        self.close_appearance_picker();\n        if next.covers_page() || next == LinkPreview {",
+  "replace": "        }\n        {};\n        if next.covers_page() || next == LinkPreview {",
+  "why": "crates/app/src/surfaces.rs:252 self.close_appearance_picker() does nothing"
+ },
+ {
+  "file": "crates/app/src/surfaces.rs",
+  "find": "        }\n        self.close_appearance_picker();\n        self.copy_hint.on_private_ended();",
+  "replace": "        }\n        {};\n        self.copy_hint.on_private_ended();",
+  "why": "crates/app/src/surfaces.rs:288 self.close_appearance_picker() does nothing"
+ },
+ {
+  "file": "crates/app/src/surfaces.rs",
+  "find": "            self.close_appearance_picker();",
+  "replace": "            {};",
+  "why": "crates/app/src/surfaces.rs:318 self.close_appearance_picker() does nothing"
+ },
+ {
+  "file": "crates/app/src/surfaces.rs",
+  "find": "        crate::agent_pill::uncovered(self);",
+  "replace": "        { let _ = (&(self),); };",
+  "why": "crates/app/src/surfaces.rs:353 crate::agent_pill::uncovered(self) does nothing"
+ },
+ {
+  "file": "crates/app/src/surfaces.rs",
+  "find": "                crate::find::stop_active(self);",
+  "replace": "                { let _ = (&(self),); };",
+  "why": "crates/app/src/surfaces.rs:369 crate::find::stop_active(self) does nothing"
+ },
+ {
+  "file": "crates/app/src/surfaces.rs",
+  "find": "            Switcher => crate::switcher::dismiss_quiet(self),",
+  "replace": "            Switcher => { let _ = (&(self),); },",
+  "why": "crates/app/src/surfaces.rs:373 crate::switcher::dismiss_quiet(self) does nothing"
+ },
+ {
+  "file": "crates/app/src/surfaces.rs",
+  "find": "            LinkPreview => self.close_link_preview_quiet(),",
+  "replace": "            LinkPreview => {},",
+  "why": "crates/app/src/surfaces.rs:379 self.close_link_preview_quiet() does nothing"
+ },
+ {
+  "file": "crates/app/src/surfaces.rs",
+  "find": "            self.commit_space_rename_quiet();",
+  "replace": "            {};",
+  "why": "crates/app/src/surfaces.rs:393 self.commit_space_rename_quiet() does nothing"
+ },
+ {
+  "file": "crates/app/src/surfaces.rs",
+  "find": "            self.commit_folder_editor_quiet(keep_selection, keep_on_duplicate, space_changed_note);",
+  "replace": "            { let _ = (&(keep_selection), &(keep_on_duplicate), &(space_changed_note),); };",
+  "why": "crates/app/src/surfaces.rs:395 self.commit_folder_editor_quiet(keep_selection, keep_on_duplicate, space_changed_note) does nothing"
+ },
+ {
   "file": "crates/app/src/switcher.rs",
   "find": "        start(s, reverse, tx);",
   "replace": "        { let _ = (&(s), &(reverse), &(tx),); };",
