@@ -143,22 +143,30 @@ try {
     await page.waitForSelector('[data-rune-a11y] button[aria-label^="Theme,"]', { timeout: 15000 });
     await page.waitForTimeout(200);
 
-    // Scroll to 1200: live #top pinned, visible, zIndex > 0, height 57, bottom hairline 1px, crisp Range text width
-    const textWidth = (sel) => {
-      const el = document.querySelector(sel);
-      if (!el) return 0;
-      const r = document.createRange();
-      r.selectNodeContents(el);
-      return Math.round(r.getBoundingClientRect().width * 10) / 10;
+    // Scroll to 1200: live #top pinned, visible, zIndex > 0, height 57, bottom hairline 1px, and its
+    // words drawn where they were. Measured on the pixels: at the top the canvas draws them and the
+    // DOM's copy, spaced otherwise, is not seen; scrolled, the copy is what shows.
+    const words = ['[data-rune-a11y] #top > p', '[data-rune-a11y] #top a:not(#wordmark) span'];
+    const boxes = [];
+    for (const sel of words) boxes.push(await page.locator(sel).boundingBox());
+    // The first and last column with ink, around a word's box.
+    const inkSpan = async ({ x, y, width, height }) => {
+      const shot = await page.screenshot({ clip: { x: x - 8, y, width: width + 22, height } });
+      return page.evaluate(async b64 => {
+        const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+        const ctx = new OffscreenCanvas(img.width, img.height).getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        const { data } = ctx.getImageData(0, 0, img.width, img.height);
+        const light = i => data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11;
+        const inked = [...Array(img.width).keys()].filter(c => [...Array(img.height).keys()].some(r => Math.abs(light((r * img.width + c) * 4) - light(0)) > 60));
+        return [inked[0], inked.at(-1)];
+      }, shot.toString('base64'));
     };
-    const topWidthsAt0 = await page.evaluate(`(() => {
-      const tw = ${textWidth.toString()};
-      return { compW: tw('[data-rune-a11y] #top > p'), pathsW: tw('[data-rune-a11y] #top a:not(#wordmark) span') };
-    })()`);
+    const atTop = [];
+    for (const box of boxes) atTop.push(await inkSpan(box));
     await page.evaluate(() => window.scrollTo(0, 1200));
     await page.waitForTimeout(150);
     const liveTop = await page.evaluate(`(() => {
-      const tw = ${textWidth.toString()};
       const top = document.querySelector('[data-rune-a11y] #top');
       const r = top?.getBoundingClientRect();
       const cs = top && getComputedStyle(top);
@@ -167,14 +175,14 @@ try {
         height: r && Math.round(r.height),
         zIndex: Number(cs?.zIndex || 0),
         borderBottomWidth: cs?.borderBottomWidth,
-        compW: tw('[data-rune-a11y] #top > p'),
-        pathsW: tw('[data-rune-a11y] #top a:not(#wordmark) span'),
       };
     })()`);
     assert.ok(liveTop.top === 0 && liveTop.height === 57 && liveTop.zIndex > 0, `live #top invalid: ${JSON.stringify(liveTop)}`);
     assert.equal(liveTop.borderBottomWidth, '1px', `F1: live #top must keep 1px bottom hairline, got ${liveTop.borderBottomWidth}`);
-    assert.ok(Math.abs(liveTop.compW - topWidthsAt0.compW) <= 1.5, `F3: components text width drifted ${topWidthsAt0.compW} -> ${liveTop.compW}`);
-    assert.ok(Math.abs(liveTop.pathsW - topWidthsAt0.pathsW) <= 1.5, `F3: User paths text width drifted ${topWidthsAt0.pathsW} -> ${liveTop.pathsW}`);
+    for (const [i, sel] of words.entries()) {
+      const [before, after] = [atTop[i], await inkSpan(boxes[i])];
+      assert.ok(before[1] > before[0] && Math.abs(before[0] - after[0]) <= 2 && Math.abs(before[1] - after[1]) <= 2, `F3: ${sel} is drawn at ${before} at the top and ${after} scrolled`);
+    }
     checks += 3;
 
     // Open Theme at scrollY=1200: opens below 57px header, right-aligned under Theme button
