@@ -1,8 +1,8 @@
 [
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "let data = serde_json::json!({ \"typed\": true, \"tag\": tag });\n                    if ok {",
-  "replace": "let data = serde_json::json!({ \"typed\": true, \"tag\": tag });\n                    if true {",
+  "find": "\"typed\": true, \"tag\": tag });\n                if ok {",
+  "replace": "\"typed\": true, \"tag\": tag });\n                if true {",
   "why": "Type+submit ignores failed Input.insertText and still dispatches Enter"
  },
  {
@@ -19,32 +19,32 @@
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "let (final_id, effects) = if v[\"done\"] == true {",
-  "replace": "let (final_id, effects) = if false && v[\"done\"] == true {",
+  "find": "let sent = if meta[\"done\"] == true {",
+  "replace": "let sent = if false && meta[\"done\"] == true {",
   "why": "Click ignores meta.done shortcut and double-clicks"
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "let (cid, eff) = eval_cdp(tab, &state_js(&target), next_id);\n                        (Some(PageOp::StateReadback { cdp_id: cid, tab, enter: submit, data, deadline_ms }), vec![eff])",
-  "replace": "let _ = (tab, target, submit, deadline_ms);\n                        (None, vec![OpEffect::Complete(IpcResponse::ok(data))])",
+  "find": "return to(Step::StateReadback { enter: submit, data }, one(eval_cdp(tab, &state_js(&target), next_id)));",
+  "replace": "let _ = (target, submit);\n                    return done(IpcResponse::ok(data));",
   "why": "Type skips state_js readback and Enter submission"
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "let tag = v.get(\"tag\").and_then(|t| t.as_str()).unwrap_or(\"\").to_string();",
-  "replace": "let tag = v.get(\"tag\").and_then(|t| t.as_str()).unwrap_or(\"missing\").to_string();",
+  "find": "v[\"tag\"].as_str().unwrap_or(\"\")",
+  "replace": "v[\"tag\"].as_str().unwrap_or(\"missing\")",
   "why": "TypeFocus stops normalizing missing tag to empty string"
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "pub const TEXT_FALLBACK_ERROR: &str = \"text extraction failed\";",
-  "replace": "pub const TEXT_FALLBACK_ERROR: &str = \"selector not found\";",
+  "find": "refused(&v, \"text extraction failed\")",
+  "replace": "refused(&v, \"selector not found\")",
   "why": "Text fallback error wording drifts"
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "let clamped = timeout_ms.clamp(GOTO_MIN_TIMEOUT_MS, MAX_OP_MS);",
-  "replace": "let clamped = timeout_ms;",
+  "find": "timeout_ms.clamp(GOTO_MIN_TIMEOUT_MS, MAX_OP_MS)",
+  "replace": "timeout_ms",
   "why": "Goto stops clamping timeout to [1s, 60s]"
  },
  {
@@ -55,56 +55,56 @@
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "if self.saw_loading || fail_url.trim().is_empty() {",
-  "replace": "if fail_url.trim().is_empty() {",
+  "find": "!self.saw_loading && !fail_url",
+  "replace": "!fail_url",
   "why": "is_stale_fail ignores saw_loading and drops post-start retry/redirect failures"
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "let matches_target = self.target_url.as_deref().is_some_and(|t| urls_match(t, fail_url));",
-  "replace": "let matches_target = false;",
+  "find": " && !is(&self.target_url)",
+  "replace": "",
   "why": "is_stale_fail ignores normalized target_url match on down-host retry"
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "} else if let Some((fallback, _)) = g.pending_fail {",
-  "replace": "} else if false && let Some((fallback, _)) = g.pending_fail {",
+  "find": "} else if let Some((url, _)) = &g.pending_fail {",
+  "replace": "} else if false && let Some((url, _)) = &g.pending_fail {",
   "why": "GotoWait ignores pending_fail on loading:false and falsely reports CompleteGoto"
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "if tab != 0 && self.tab() == tab {\n                    return (None, vec![OpEffect::Complete(IpcResponse::err(TAB_CRASHED))]);",
-  "replace": "if false && tab != 0 && self.tab() == tab {\n                    return (None, vec![OpEffect::Complete(IpcResponse::err(TAB_CRASHED))]);",
+  "find": "OpEvent::Crashed { tab } if ends(tab)",
+  "replace": "OpEvent::Crashed { tab } if false && ends(tab)",
   "why": "OpEvent::Crashed stops failing ops on crashed tab"
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "if tab != 0 && self.tab() == tab {\n                    return (None, vec![OpEffect::Complete(IpcResponse::err(\"tab closed\"))]);",
-  "replace": "if false && tab != 0 && self.tab() == tab {\n                    return (None, vec![OpEffect::Complete(IpcResponse::err(\"tab closed\"))]);",
+  "find": "OpEvent::Closed { tab } if ends(tab)",
+  "replace": "OpEvent::Closed { tab } if false && ends(tab)",
   "why": "OpEvent::Closed stops failing ops on closed tab"
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "if tab != 0 && self.tab() == tab {\n                    return (None, vec![OpEffect::Complete(IpcResponse::err(TAB_SLEPT))]);",
-  "replace": "if false && tab != 0 && self.tab() == tab {\n                    return (None, vec![OpEffect::Complete(IpcResponse::err(TAB_SLEPT))]);",
+  "find": "OpEvent::Slept { tab } if ends(tab)",
+  "replace": "OpEvent::Slept { tab } if false && ends(tab)",
   "why": "OpEvent::Slept stops failing ops on sleeping tab"
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "let clamped = timeout_ms.clamp(WAIT_MIN_TIMEOUT_MS, MAX_OP_MS);",
-  "replace": "let clamped = timeout_ms;",
+  "find": "timeout_ms.clamp(WAIT_MIN_TIMEOUT_MS, MAX_OP_MS)",
+  "replace": "timeout_ms",
   "why": "Wait stops clamping timeout to [500ms, 60s]"
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "let deadline_ms = now_ms.saturating_add(cdp_budget(PRESS_TIMEOUT_MS));",
-  "replace": "let deadline_ms = now_ms.saturating_add(cdp_budget(DEFAULT_CDP_TIMEOUT_MS));",
+  "find": "budget(PRESS_TIMEOUT_MS)",
+  "replace": "cdp_ms",
   "why": "Press loses its 10s deadline budget"
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "let params = serde_json::json!({ \"format\": \"png\", \"captureBeyondViewport\": full_page }).to_string();",
-  "replace": "let params = serde_json::json!({ \"format\": \"png\", \"captureBeyondViewport\": !full_page }).to_string();",
+  "find": "\"captureBeyondViewport\": full_page",
+  "replace": "\"captureBeyondViewport\": !full_page",
   "why": "Screenshot inverts captureBeyondViewport flag"
  },
  {
@@ -115,38 +115,38 @@
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "PageOp::GotoWait(g) if g.early_done && now_ms.saturating_sub(g.started_ms) > GOTO_GRACE_MS => {",
-  "replace": "PageOp::GotoWait(g) if false && g.early_done && now_ms.saturating_sub(g.started_ms) > GOTO_GRACE_MS => {",
+  "find": "Step::GotoWait(g) if g.early_done &&",
+  "replace": "Step::GotoWait(g) if false && g.early_done &&",
   "why": "GotoWait forgets early loading:false on an already-loading tab and times out (R2 F1)"
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "timeout_override_ms\n                .map(|ms| ms.clamp(WAIT_MIN_TIMEOUT_MS, MAX_OP_MS))\n                .unwrap_or(default_ms)",
-  "replace": "{ let _ = timeout_override_ms; default_ms }",
+  "find": "timeout_override_ms.map_or(default_ms, |ms| ms.clamp(WAIT_MIN_TIMEOUT_MS, MAX_OP_MS))",
+  "replace": "{\n            let _ = timeout_override_ms;\n            default_ms\n        }",
   "why": "start_with_timeout ignores caller timeout override for CDP ops (R2 F2)"
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "if let Ok(v) = extract_eval_value(ok, result)\n                        && v[\"ok\"] == false",
-  "replace": "if false && let Ok(v) = extract_eval_value(ok, result)\n                        && v[\"ok\"] == false",
+  "find": "Ok(v) if v[\"ok\"] == false => fail(format_load",
+  "replace": "Ok(v) if false && v[\"ok\"] == false => fail(format_load",
   "why": "GotoVerify ignores chrome-error:// failure and reports ok:true (R2 F3)"
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "if matches!(&spec, WaitSpec::Selector { .. })\n                                && (err.contains(\"SyntaxError\") || err.contains(\"not a valid selector\")) =>",
-  "replace": "if false && matches!(&spec, WaitSpec::Selector { .. })\n                                && (err.contains(\"SyntaxError\") || err.contains(\"not a valid selector\")) =>",
+  "find": "if e.contains(\"SyntaxError\") || e.contains(\"not a valid selector\")",
+  "replace": "if false && e.is_empty()",
   "why": "WaitPoll ignores SyntaxError on invalid CSS selector and hangs until timeout (R2 F9)"
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "PageOp::StateReadback { enter: true, .. } => Some(extract",
-  "replace": "PageOp::StateReadback { enter: false, .. } => Some(extract",
+  "find": "Step::StateReadback { enter: true, .. } => Some(extract",
+  "replace": "Step::StateReadback { enter: false, .. } => Some(extract",
   "why": "an approved message is sent without asking where the page is"
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "if *id == cdp_id && ok => Some(",
-  "replace": "if *id == cdp_id => Some(",
+  "find": "Step::TypeInsert { submit: true, .. } if ok =>",
+  "replace": "Step::TypeInsert { submit: true, .. } =>",
   "why": "the agent is told its text went in when Chromium refused it"
  },
  {
