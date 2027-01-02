@@ -2,7 +2,7 @@
 # command: sh verify/cargo-test.sh -q -p lointain --lib pages::
 # defect: crates/app/src/pages.rs:66 edit: what was set before a page is made (an address, a retry) is lost when it is
 # exit: 101
-# digest: 8f4ed5266768def6
+# digest: 3155e74dc1712666
 FAIL  app-pages-state. a planted defect made the check fail at crates/app/src/pages.rs:66: edit: what was set before a page is made (an address, a retry) is lost when it is (exit 101)
 running 4 tests
 ... 3/4
@@ -12,7 +12,7 @@ failures:
 
 ---- pages::tests::what_is_set_before_a_page_is_made_marks_none_live_and_goes_to_the_page stdout ----
 
-thread 'pages::tests::what_is_set_before_a_page_is_made_marks_none_live_and_goes_to_the_page' (61237524) panicked at crates/app/src/pages.rs:277:9:
+thread 'pages::tests::what_is_set_before_a_page_is_made_marks_none_live_and_goes_to_the_page' (61508571) panicked at crates/app/src/pages.rs:277:9:
 assertion `left == right` failed
   left: Some(PageMeta { nav: None, secure: None, recovery: None, pending: None, zoom: None, transient_download: false, hint_questions: [] })
  right: Some(PageMeta { nav: Some(Nav { back: true, forward: true }), secure: Some(true), recovery: Some(RecoveryState { kind: Unavailable, url: "https://example.test/", code: None, error_name: None, termination_status: None, detail_note: None, crashed_at: None, details_open: false, retrying: false }), pending: Some("https://example.test/next"), zoom: Some(ZoomLevel { percent: 150, can_in: true, can_out: true }), transient_download: true, hint_questions: [100] })
@@ -22,6 +22,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     pages::tests::what_is_set_before_a_page_is_made_marks_none_live_and_goes_to_the_page
 
-test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 375 filtered out; finished in 0.00s
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 376 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain --lib`

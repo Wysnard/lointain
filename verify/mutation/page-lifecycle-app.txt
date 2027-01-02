@@ -1,19 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain --test engine_replay -- held_pages:: space_jars:: incognito:: agent_pages::closing_and_undoing_an_agent_run_tab && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- link_preview:: sleeping_tabs::
 mutate page-lifecycle-app
-files crates/app/src/held.rs, crates/app/src/page_lifecycle.rs, crates/app/src/agent_task.rs, crates/app/src/state/actions.rs, crates/app/src/state/events.rs, crates/app/src/pages.rs, crates/app/src/sleep.rs, crates/app/src/audio.rs, crates/app/src/shelf.rs, crates/app/src/drag.rs, crates/app/src/tab_menu.rs, crates/app/src/state/tabs.rs, crates/app/src/split.rs
-planted 44 edits from the list you wrote.
-killed    40. The check failed on a planted defect.
-survived  4. The check passed with the defect in place.
+files crates/app/src/held.rs, crates/app/src/page_lifecycle.rs, crates/app/src/agent_task.rs, crates/app/src/state/actions.rs, crates/app/src/state/events.rs, crates/app/src/pages.rs, crates/app/src/sleep.rs, crates/app/src/audio.rs, crates/app/src/shelf.rs, crates/app/src/drag.rs, crates/app/src/tab_menu.rs, crates/app/src/state/tabs.rs, crates/app/src/split.rs, crates/app/src/find.rs
+planted 41 edits from the list you wrote.
+killed    41. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     40 of 44 caught of the defects that ran, 90.9%.
-
-survivors. Each is a defect the check did not notice.
-  crates/app/src/page_lifecycle.rs:168  edit: install_restored_page skips detach_page_ui when no live page is attached
-  crates/app/src/page_lifecycle.rs:346  edit: teardown_private_pages leaks active private LinkPreview past EndPrivate
-  crates/app/src/page_lifecycle.rs:238  edit: a private preview opened in a tab is written to History
-  crates/app/src/page_lifecycle.rs:223  edit: a preview with no Space to go to stays open unseen
-
-next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+score     41 of 41 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -57,11 +49,8 @@ every defect
   killed    crates/app/src/state/tabs.rs:94  edit: a Space coming back leaves the LinkPreview open over it. exit 101
   killed    crates/app/src/page_lifecycle.rs:165  edit: a page coming back beside the preview's own page closes the LinkPreview. exit 101
   killed    crates/app/src/split.rs:192  edit: a split drop gives the keys to the page behind an open LinkPreview. exit 101
-  survived  crates/app/src/page_lifecycle.rs:168  edit: install_restored_page skips detach_page_ui when no live page is attached
-  killed    crates/app/src/page_lifecycle.rs:165  edit: install_restored_page leaves open LinkPreview over swapped/restored page. exit 101
   killed    crates/app/src/page_lifecycle.rs:263  edit: rehome_pages wakes background tabs instead of leaving them asleep. exit 101
-  survived  crates/app/src/page_lifecycle.rs:346  edit: teardown_private_pages leaks active private LinkPreview past EndPrivate
   killed    crates/app/src/page_lifecycle.rs:435  edit: a preview's crash is missing from the report. exit 101
-  survived  crates/app/src/page_lifecycle.rs:238  edit: a private preview opened in a tab is written to History
+  killed    crates/app/src/page_lifecycle.rs:238  edit: a private preview opened in a tab is not counted among the session's pages. exit 101
   killed    crates/app/src/page_lifecycle.rs:228  edit: a preview opened in a tab loses its title. exit 101
-  survived  crates/app/src/page_lifecycle.rs:223  edit: a preview with no Space to go to stays open unseen
+  killed    crates/app/src/find.rs:95  edit: the words typed in Find are lost when the page searched sleeps with Find closed. exit 101

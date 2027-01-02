@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain --lib page_lifecycle::
 mutate app-page-lifecycle
 files crates/app/src/page_lifecycle.rs
-planted 18 edits from the list you wrote.
-killed    18. The check failed on a planted defect.
+planted 22 edits from the list you wrote.
+killed    22. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     18 of 18 caught of the defects that ran, 100%.
+score     22 of 22 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -31,3 +31,7 @@ every defect
   killed    crates/app/src/page_lifecycle.rs:290  edit: a forgotten tab's sign-in hint counts as shown. exit 101
   killed    crates/app/src/page_lifecycle.rs:285  edit: a forgotten tab's notice stays. exit 101
   killed    crates/app/src/page_lifecycle.rs:286  edit: a forgotten tab's icon stays. exit 101
+  killed    crates/app/src/page_lifecycle.rs:168  edit: install_restored_page skips detach_page_ui when no live page is attached. exit 101
+  killed    crates/app/src/page_lifecycle.rs:165  edit: install_restored_page leaves open LinkPreview over swapped/restored page. exit 101
+  killed    crates/app/src/page_lifecycle.rs:223  edit: a preview with no Space to go to stays open unseen. exit 101
+  killed    crates/app/src/page_lifecycle.rs:165  edit: a preview opened from the page replaced stays open while that tab is in view. exit 101

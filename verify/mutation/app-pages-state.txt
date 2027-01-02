@@ -2,15 +2,10 @@ $ sh verify/cargo-test.sh -q -p lointain --lib pages::
 mutate app-pages-state
 files crates/app/src/pages.rs
 planted 9 edits from the list you wrote.
-killed    8. The check failed on a planted defect.
-survived  1. The check passed with the defect in place.
+killed    9. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     8 of 9 caught of the defects that ran, 88.9%.
-
-survivors. Each is a defect the check did not notice.
-  crates/app/src/pages.rs:120  edit: the first Space's jar counts as another one
-
-next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+score     9 of 9 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -26,4 +21,4 @@ every defect
   killed    crates/app/src/pages.rs:82  edit: a forgotten tab leaves what was known of its page. exit 101
   killed    crates/app/src/pages.rs:234  edit: another tab's sign-in question is taken. exit 101
   killed    crates/app/src/pages.rs:234  edit: a sign-in question is answered twice. exit 101
-  survived  crates/app/src/pages.rs:120  edit: the first Space's jar counts as another one
+  killed    crates/app/src/pages.rs:120  edit: the first Space's jar counts as another one. exit 101
