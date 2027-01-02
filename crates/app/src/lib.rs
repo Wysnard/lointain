@@ -324,6 +324,7 @@ fn event_kind(e: &lointain_engine::Event) -> &'static str {
 
 fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static str>) -> bool {
     let mut changed = false;
+    // 1. Attach any pre-created overlay windows, step active drags, and sync bar/drag overlays.
     if HAS_OVERLAY_WINDOWS.load(Ordering::Relaxed) {
         placement::attach_overlay_windows(s);
     }
@@ -352,6 +353,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     if HAS_SUGGESTER.load(Ordering::Relaxed) && HAS_SUGGESTER.swap(false, Ordering::Acquire) {
         s.suggester = SUGGESTER.with(|c| c.borrow_mut().take());
     }
+    // 2. Drain Chromium events and note recent crash-report words.
     for e in s.engine.take_events() {
         kinds.push(event_kind(&e));
         let stray_close = matches!(&e, lointain_engine::Event::Closed(k) if k.tab().is_none_or(|id| s.b.tab(id).is_none()));
@@ -369,6 +371,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     scenes::dress(s);
     #[cfg(feature = "tooling")]
     scenes::text_size(s);
+    // 3. Step UI subsystems, sidebar scroll/reveal, and swipe/slide animations.
     changed |= s.follow_appearance();
     placement::follow_theme_appearance(s, tx);
     bar_numbers::poll(s, clock);
@@ -439,10 +442,12 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
         changed = true;
         tx.wake_after(Duration::ZERO);
     }
+    // 4. Drain file-watcher reloads and frame timers/deferred sweeps.
     changed |= reloads::poll(s, tx);
     changed |= timers::poll(s, clock, tx);
     changed |= link_status::reconcile(s);
     changed |= s.row_motion.get_mut().poll(clock, tx);
+    // 5. Place window, pages, and floating overlays; refresh theme glass; persist session.
     placement::keep_window_place(s, tx);
     placement::sync_pinned_tabs(s);
     placement::place_page(s);
@@ -876,10 +881,20 @@ impl Overlay {
         }
     }
 
-    /// Its window spec, assembled from [`Self::descriptor`].
-    pub fn spec(self) -> rune::SharedWindowSpec<State> {
+    /// Its window spec, assembled from [`Self::descriptor`] with optional full-window size and
+    /// transient parent window overrides.
+    pub(crate) fn spec_for(
+        self,
+        size_override: Option<(f32, f32)>,
+        transient_for: Option<rune::WindowHandle>,
+    ) -> rune::SharedWindowSpec<State> {
         let d = self.descriptor();
-        let mut spec = rune::SharedWindowSpec::new(self.key(), d.title, d.size, d.view).options(d.kind.options());
+        let size = size_override.unwrap_or(d.size);
+        let mut options = d.kind.options();
+        if let Some(main) = transient_for {
+            options = options.transient_for(main);
+        }
+        let mut spec = rune::SharedWindowSpec::new(self.key(), d.title, size, d.view).options(options);
         if let Some(f) = d.on_key {
             spec = spec.on_key(f);
         }
@@ -887,6 +902,11 @@ impl Overlay {
             spec = spec.on_focus(f);
         }
         spec
+    }
+
+    /// Its window spec, assembled from [`Self::descriptor`].
+    pub fn spec(self) -> rune::SharedWindowSpec<State> {
+        self.spec_for(None, None)
     }
 
     /// Its window key, title, first size and options, derived from [`Self::descriptor`].

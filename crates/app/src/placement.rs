@@ -43,17 +43,16 @@ impl overlay::OverlayPlacer<rune::WindowHandle> for LivePlacer<'_> {
     }
 
     fn open_window(&mut self, o: Overlay) -> Option<rune::WindowHandle> {
-        let mut spec = o.spec();
-        if o.is_full_window() {
+        let full_size = o.is_full_window().then(|| {
             // As large from the first as it will be: it is laid over the whole browser window.
             let whole = self.window_bounds();
-            spec = spec.size((whole[2] as f32, whole[3] as f32));
-        }
-        if o.is_child()
-            && let Some(main) = MAIN_WINDOW.with(|m| m.borrow().clone())
-        {
-            spec = spec.options(o.frame().3.transient_for(main));
-        }
+            (whole[2] as f32, whole[3] as f32)
+        });
+        let transient_for = o
+            .is_child()
+            .then(|| MAIN_WINDOW.with(|m| m.borrow().clone()))
+            .flatten();
+        let spec = o.spec_for(full_size, transient_for);
         let handle = self.tx.as_mut()?.open_shared_window(spec);
         if let Some((dark, chrome_dark)) = self.scheme {
             apply_overlay_scheme(o, &handle, dark, chrome_dark);

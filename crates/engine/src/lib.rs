@@ -38,7 +38,7 @@ pub fn jar_seed_failures() -> Vec<u64> {
 mod page;
 mod page_key;
 mod page_menu;
-pub mod popover;
+mod popover;
 mod recovery;
 mod site_cdp;
 mod site_scripts;

@@ -63,7 +63,7 @@ pub struct PopoverTile {
 
 /// How a Space's cookie-jar profile stands when a popup asks for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum JarStatus {
+pub(crate) enum JarStatus {
     /// Jar is ready to host a popup right now (jar 0 or an open, unheld, non-waiting Space jar).
     Ready,
     /// Jar exists or was requested, and is still initializing or held until extension mirroring ends.
@@ -74,7 +74,7 @@ pub enum JarStatus {
 
 /// Reveal animation phase of an open extension popup.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Reveal {
+pub(crate) enum Reveal {
     /// Hidden while its page loads and settles on a real size (avoids flashing 800x600 or 25x25).
     Waiting { since: f64, changed: f64, loaded: bool },
     /// Fading/sliding in since `started` (monotonic seconds).
@@ -85,7 +85,7 @@ pub enum Reveal {
 
 /// An open popup's metadata and native window handle.
 #[derive(Debug)]
-pub struct OpenPopup<W> {
+pub(crate) struct OpenPopup<W> {
     pub over: PopoverOver,
     pub jar: u64,
     pub url: String,
@@ -107,7 +107,7 @@ impl<W> OpenPopup<W> {
 
 /// Unified extension popup lifecycle: closed, waiting for a Space's jar profile, or open.
 #[derive(Debug, Default)]
-pub enum PopoverState<W> {
+pub(crate) enum PopoverState<W> {
     #[default]
     Closed,
     WaitingForJar {
@@ -120,7 +120,7 @@ pub enum PopoverState<W> {
 
 /// What the live shell should do after [`PopoverMachine::begin_open`].
 #[derive(Debug)]
-pub enum OpenPlan<W> {
+pub(crate) enum OpenPlan<W> {
     /// The caller clicked the already-open or already-waiting popup (or the engine is not ready).
     ToggleClosed { closing: Option<W>, emit_closed: bool },
     /// Opening was refused (missing page bounds or missing Space jar — never falls back across jars).
@@ -133,9 +133,9 @@ pub enum OpenPlan<W> {
 
 /// Result of advancing a popup's reveal timer by one frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TickStep {
-    /// Just transitioned from `Waiting` to `Showing`: unblank the window and keep ticking.
-    RevealNow { size: (i32, i32), waited_ms: u64 },
+pub(crate) enum TickStep {
+    /// Just transitioned out of `Waiting`: unblank the window; `settled` is true when fade is 0.
+    RevealNow { size: (i32, i32), waited_ms: u64, settled: bool },
     /// Still waiting or fading in: schedule another tick.
     KeepTicking,
     /// Reached `Shown` on this tick: place one final time and stop ticking.
@@ -156,7 +156,7 @@ impl PopoverOver {
 
 /// Pure, single-source lifecycle state machine for the extension popup panel.
 #[derive(Debug)]
-pub struct PopoverMachine<W> {
+pub(crate) struct PopoverMachine<W> {
     state: PopoverState<W>,
     next_tile: Option<PopoverTile>,
     /// Browser IDs of recently retired popups whose async CEF teardown (`on_before_close` etc.)
@@ -223,13 +223,22 @@ impl<W> PopoverMachine<W> {
         }
     }
 
+    fn retire_browser(&mut self, id: i32) {
+        if !self.retired_browsers.contains(&id) {
+            if self.retired_browsers.len() >= 32 {
+                self.retired_browsers.remove(0);
+            }
+            self.retired_browsers.push(id);
+        }
+    }
+
     fn take_state(&mut self) -> (Option<W>, bool) {
         match std::mem::replace(&mut self.state, PopoverState::Closed) {
             PopoverState::Closed => (None, false),
             PopoverState::WaitingForJar { .. } => (None, true),
             PopoverState::Open(p) => {
                 if let Some(id) = p.browser_id {
-                    self.retired_browsers.push(id);
+                    self.retire_browser(id);
                 }
                 (Some(p.handle), true)
             }
@@ -411,8 +420,13 @@ impl<W> PopoverMachine<W> {
                 let waited = (now - since).max(0.0);
                 if popup_ready(p.size, loaded, still, waited) {
                     let fade = popup_fade_secs(p.tile, look_fade);
-                    p.reveal = if fade <= 0.0 { Reveal::Shown } else { Reveal::Showing { started: now } };
-                    TickStep::RevealNow { size: p.size, waited_ms: (waited * 1000.0).round() as u64 }
+                    let settled = fade <= 0.0;
+                    p.reveal = if settled { Reveal::Shown } else { Reveal::Showing { started: now } };
+                    TickStep::RevealNow {
+                        size: p.size,
+                        waited_ms: (waited * 1000.0).round() as u64,
+                        settled,
+                    }
                 } else {
                     TickStep::KeepTicking
                 }
@@ -525,12 +539,16 @@ fn close_live_handle(handle: Option<LiveHandle>) {
     if debug() {
         eprintln!("[popover] close");
     }
+    if let Some(b) = h.view.browser() {
+        // Retire the live browser ID even if `on_after_created` ran after `install_open`.
+        MACHINE.with(|m| m.borrow_mut().retire_browser(b.identifier()));
+        if let Some(host) = b.host() {
+            host.close_browser(1);
+        }
+    }
     #[cfg(target_os = "macos")]
     if let Some(ns) = &h.ns {
         mac::set_visible(ns, false);
-    }
-    if let Some(host) = h.view.browser().and_then(|b| b.host()) {
-        host.close_browser(1);
     }
     h.window.close();
 }
@@ -836,7 +854,7 @@ fn schedule_popup_frame() {
             (step, ns)
         });
         match step {
-            TickStep::RevealNow { size, waited_ms } => {
+            TickStep::RevealNow { size, waited_ms, settled } => {
                 if debug() {
                     eprintln!("[popover] show {}x{} after {waited_ms} ms", size.0, size.1);
                 }
@@ -844,10 +862,7 @@ fn schedule_popup_frame() {
                     mac::set_alpha(n, 0.0);
                     mac::set_blank(n, false);
                 }
-                let still_opening = MACHINE.with(|m| {
-                    m.borrow().open_ref().is_some_and(|p| p.reveal != Reveal::Shown)
-                });
-                if still_opening {
+                if !settled {
                     schedule_popup_frame();
                 }
                 place_popover();
@@ -1100,7 +1115,10 @@ mod tests {
         assert!(m.on_resized(Some(1), 400, 320, 10.12));
         assert_eq!(m.tick_reveal(10.15, 0.14), TickStep::KeepTicking);
         // After 0.06s stillness -> RevealNow and enters Showing.
-        assert_eq!(m.tick_reveal(10.19, 0.14), TickStep::RevealNow { size: (400, 320), waited_ms: 190 });
+        assert_eq!(
+            m.tick_reveal(10.19, 0.14),
+            TickStep::RevealNow { size: (400, 320), waited_ms: 190, settled: false }
+        );
         assert!(matches!(m.open_ref().unwrap().reveal, Reveal::Showing { .. }));
         // Mid-fade keeps ticking, then settles after look_fade (0.14s).
         assert_eq!(m.tick_reveal(10.25, 0.14), TickStep::KeepTicking);
@@ -1112,7 +1130,10 @@ mod tests {
         let tile = PopoverTile { reduced_motion: true, ..sample_tile() };
         m.install_open(PopoverOver::Page(tab(1)), 0, "chrome-extension://a/pop.html".into(), Some(tile), Some(2), 20, 20.0);
         assert!(m.on_loaded(Some(2), 20.0));
-        assert_eq!(m.tick_reveal(20.08, 0.14), TickStep::RevealNow { size: INITIAL_SIZE, waited_ms: 80 });
+        assert_eq!(
+            m.tick_reveal(20.08, 0.14),
+            TickStep::RevealNow { size: INITIAL_SIZE, waited_ms: 80, settled: true }
+        );
         assert_eq!(m.open_ref().unwrap().reveal, Reveal::Shown);
     }
 
