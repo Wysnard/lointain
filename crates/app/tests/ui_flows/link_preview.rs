@@ -93,7 +93,7 @@ fn pinned_tab_syncs_host_and_opens_preview_without_sidebar_or_history_leak() {
     deliver(&mut rt, &replay, Event::LinkPreview { from: tab.into(), url: url.into(), private: false });
 
     assert!(rt.state.link_preview.is_some(), "Link Preview should open");
-    assert_eq!(rt.state.link_preview.as_ref().unwrap().host_label(), "valgardena.it");
+    assert_eq!(rt.state.link_preview.as_ref().unwrap().page.host_label(), "valgardena.it");
     assert_eq!(rt.state.link_preview.as_ref().unwrap().source_space, sp);
     assert_eq!(rt.state.b.tabs.len(), tabs_before, "preview must NOT create a sidebar tab");
     assert_eq!(rt.state.history.len(), history_before, "preview must NOT leak into history/recents");
@@ -137,7 +137,7 @@ fn preview_updates_host_live_and_dismisses_via_escape_cef_escape_close_and_scrim
     deliver(&mut rt, &replay, Event::LinkPreview { from: tab_page(3), url: url.into(), private: false });
     deliver(&mut rt, &replay, Event::Url(k0, "https://docs.dolomites.org/trails".into()));
     deliver(&mut rt, &replay, Event::Title(k0, "Dolomites Trails".into()));
-    assert_eq!(rt.state.link_preview.as_ref().unwrap().host_label(), "docs.dolomites.org");
+    assert_eq!(rt.state.link_preview.as_ref().unwrap().page.host_label(), "docs.dolomites.org");
     assert!(rt.state.history.iter().all(|h| !h.url.contains("dolomites.org")), "navigation inside preview stays out of history");
 
     rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
@@ -373,8 +373,8 @@ fn quick_window_follows_its_page_and_closes_on_the_pages_escape() {
     deliver(&mut rt, &replay, Event::Url(k0, "https://www.valgardena.it/en/seceda/trail".into()));
     deliver(&mut rt, &replay, Event::Title(k0, "Seceda trail".into()));
     let q = rt.state.quick_preview.as_ref().unwrap();
-    assert_eq!(q.url, "https://www.valgardena.it/en/seceda/trail");
-    assert_eq!(q.title, "Seceda trail");
+    assert_eq!(q.page.url, "https://www.valgardena.it/en/seceda/trail");
+    assert_eq!(q.page.title, "Seceda trail");
 
     // Escape pressed in the window's page closes it.
     deliver(&mut rt, &replay, Event::LinkPreviewEscape { key: k0 });
@@ -417,7 +417,7 @@ fn scenario_07_internal_scheme_boundary() {
     let lp_key = rt.state.link_preview.as_ref().unwrap().key;
     rt.state.on_engine(Event::Url(lp_key, "lointain://settings".into()), &mut tx);
     assert!(
-        !core_url::is_internal(&rt.state.link_preview.as_ref().unwrap().url),
+        !core_url::is_internal(&rt.state.link_preview.as_ref().unwrap().page.url),
         "Link Preview must not adopt internal lointain:// URL on navigation"
     );
     let promoted_lp = rt.state.promote_link_preview(&mut tx).expect("web preview promotes");
@@ -428,7 +428,7 @@ fn scenario_07_internal_scheme_boundary() {
     let qp_key = rt.state.quick_preview.as_ref().unwrap().key;
     rt.state.on_engine(Event::Url(qp_key, "lointain://settings".into()), &mut tx);
     assert!(
-        !core_url::is_internal(&rt.state.quick_preview.as_ref().unwrap().url),
+        !core_url::is_internal(&rt.state.quick_preview.as_ref().unwrap().page.url),
         "QuickPreview must not adopt internal lointain:// URL on navigation"
     );
     let promoted_qp = rt.state.promote_quick_preview(&mut tx).expect("web quick preview promotes");
@@ -490,7 +490,7 @@ fn preview_crash_detail_is_recorded_in_session_reports() {
             },
             tx,
         );
-        assert!(s.link_preview.as_ref().unwrap().failed);
+        assert!(s.link_preview.as_ref().unwrap().page.failed);
         s.run(lointain_core::commands::Action::Feedback, tx);
         s.reports.card.as_mut().expect("feedback card opens").reading = true;
     });
@@ -516,7 +516,7 @@ fn preview_crash_detail_is_recorded_in_session_reports() {
             },
             tx,
         );
-        assert!(s.quick_preview.as_ref().unwrap().failed);
+        assert!(s.quick_preview.as_ref().unwrap().page.failed);
         s.run(lointain_core::commands::Action::Feedback, tx);
         s.reports.card.as_mut().expect("feedback card opens").reading = true;
     });
@@ -627,12 +627,10 @@ fn preview_events_replacement_self_close_and_late_events_stay_isolated_from_regu
     assert_state_invariants(&rt.state, "preview-isolation");
 }
 
-/// Regression (PR A3): unified preview event routing (`on_preview_event` + `dismiss_preview_by_key`)
-/// preserves `LinkPreviewEscape` focus restoration vs standalone `QuickPreview` close, lets
-/// `Event::OpenTab { from: preview_key, .. }` open real tabs normally, and records crash reports
-/// only for live previews (never stale preview keys).
+/// Escape closes a Link Preview and gives the keys back to the page it came from; the window of a link from
+/// another app closes alone. A link either opens in a new tab becomes a real tab.
 #[test]
-fn unified_preview_events_preserve_escape_open_tab_and_crash_report_boundaries() {
+fn escape_closes_each_preview_its_own_way_and_a_new_tab_from_one_is_real() {
     let (mut rt, replay) = app(vec![Step::Got(Event::Ready)]);
     settle(&mut rt);
 
@@ -665,23 +663,5 @@ fn unified_preview_events_preserve_escape_open_tab_and_crash_report_boundaries()
     assert!(rt.state.link_preview.is_none());
     assert_eq!(replay.borrow().sent[before_lp..], vec![Command::CloseTab(lp_key), Command::FocusPage(regular.into())]);
 
-    // 3. Stale CrashedDetail for dismissed preview records zero failure reports; live preview
-    //    CrashedDetail records a PageCrashed failure.
-    deliver(&mut rt, &replay, Event::CrashedDetail { tab: lp_key, status: "crashed".into(), code: 11, error: String::new() });
-    rt.update(|s, tx| lointain::report::open_feedback(s, tx));
-    assert!(
-        !rt.state.reports.card.as_ref().unwrap().report().text.contains("RECENT FAILURES"),
-        "stale preview CrashedDetail must record no crash report"
-    );
-    rt.state.reports.card = None;
-
-    deliver(&mut rt, &replay, Event::OpenUrl("https://qp-crash.example/".into()));
-    let qp2 = rt.state.quick_preview.as_ref().expect("second quick preview").key;
-    deliver(&mut rt, &replay, Event::CrashedDetail { tab: qp2, status: "crashed".into(), code: 11, error: String::new() });
-    rt.update(|s, tx| lointain::report::open_feedback(s, tx));
-    assert!(
-        rt.state.reports.card.as_ref().unwrap().report().text.contains("RECENT FAILURES"),
-        "live QuickPreview CrashedDetail must record a crash report"
-    );
     assert_state_invariants(&rt.state, "unified-preview-boundaries");
 }

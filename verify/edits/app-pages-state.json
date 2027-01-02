@@ -1,56 +1,56 @@
 [
   {
     "file": "crates/app/src/pages.rs",
-    "find": "                PageEntry::Detached(meta) => {\n                    let meta = std::mem::take(meta);\n                    *occ.get_mut() = PageEntry::Live(LivePage { jar, meta });\n                    false\n                }",
-    "replace": "                PageEntry::Detached(_) => {\n                    *occ.get_mut() = PageEntry::Live(LivePage { jar, meta: PageMeta::default() });\n                    false\n                }",
-    "why": "attach_live drops pre-page detached metadata (retrying recovery / pending / transient_download)"
+    "find": "        if e.live.replace(jar).is_some() {\n            e.meta = PageMeta::default();\n        }",
+    "replace": "        e.live = Some(jar);\n        e.meta = PageMeta::default();",
+    "why": "what was set before a page is made (an address, a retry) is lost when it is"
   },
   {
     "file": "crates/app/src/pages.rs",
-    "find": "                PageEntry::Live(page) => {\n                    *page = LivePage { jar, meta: PageMeta::default() };\n                    true\n                }",
-    "replace": "                PageEntry::Live(page) => {\n                    page.jar = jar;\n                    true\n                }",
-    "why": "attach_live over an already-live page leaks old PageMeta instead of starting clean"
+    "find": "        if e.live.replace(jar).is_some() {\n            e.meta = PageMeta::default();\n        }",
+    "replace": "        e.live = Some(jar);",
+    "why": "a page made over a live one keeps what was known of the other"
   },
   {
     "file": "crates/app/src/pages.rs",
-    "find": "        if was_live {\n            self.purge_hints(id);\n        }",
-    "replace": "        let _ = was_live;",
-    "why": "attach_live replacing a live page forgets to purge pending hint_questions"
+    "find": "        self.entries.insert(id, Entry { live: Some(page.jar), meta: page.meta });",
+    "replace": "        let e = self.entries.entry(id).or_default();\n        e.live = Some(page.jar);\n        let _ = page.meta;",
+    "why": "a page put back shows what was known of the newer one"
   },
   {
     "file": "crates/app/src/pages.rs",
-    "find": "    pub fn install_live(&mut self, id: TabId, page: LivePage) {\n        self.purge_hints(id);\n        self.entries.insert(id, PageEntry::Live(page));\n    }",
-    "replace": "    pub fn install_live(&mut self, id: TabId, page: LivePage) {\n        self.entries.insert(id, PageEntry::Live(page));\n    }",
-    "why": "install_live forgets to purge pending hint_questions for replaced tab"
+    "find": "        let jar = self.jar(id)?;",
+    "replace": "        let Some(jar) = self.jar(id) else {\n            self.entries.remove(&id);\n            return None;\n        };",
+    "why": "taking a page where there is none forgets what was set before one is made"
   },
   {
     "file": "crates/app/src/pages.rs",
-    "find": "        if !occ.get().is_live() {\n            return None;\n        }",
-    "replace": "        if !occ.get().is_live() {\n            occ.remove();\n            return None;\n        }",
-    "why": "take_live wrongly removes detached headless metadata"
+    "find": "        self.entries.remove(&id).map(|e| LivePage { jar, meta: e.meta })",
+    "replace": "        self.entries.get_mut(&id).map(|e| {\n            e.live = None;\n            LivePage { jar, meta: e.meta.clone() }\n        })",
+    "why": "a page taken off its tab leaves what was known of it"
   },
   {
     "file": "crates/app/src/pages.rs",
-    "find": "        let page = match occ.remove() {\n            PageEntry::Live(page) => page,\n            PageEntry::Detached(_) => unreachable!(\"checked is_live above\"),\n        };\n        self.purge_hints(id);\n        Some(page)",
-    "replace": "        let page = match occ.remove() {\n            PageEntry::Live(page) => page,\n            PageEntry::Detached(_) => unreachable!(\"checked is_live above\"),\n        };\n        Some(page)",
-    "why": "take_live forgets to purge pending hint_questions"
+    "find": "    pub fn remove(&mut self, id: TabId) {\n        self.entries.remove(&id);",
+    "replace": "    pub fn remove(&mut self, id: TabId) {\n        self.entries.entry(id).or_default().live = None;",
+    "why": "a forgotten tab leaves what was known of its page"
   },
   {
     "file": "crates/app/src/pages.rs",
-    "find": "            if matches!(occ.get(), PageEntry::Detached(m) if m.is_empty()) {\n                occ.remove();\n            }",
-    "replace": "            let _ = occ.get();",
-    "why": "clearing all fields on a detached entry leaves an empty PageEntry::Detached shell"
+    "find": "        self.known_mut(id).is_some_and(|m| m.hint_questions.extract_if(.., |r| *r == req).next().is_some())",
+    "replace": "        let _ = id;\n        self.entries.values_mut().any(|e| e.meta.hint_questions.extract_if(.., |r| *r == req).next().is_some())",
+    "why": "another tab's sign-in question is taken"
   },
   {
     "file": "crates/app/src/pages.rs",
-    "find": "        if self.hint_questions.get(&req) == Some(&id) {\n            self.hint_questions.remove(&req);\n            true\n        } else {\n            false\n        }",
-    "replace": "        self.hint_questions.remove(&req).is_some()",
-    "why": "take_hint_question consumes another tab's in-flight hint request"
+    "find": "m.hint_questions.extract_if(.., |r| *r == req).next().is_some()",
+    "replace": "m.hint_questions.contains(&req)",
+    "why": "a sign-in question is answered twice"
   },
   {
     "file": "crates/app/src/pages.rs",
-    "find": "        let was = std::mem::replace(&mut occ.get_mut().meta_mut().transient_download, false);\n        if was && matches!(occ.get(), PageEntry::Detached(m) if m.is_empty()) {\n            occ.remove();\n        }\n        was",
-    "replace": "        std::mem::replace(&mut occ.get_mut().meta_mut().transient_download, false)",
-    "why": "take_transient_download leaves an empty PageEntry::Detached shell behind"
+    "find": ".filter(|&j| j != 0)",
+    "replace": "",
+    "why": "the first Space's jar counts as another one"
   }
 ]

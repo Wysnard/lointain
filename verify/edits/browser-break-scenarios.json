@@ -13,8 +13,8 @@
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",
-    "find": "if *p.url != u && !u.is_empty() && !u.starts_with(\"chrome-error:\") && !url::is_internal(&u) {",
-    "replace": "if *p.url != u && !u.is_empty() && !u.starts_with(\"chrome-error:\") {",
+    "find": "if p.url != u && !u.is_empty() && !u.starts_with(\"chrome-error:\") && !url::is_internal(&u) {",
+    "replace": "if p.url != u && !u.is_empty() && !u.starts_with(\"chrome-error:\") {",
     "why": "Reintroduce Link Preview adopting internal lointain:// URLs on navigation"
   },
   {

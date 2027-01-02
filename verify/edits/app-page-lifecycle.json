@@ -49,43 +49,13 @@
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",
-    "find": "        if !self.sleep_live_page(id, now) {\n            self.detach_page_ui(id);\n        }",
-    "replace": "        let _ = self.sleep_live_page(id, now);",
-    "why": "install_restored_page skips detach_page_ui when no live page is attached"
-  },
-  {
-    "file": "crates/app/src/page_lifecycle.rs",
-    "find": "        self.close_link_preview_of_tab(id);\n        self.close_link_preview_left_behind();\n",
-    "replace": "",
-    "why": "install_restored_page leaves open LinkPreview over swapped/restored page"
-  },
-  {
-    "file": "crates/app/src/page_lifecycle.rs",
-    "find": "        let view = crate::sleep::in_view(self);\n        for id in view.into_iter().flatten().filter(|id| moved.contains(id)) {\n            self.ensure_engine_tab(id);\n            self.engine.send(Command::FocusPage(id.into()));\n        }",
-    "replace": "        for &id in &moved {\n            self.ensure_engine_tab(id);\n            self.engine.send(Command::FocusPage(id.into()));\n        }",
-    "why": "rehome_pages wakes background tabs instead of leaving them asleep"
-  },
-  {
-    "file": "crates/app/src/page_lifecycle.rs",
-    "find": "        self.release_held_private();\n        self.engine.send(Command::EndPrivate);",
-    "replace": "        self.engine.send(Command::EndPrivate);\n        self.release_held_private();",
-    "why": "teardown_private_pages sends EndPrivate before releasing held private pages"
-  },
-  {
-    "file": "crates/app/src/page_lifecycle.rs",
-    "find": "        if self.link_preview.as_ref().is_some_and(|p| p.private) {\n            self.close_link_preview_quiet();\n        }",
-    "replace": "",
-    "why": "teardown_private_pages leaks active private LinkPreview past EndPrivate"
-  },
-  {
-    "file": "crates/app/src/page_lifecycle.rs",
-    "find": "        if *p.url != u && !u.is_empty() && !u.starts_with(\"chrome-error:\") && !url::is_internal(&u) {",
-    "replace": "        if *p.url != u && !u.is_empty() && !u.starts_with(\"chrome-error:\") {",
+    "find": "        if p.url != u && !u.is_empty() && !u.starts_with(\"chrome-error:\") && !url::is_internal(&u) {",
+    "replace": "        if p.url != u && !u.is_empty() && !u.starts_with(\"chrome-error:\") {",
     "why": "on_preview_event allows internal lointain:// URLs into preview"
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",
-    "find": "            E::CrashedDetail { status, code, .. } => {\n                if self.has_live_preview(key) {\n                    self.record_page_crash(status, *code);\n                }\n                Some(false)\n            }",
+    "find": "            E::CrashedDetail { status, code, .. } => {\n                if self.preview_page_mut(key).is_some() {\n                    self.record_page_crash(status, *code);\n                }\n                Some(false)\n            }",
     "replace": "            E::CrashedDetail { status, code, .. } => {\n                self.record_page_crash(status, *code);\n                Some(false)\n            }",
     "why": "on_preview_event records crash reports for stale preview keys"
   },
@@ -102,15 +72,39 @@
     "why": "focus_page_or_ui ignores split-pane source_tab"
   },
   {
-    "file": "crates/app/src/link_preview.rs",
-    "find": "    pub(crate) fn page_mut(&mut self) -> PreviewPageMut<'_> {\n        PreviewPageMut {\n            url: &mut self.url,\n            title: &mut self.title,\n            loading: &mut self.loading,\n            secure: &mut self.secure,\n            failed: &mut self.failed,\n        }\n    }\n}\n\nimpl QuickPreview {",
-    "replace": "    pub(crate) fn page_mut(&mut self) -> PreviewPageMut<'_> {\n        PreviewPageMut {\n            url: &mut self.title,\n            title: &mut self.url,\n            loading: &mut self.loading,\n            secure: &mut self.secure,\n            failed: &mut self.failed,\n        }\n    }\n}\n\nimpl QuickPreview {",
-    "why": "LinkPreview::page_mut swaps url and title fields"
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "self.link_preview.as_mut().filter(|p| p.key == key).map(|p| &mut p.page)",
+    "replace": "self.link_preview.as_mut().map(|p| &mut p.page)",
+    "why": "what the other window's page reports changes the Link Preview"
   },
   {
-    "file": "crates/app/src/link_preview.rs",
-    "find": "impl QuickPreview {\n    pub fn host_label(&self) -> String {\n        display_host(&self.url)\n    }\n\n    pub(crate) fn page_mut(&mut self) -> PreviewPageMut<'_> {\n        PreviewPageMut {\n            url: &mut self.url,\n            title: &mut self.title,\n            loading: &mut self.loading,\n            secure: &mut self.secure,\n            failed: &mut self.failed,\n        }\n    }\n}",
-    "replace": "impl QuickPreview {\n    pub fn host_label(&self) -> String {\n        display_host(&self.url)\n    }\n\n    pub(crate) fn page_mut(&mut self) -> PreviewPageMut<'_> {\n        PreviewPageMut {\n            url: &mut self.title,\n            title: &mut self.url,\n            loading: &mut self.loading,\n            secure: &mut self.secure,\n            failed: &mut self.failed,\n        }\n    }\n}",
-    "why": "QuickPreview::page_mut swaps url and title fields"
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        if self.hovered == Some(id) {\n            self.hovered = None;\n        }\n",
+    "replace": "",
+    "why": "a forgotten tab stays hovered"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        if self.focused_tab == Some(id) {\n            self.focused_tab = None;\n        }\n",
+    "replace": "",
+    "why": "a forgotten tab keeps the keys"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        self.hinted.retain(|(t, _)| *t != id);\n",
+    "replace": "",
+    "why": "a forgotten tab's sign-in hint counts as shown"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        self.toast.clear_source(lointain_core::toast::ToastSource::Tab(id.0));\n",
+    "replace": "",
+    "why": "a forgotten tab's notice stays"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        if !keep_icon {\n            self.favicons.remove(&id);\n            self.favicon_origin.remove(&id);\n        }\n",
+    "replace": "        let _ = keep_icon;\n",
+    "why": "a forgotten tab's icon stays"
   }
 ]

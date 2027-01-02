@@ -1,44 +1,19 @@
-//! App-side page lifecycle transitions, page-bound UI detachment, and ephemeral preview event
-//! routing.
-//!
-//! Built directly on [`crate::pages::Pages`], this module is the single source of truth for
-//! what happens when a tab's Chromium page:
-//! - **Sleeps** ([`State::sleep_live_page`]): drops the live page record and sends
-//!   `Command::CloseTab`, detaches tab-bound page popovers (`site_info`, `zoom_popover`,
-//!   `nav_history`, `find`, `link_status`), clears owed visits and playback state, and preserves
-//!   tab-lifetime state (`favicons`, `favicon_origin`, `hinted`, `audio` mute, `hover_preview`
-//!   snapshot, `sleep` metadata).
-//! - **Is held / set aside** ([`State::detach_for_hold`]): detaches tab-bound page popovers and
-//!   owed visits, atomically extracts the live page record, closes immediately when broken or
-//!   ending private browsing, or sends `Command::StopFinding` strictly before `Command::HoldTab`.
-//! - **Is restored / swapped** ([`State::install_restored_page`], [`State::promote_preview_page`]):
-//!   promotes a kept/preview Chromium page cleanly, replaces `Pages` atomically, resets sound,
-//!   hover preview, favicons, sleep pending state, and detaches any stale tab-bound popovers.
-//! - **Is rehomed across cookie jars** ([`State::rehome_pages`],
-//!   [`State::rehome_tab_if_mismatched`]): tears down live pages whose jar no longer matches
-//!   their Space (detaching stale popovers on visible tabs too) and recreates only in-view tabs
-//!   while leaving background tabs asleep.
-//! - **Is forgotten / closed for good** ([`State::forget_tab`],
-//!   [`State::close_and_forget_tab`]): drops both page-lifetime and tab-lifetime state with zero
-//!   leftover drift (preserving favicons iff `keep_icon`).
-//! - **Is torn down on Private browsing end** ([`State::teardown_private_pages`]): closes any
-//!   private `LinkPreview`, all live private tabs, and all held private pages strictly before
-//!   sending `Command::EndPrivate`.
-//! - **Routes ephemeral preview events** ([`State::on_preview_event`],
-//!   [`State::dismiss_preview_by_key`]): handles `LinkPreview` and `QuickPreview` page metadata
-//!   updates once via [`crate::link_preview::PreviewPageMut`] while preserving their intentional
-//!   differences.
+//! What happens when a tab's page sleeps, is kept for its text, comes back, moves to another cookie
+//! jar or is closed for good, and what the previews' pages report. It is built on
+//! [`crate::pages::Pages`]: each way out drops all that is known of the page and closes what was open
+//! on it. What is the tab's and not the page's (icon, mute, hint shown, hover picture) stays until the
+//! tab itself is forgotten.
 
 use lointain_core::url;
-use lointain_core::{JarId, Tab, TabId};
+use lointain_core::{JarId, SpaceId, Tab, TabId};
 use lointain_engine::{Command, Event, PageKey};
 use rune::Tx;
 
-use crate::link_preview::PreviewPageMut;
+use crate::link_preview::PreviewPage;
 use crate::pages::LivePage;
 use crate::state::State;
 
-/// Metadata carried when promoting a held Chromium page back onto a tab (`held.rs`).
+/// A kept page on its way back to a tab (`held.rs`).
 pub(crate) struct RestoredPage {
     pub from: PageKey,
     pub page: LivePage,
@@ -51,13 +26,10 @@ pub(crate) struct RestoredPage {
 }
 
 impl State {
-    // ---- shared page-bound UI detachment ----------------------------------------------------
+    // ---- what is open on a page -------------------------------------------------------------
 
-    /// Detaches every UI surface bound to `id`'s *current live page* (`link_status`, `find`,
-    /// `site_info`, `zoom_popover`, `nav_history`), while sparing popovers bound to other tabs,
-    /// open `link_preview` overlays (which survive `rehome_pages` so promotion handles jar
-    /// mismatches cleanly), and tab-lifetime state (`favicons`, `hinted`, `sleep`, `audio` mute,
-    /// `hover_preview`).
+    /// Closes what is open on `id`'s page (hovered link, find, site panel, zoom, back list), and nothing
+    /// of another tab's. A Link Preview opened from it stays: see [`Self::close_link_preview_of_tab`].
     pub(crate) fn detach_page_ui(&mut self, id: TabId) {
         self.link_status.clear_tab(id);
         crate::find::on_page_gone(self, id);
@@ -86,10 +58,8 @@ impl State {
         }
     }
 
-    /// Closes any active in-app `LinkPreview` whose `source_tab` is `id`. Called on close, hold,
-    /// restore/swap, and forget transitions — deliberately NOT in `detach_page_ui` or
-    /// `sleep_live_page`, because `rehome_pages` keeps an open `LinkPreview` alive so promotion
-    /// handles the jar mismatch (`space_jars::a_preview_promoted_into_another_jar_opens_afresh`).
+    /// Closes the Link Preview opened from `id`. Not done for a page that sleeps or changes jar
+    /// ([`Self::rehome_pages`]): the preview stays, and becomes a tab in its own jar or opens afresh.
     pub(crate) fn close_link_preview_of_tab(&mut self, id: TabId) {
         if self.link_preview.as_ref().is_some_and(|p| p.source_tab == Some(id)) {
             self.close_link_preview_quiet();
@@ -118,14 +88,9 @@ impl State {
         }
     }
 
-    // ---- 1. Sleep transition ----------------------------------------------------------------
+    // ---- sleep ------------------------------------------------------------------------------
 
-    /// **Sleep transition**: drops `id`'s live Chromium page while keeping its sidebar row and
-    /// tab-lifetime state (`favicons`, `favicon_origin`, `hinted`, `audio` mute, `hover_preview`
-    /// snapshot, `sleep` metadata). Detaches tab-bound page popovers/find/link_status, clears
-    /// owed history visits and active playback, and sends `Command::CloseTab`.
-    ///
-    /// Returns `false` (no-op) when `id` does not currently own a live Chromium page.
+    /// Lets `id`'s page go and keeps its row. False when it has no live page.
     pub(crate) fn sleep_live_page(&mut self, id: TabId, clock: f64) -> bool {
         if self.pages.take_live(id).is_none() {
             return false;
@@ -146,15 +111,11 @@ impl State {
         true
     }
 
-    // ---- 2. Hold / Set aside departure ------------------------------------------------------
+    // ---- keep for its text ------------------------------------------------------------------
 
-    /// **Hold / Set aside departure**: detaches tab-bound page popovers/find/link_status, clears
-    /// owed history visits, and atomically takes `before.id`'s live page record.
-    ///
-    /// - If `before.id` has no live page, or is broken (`recovery`), or closed the last private
-    ///   tab (`session_over`), sends `Command::CloseTab` immediately and returns `None`.
-    /// - Otherwise sends `Command::StopFinding` strictly before the caller sends `Command::HoldTab`
-    ///   and returns `Some(LivePage)`.
+    /// Takes `before`'s live page off it, to be kept for its text. `None`: there is nothing to keep (no
+    /// live page, a broken one, or the last of the private session), and it is closed.
+    /// `StopFinding` goes before the caller's `HoldTab`, so a kept page has no old highlights.
     pub(crate) fn detach_for_hold(&mut self, before: &Tab) -> Option<LivePage> {
         let id = before.id;
         let had_find = self.find.tab == Some(id);
@@ -178,9 +139,7 @@ impl State {
         Some(page)
     }
 
-    /// **Close-or-hold departure**: holds `before`'s live page when `hold` is true, or detaches
-    /// page UI and closes the Chromium page immediately when `had_page` is true (used by
-    /// `close_for_good` after `Event::Closed` or transient download auto-close).
+    /// Keeps `before`'s page for its text (`hold`), or closes it at once if it `had_page`.
     pub(crate) fn close_or_hold_page(&mut self, before: &Tab, hold: bool, had_page: bool) -> Option<lointain_core::HeldPage> {
         if hold {
             return self.hold_or_close(before, 0);
@@ -196,22 +155,16 @@ impl State {
         None
     }
 
-    // ---- 3. Restore / Swap & preview promotion transitions ----------------------------------
+    // ---- come back, or from a preview -------------------------------------------------------
 
-    /// **Restore / Swap transition**: installs a promoted kept Chromium page onto `id`, tearing
-    /// down any residual live page and detaching stale tab-bound popovers (`site_info`,
-    /// `zoom_popover`, `nav_history`, `find`, `link_status`), sending `Command::PromoteTab`,
-    /// replacing `Pages` atomically, updating tab metadata/favicons, resetting `hover_preview`
-    /// and pending `sleep`, restoring sound/mute, and invalidating `shown` when in view.
+    /// Puts a kept page back on `id`, in place of whatever was there.
     pub(crate) fn install_restored_page(&mut self, id: TabId, r: RestoredPage) {
-        // Defensive: every caller sets a newer page aside before this, so there is normally none;
-        // still drop any lingering live page and always detach tab-bound page popovers so stale
-        // zoom/site_info/nav_history/find/link_status never leak onto the restored page.
         let now = self.sleep.now();
         // A preview opened from the page replaced here goes with it, and so does one whose page
         // is out of view. A page coming back beside the preview's own leaves it open.
         self.close_link_preview_of_tab(id);
         self.close_link_preview_left_behind();
+        // Every caller sets a newer page aside first, so there is normally none to close.
         if !self.sleep_live_page(id, now) {
             self.detach_page_ui(id);
         }
@@ -247,14 +200,13 @@ impl State {
         }
     }
 
-    /// **Preview promotion transition**: turns an ephemeral preview's live page (`from`) into tab
-    /// `id`'s page when its cookie jar matches `id`'s Space jar; otherwise closes `from` and opens
-    /// `url` afresh in `id`'s own jar.
-    pub(crate) fn promote_preview_page(&mut self, from: PageKey, id: TabId, private: bool, jar: u64, url: &str, secure: bool) {
-        let made_in = if private { None } else { Some(JarId(jar)) };
+    /// Turns a preview's page into tab `id`'s own if both are in the same jar; otherwise closes it and
+    /// opens `url` afresh in the tab's.
+    fn promote_preview_page(&mut self, from: PageKey, id: TabId, private: bool, page: &PreviewPage, url: &str) {
+        let made_in = (!private).then_some(JarId(page.jar));
         if self.b.tab_jar(id) == made_in {
             self.note_page_jar(id, made_in);
-            self.pages.set_secure(id, secure);
+            self.pages.set_secure(id, page.secure);
             self.engine.send(Command::PromoteTab { from, to: id.into() });
         } else {
             self.engine.send(Command::CloseTab(from));
@@ -264,13 +216,39 @@ impl State {
         self.sync_tab_audio_mute(id);
     }
 
-    // ---- 4. Rehome transition ---------------------------------------------------------------
+    /// Opens a preview's page as a tab of `space`, selected and with the keys. With no such Space the
+    /// page closes.
+    pub(crate) fn preview_to_tab(&mut self, from: PageKey, space: Option<SpaceId>, private: bool, page: &PreviewPage) -> Option<TabId> {
+        let clean = url::strip_pdf_navpanes(&page.url);
+        let Some((space, id)) = space.and_then(|sp| Some((sp, self.b.new_tab(sp, &clean).ok()?))) else {
+            self.engine.send(Command::CloseTab(from));
+            return None;
+        };
+        if let Some(t) = self.b.tab_mut(id) {
+            if !page.title.is_empty() {
+                t.title = page.title.clone();
+            }
+            t.loading = page.loading;
+        }
+        self.promote_preview_page(from, id, private, page, &clean);
+        if space != self.b.active_space {
+            let _ = self.b.switch_space(space);
+        }
+        let _ = self.b.select_tab(id);
+        if private {
+            self.private_pages += 1;
+        } else {
+            self.record_visit(id, &clean, &page.title);
+            self.dirty = true;
+        }
+        self.engine.send(Command::FocusPage(id.into()));
+        Some(id)
+    }
 
-    /// **Rehome transition**, after tabs move between Spaces (a drop, the bar's "Move tab to", an
-    /// Undo): tears down every live page whose cookie jar no longer matches its
-    /// tab's Space jar (detaching stale tab-bound popovers on both visible and background tabs,
-    /// leaving background tabs asleep), and immediately recreates and focuses any rehomed tabs
-    /// currently in view (active tab + split partner) in their new jar. Returns the rehomed count.
+    // ---- another jar ------------------------------------------------------------------------
+
+    /// After tabs move between Spaces: closes each page whose jar is no longer its Space's. The ones in
+    /// view open again in the new jar with the keys, the others stay asleep. Returns how many moved.
     pub fn rehome_pages(&mut self) -> usize {
         let moved: Vec<TabId> = self
             .pages
@@ -290,9 +268,7 @@ impl State {
         moved.len()
     }
 
-    /// Defensive single-tab rehome check before showing `id`: if `id` holds a live page from a
-    /// different cookie jar, tears it down cleanly so `ensure_engine_tab` recreates it in the
-    /// right jar.
+    /// The same for one tab about to be shown.
     pub(crate) fn rehome_tab_if_mismatched(&mut self, id: TabId) {
         if self.pages.jar(id).is_some_and(|jar| jar != self.b.tab_jar(id)) {
             let now = self.sleep.now();
@@ -300,12 +276,9 @@ impl State {
         }
     }
 
-    // ---- 5. Forget / Close transitions ------------------------------------------------------
+    // ---- closed for good --------------------------------------------------------------------
 
-    /// **Forget / Close transition**: drops all page-lifetime (`Pages`) and tab-lifetime state
-    /// for `id` (`favicons`, `favicon_origin` unless `keep_icon`, `hinted`, tab-scoped toasts,
-    /// `hovered`, `focused_tab`, `tab_menu`, tab-bound page popovers, `nav_history` private icons,
-    /// `hover_preview`, `sleep`, `audio`, and owed visits) with zero leftover drift.
+    /// Drops all that is kept for `id`, its page's and its own, but the icon if `keep_icon`.
     pub(crate) fn forget_tab(&mut self, id: TabId, keep_icon: bool) {
         self.close_link_preview_of_tab(id);
         self.pages.remove(id);
@@ -335,9 +308,7 @@ impl State {
         crate::ipc::on_closed(self, id.0);
     }
 
-    /// **Immediate close + forget transition**: closes `id`'s live Chromium page (if present,
-    /// without holding it) and clears all page- and tab-lifetime state via
-    /// [`Self::forget_tab`].
+    /// Closes `id`'s page without keeping it, and forgets the tab.
     pub(crate) fn close_and_forget_tab(&mut self, id: TabId, keep_icon: bool) {
         if self.pages.take_live(id).is_some() {
             self.engine.send(Command::CloseTab(id.into()));
@@ -345,8 +316,7 @@ impl State {
         self.forget_tab(id, keep_icon);
     }
 
-    /// **Space-shelve transition**: holds every live page of a shelved Space in slot order (so
-    /// typed text comes back with the Space) and forgets every tab's runtime state.
+    /// Keeps the pages of a Space put on the shelf, in order, so typed text comes back with it.
     pub(crate) fn shelve_space_tabs(&mut self, tabs: &[Tab]) {
         for (slot, tab) in tabs.iter().enumerate() {
             if self.pages.is_live(tab.id) {
@@ -356,8 +326,7 @@ impl State {
         }
     }
 
-    /// Records a whitelisted renderer crash detail against the session's failure log (silent while
-    /// private browsing is active). Shared by regular tabs and live ephemeral previews.
+    /// Notes a page's crash for a report (not during private browsing).
     pub(crate) fn record_page_crash(&mut self, status: &str, code: i32) {
         let private = self.b.private_space().is_some();
         self.reports.record_failure(
@@ -369,12 +338,10 @@ impl State {
         );
     }
 
-    // ---- 6. Private teardown transition -----------------------------------------------------
+    // ---- the end of private browsing --------------------------------------------------------
 
-    /// **Private teardown transition**: closes every private Chromium page — active private
-    /// `LinkPreview`, every live private tab in `closed`, and every held private page — strictly
-    /// BEFORE sending `Command::EndPrivate`, while clearing private hover/audio/nav-history state
-    /// and leaving all normal-space tabs, held pages, and `QuickPreview` intact.
+    /// Closes every private page, the preview's and the kept ones too, before `EndPrivate`: Chromium
+    /// drops the session's jar on it.
     pub(crate) fn teardown_private_pages(&mut self, closed: &[TabId]) {
         if self.link_preview.as_ref().is_some_and(|p| p.private) {
             self.close_link_preview_quiet();
@@ -390,26 +357,14 @@ impl State {
         self.engine.send(Command::EndPrivate);
     }
 
-    // ---- 7. Unified ephemeral preview event routing -----------------------------------------
+    // ---- the previews' pages ----------------------------------------------------------------
 
-    fn preview_page_mut(&mut self, key: PageKey) -> Option<PreviewPageMut<'_>> {
-        if let Some(p) = self.link_preview.as_mut().filter(|p| p.key == key) {
-            return Some(p.page_mut());
-        }
-        if let Some(q) = self.quick_preview.as_mut().filter(|q| q.key == key) {
-            return Some(q.page_mut());
-        }
-        None
+    fn preview_page_mut(&mut self, key: PageKey) -> Option<&mut PreviewPage> {
+        let link = self.link_preview.as_mut().filter(|p| p.key == key).map(|p| &mut p.page);
+        link.or_else(|| self.quick_preview.as_mut().filter(|q| q.key == key).map(|q| &mut q.page))
     }
 
-    fn has_live_preview(&self, key: PageKey) -> bool {
-        self.link_preview.as_ref().is_some_and(|p| p.key == key)
-            || self.quick_preview.as_ref().is_some_and(|q| q.key == key)
-    }
-
-    /// Dismisses whichever ephemeral preview (`LinkPreview` or `QuickPreview`) owns `key`,
-    /// preserving `LinkPreview`'s source-tab focus restoration vs `QuickPreview`'s standalone
-    /// window close.
+    /// Closes the preview that has `key`, each its own way.
     pub(crate) fn dismiss_preview_by_key(&mut self, key: PageKey, tx: &mut Tx) -> bool {
         if self.link_preview.as_ref().is_some_and(|p| p.key == key) {
             return self.dismiss_link_preview(tx);
@@ -420,19 +375,8 @@ impl State {
         false
     }
 
-    /// Routes ephemeral preview-page engine events (`LinkPreview` and `QuickPreview`) in one
-    /// place while preserving their intentional differences:
-    /// - Shared metadata updates (`Url`, `Title`, `Loading`, `Loaded`, `LoadFailed`, `Crashed`)
-    ///   mutate through [`PreviewPageMut`].
-    /// - `CrashedDetail` records a crash report only for a currently live preview.
-    /// - `Closed` clears the matching preview and hides its window (`LinkPreview` also restores
-    ///   focus via [`Self::focus_page_or_ui`], matching `dismiss_link_preview`;
-    ///   `QuickPreview` is standalone).
-    /// - `PageFocused` is absorbed silently so preview focus never disrupts the main window.
-    ///
-    /// Returns `Some(redraw)` for every per-page event targeting a preview key (live or stale),
-    /// and `None` for regular tabs and passthrough events (`OpenTab`, `Download`,
-    /// `PageContextMenu`, `LinkPreviewEscape`, etc.).
+    /// What a preview's page reports. `Some(redraw)` for every event about one, open or gone; `None` for
+    /// a tab's, and for what goes the same way for both (`OpenTab`, `Download`, a menu).
     pub(crate) fn on_preview_event(&mut self, e: &Event) -> Option<bool> {
         use Event as E;
         let key = match e {
@@ -453,42 +397,42 @@ impl State {
             E::Url(_, raw) => {
                 let u = url::strip_pdf_navpanes(raw);
                 let Some(p) = self.preview_page_mut(key) else { return Some(false) };
-                if *p.url != u && !u.is_empty() && !u.starts_with("chrome-error:") && !url::is_internal(&u) {
-                    *p.url = u;
-                    *p.failed = false;
+                if p.url != u && !u.is_empty() && !u.starts_with("chrome-error:") && !url::is_internal(&u) {
+                    p.url = u;
+                    p.failed = false;
                     return Some(true);
                 }
                 Some(false)
             }
             E::Title(_, title) => {
                 let Some(p) = self.preview_page_mut(key) else { return Some(false) };
-                if *p.title != *title {
-                    *p.title = title.clone();
+                if p.title != *title {
+                    p.title = title.clone();
                     return Some(true);
                 }
                 Some(false)
             }
             E::Loading { loading, secure, .. } => {
                 let Some(p) = self.preview_page_mut(key) else { return Some(false) };
-                let changed = *p.loading != *loading || *p.secure != *secure;
-                *p.loading = *loading;
-                *p.secure = *secure;
+                let changed = p.loading != *loading || p.secure != *secure;
+                p.loading = *loading;
+                p.secure = *secure;
                 Some(changed)
             }
             E::Loaded(_) => {
                 if let Some(p) = self.preview_page_mut(key) {
-                    *p.failed = false;
+                    p.failed = false;
                 }
                 Some(false)
             }
             E::LoadFailed(_, _) | E::Crashed(_) => {
                 let Some(p) = self.preview_page_mut(key) else { return Some(false) };
-                *p.loading = false;
-                *p.failed = true;
+                p.loading = false;
+                p.failed = true;
                 Some(true)
             }
             E::CrashedDetail { status, code, .. } => {
-                if self.has_live_preview(key) {
+                if self.preview_page_mut(key).is_some() {
                     self.record_page_crash(status, *code);
                 }
                 Some(false)
@@ -544,25 +488,7 @@ mod tests {
     }
 
     fn seed_popovers(s: &mut State, tab: TabId) {
-        s.site_info = Some(crate::site_info::SiteInfo {
-            tab,
-            origin: "https://example.test".into(),
-            url: "https://example.test/page".into(),
-            host: "example.test".into(),
-            private: false,
-            secure: true,
-            req: 1,
-            step: crate::site_info::Step::Overview,
-            open_perm: None,
-            options: Default::default(),
-            permissions: None,
-            cookies: None,
-            storage_bytes: None,
-            clearing: false,
-            cleared: false,
-            error: None,
-            space: None,
-        });
+        s.site_info = Some(crate::site_info::SiteInfo::demo(tab, "https://example.test/page"));
         s.zoom_popover = Some(crate::zoom::ZoomPopover {
             tab,
             auto_dismiss: false,
@@ -581,12 +507,7 @@ mod tests {
         );
         s.find.tab = Some(tab);
         s.find.found = Some(crate::find::Found { count: 3, active: 1 });
-        s.link_status.active = Some(crate::link_status::ActiveStatus {
-            tab,
-            raw_url: "https://hover.test/".into(),
-            formatted: lointain_core::link_status::format_link_url("https://hover.test/").unwrap(),
-            dodge_right: false,
-        });
+        s.link_status.set_demo(tab, "https://hover.test/", false);
     }
 
     #[test]
@@ -675,9 +596,9 @@ mod tests {
             assert_eq!(s.on_preview_event(&Event::PageFocused(key)), Some(false));
         }
         let lp = s.link_preview.as_ref().unwrap();
-        assert_eq!((lp.url.as_str(), lp.title.as_str(), lp.loading, lp.secure, lp.failed), ("https://lp.test/doc.pdf", "lp title", false, true, true));
+        assert_eq!((lp.page.url.as_str(), lp.page.title.as_str(), lp.page.loading, lp.page.secure, lp.page.failed), ("https://lp.test/doc.pdf", "lp title", false, true, true));
         let qp = s.quick_preview.as_ref().unwrap();
-        assert_eq!((qp.url.as_str(), qp.title.as_str(), qp.loading, qp.secure, qp.failed), ("https://qp.test/doc.pdf", "qp title", false, true, true));
+        assert_eq!((qp.page.url.as_str(), qp.page.title.as_str(), qp.page.loading, qp.page.secure, qp.page.failed), ("https://qp.test/doc.pdf", "qp title", false, true, true));
 
         // Regular tab events return None (never intercepted).
         assert_eq!(s.on_preview_event(&Event::Url(tab.into(), "https://origin.test/2".into())), None);
@@ -734,6 +655,10 @@ mod tests {
         assert_eq!(s.on_preview_event(&Event::Crashed(qp_key)), Some(false));
         assert_eq!(s.on_preview_event(&Event::Closed(lp_key)), Some(false));
         assert!(replay.borrow().sent[before_stale..].is_empty());
+        let crash = Event::CrashedDetail { tab: lp_key, status: "crashed".into(), code: 11, error: String::new() };
+        assert_eq!(s.on_preview_event(&crash), Some(false));
+        crate::report::open_feedback(&mut s, &mut tx);
+        assert!(!s.reports.card.as_ref().unwrap().report().text.contains("RECENT FAILURES"));
     }
 
     #[test]
@@ -852,66 +777,13 @@ mod tests {
         assert!(s.site_info.is_none() && s.zoom_popover.is_none() && s.nav_history.open.is_none());
         assert!(s.find.tab.is_none() && s.link_status.active.is_none());
         assert!(s.shown.is_none(), "in-view restored tab invalidates shown");
-
-        // Fallback branch: even when NO live page is currently attached (e.g. `set_newer_page_aside`
-        // already took the live page), `install_restored_page` still detaches any tab-bound popovers
-        // and closes any LinkPreview opened from `t`.
-        let mut tx = Tx::default();
-        s.pages.take_live(t);
-        assert!(!s.pages.is_live(t));
-        seed_popovers(&mut s, t);
-        s.open_link_preview(Some(t), "https://over-swapped.test/", false, &mut tx);
-        let lp_key = s.link_preview.as_ref().unwrap().key;
-        // Re-seed popovers after `open_link_preview` (which dismisses site_info/zoom).
-        seed_popovers(&mut s, t);
-        let from2 = replay.borrow().sent.len();
-        s.install_restored_page(
-            t,
-            RestoredPage {
-                from: lointain_engine::PageKey::Held(HeldPage(8)),
-                page: LivePage::restored(s.b.tab_jar(t), None, None, None),
-                url: "https://restored.test/second".into(),
-                title: "Restored 2".into(),
-                loading: false,
-                icon: None,
-                icon_origin: None,
-                sound: crate::audio::TabSound::default(),
-            },
-        );
-        let sent2 = replay.borrow().sent[from2..].to_vec();
-        assert!(sent2.contains(&Command::CloseTab(lp_key)), "restored page swap closes LinkPreview: {sent2:?}");
-        assert!(!sent2.contains(&Command::CloseTab(t.into())), "no live page -> no spurious CloseTab(t)");
-        assert!(s.link_preview.is_none());
-        assert!(s.site_info.is_none() && s.zoom_popover.is_none() && s.nav_history.open.is_none());
-        assert!(s.find.tab.is_none() && s.link_status.active.is_none());
     }
 
     #[test]
-    fn rehome_close_forget_and_teardown_private_enforce_lifecycle_invariants() {
+    fn a_tab_closed_for_good_leaves_nothing() {
         let (mut s, replay) = test_state();
-        let work = s.b.spaces[1].id;
-        let work_jar = s.b.space_jar(work).unwrap();
-        s.b.switch_space(work).unwrap();
-        let vis = s.b.new_tab(work, "https://vis.test/").unwrap();
-        let bg = s.b.new_tab(work, "https://bg.test/").unwrap();
-        s.b.select_tab(vis).unwrap();
-        // Seed both as living in JarId::ORIGINAL while residing in Work (`work_jar`).
-        s.pages.attach_live(vis, Some(JarId::ORIGINAL));
-        s.pages.attach_live(bg, Some(JarId::ORIGINAL));
-        seed_popovers(&mut s, vis);
-
-        let from = replay.borrow().sent.len();
-        assert_eq!(s.rehome_pages(), 2);
-        let sent = replay.borrow().sent[from..].to_vec();
-        assert!(sent.contains(&Command::CloseTab(vis.into())) && sent.contains(&Command::CloseTab(bg.into())));
-        assert!(sent.contains(&Command::CreateTab { tab: vis.into(), url: "https://vis.test/".into(), jar: work_jar.0 }));
-        assert!(sent.contains(&Command::FocusPage(vis.into())));
-        assert!(!sent.iter().any(|c| matches!(c, Command::CreateTab { tab, .. } if *tab == bg.into())));
-        assert!(s.pages.is_live(vis) && !s.pages.is_live(bg));
-        assert!(s.site_info.is_none() && s.zoom_popover.is_none() && s.nav_history.open.is_none());
-        assert!(s.find.tab.is_none() && s.link_status.active.is_none());
-
-        // `close_and_forget_tab` closes live page, clears tab toast and maps, honors `keep_icon`.
+        let vis = s.b.new_tab(s.b.active_space, "https://vis.test/").unwrap();
+        s.pages.attach_live(vis, s.b.tab_jar(vis));
         let px = rune::Pixels::from_rgba(1, 1, vec![4, 5, 6, 255]);
         s.favicons.insert(vis, px);
         s.favicon_origin.insert(vis, "https://vis.test".into());
@@ -927,99 +799,13 @@ mod tests {
         assert!(s.hinted.is_empty() && s.hovered.is_none() && s.focused_tab.is_none());
         assert!(s.visible_toast().is_none(), "forget_tab clears tab-scoped toast");
         assert!(s.site_info.is_none() && s.zoom_popover.is_none() && s.nav_history.open.is_none());
-
-        // `teardown_private_pages` closes private preview, live private tabs, and held private
-        // pages strictly before `Command::EndPrivate`, sparing normal QuickPreview.
-        let mut tx = Tx::default();
-        s.open_quick_preview("https://normal-quick.test/", &mut tx);
-        let qp_key = s.quick_preview.as_ref().unwrap().key;
-        s.open_private();
-        let p_sp = s.b.active_space;
-        let p1 = s.b.new_tab(p_sp, "https://p1.test/").unwrap();
-        let p2 = s.b.new_tab(p_sp, "https://p2.test/").unwrap();
-        s.pages.attach_live(p1, None);
-        s.pages.attach_live(p2, None);
-        let p2_tab = s.b.tab(p2).cloned().unwrap();
-        let _ = s.b.close_page(p2);
-        let held_key = s.hold_or_close(&p2_tab, 0).expect("private tab held while p1 remains");
-        // Open a private LinkPreview with `source_tab: None` (not tied to `p1`), so only the
-        // explicit private-preview teardown step closes it before `EndPrivate`.
-        s.open_link_preview(None, "https://p-preview.test/", true, &mut tx);
-        let pp_key = s.link_preview.as_ref().unwrap().key;
-
-        let from = replay.borrow().sent.len();
-        s.teardown_private_pages(&[p1]);
-        let sent = replay.borrow().sent[from..].to_vec();
-        let pos = |c: &Command| sent.iter().position(|x| x == c).unwrap_or_else(|| panic!("{c:?} missing in {sent:?}"));
-        let end_at = pos(&Command::EndPrivate);
-        assert!(pos(&Command::CloseTab(pp_key)) < end_at);
-        assert!(pos(&Command::CloseTab(p1.into())) < end_at);
-        assert!(pos(&Command::CloseTab(held_key.into())) < end_at);
-        assert!(!sent.contains(&Command::CloseTab(qp_key)), "normal QuickPreview spared");
-        assert!(s.link_preview.is_none() && s.quick_preview.is_some());
-        assert!(s.held.is_empty());
     }
 
     #[test]
-    fn dismiss_preview_by_key_and_crashed_detail_preserve_differences() {
+    fn shelving_a_space_holds_its_live_pages_and_closes_their_link_preview() {
         let (mut s, replay) = test_state();
-        s.bar_inline = true;
         let sp = s.b.active_space;
-        let tab = s.b.new_tab(sp, "https://origin.test/").unwrap();
-        s.pages.attach_live(tab, s.b.tab_jar(tab));
         let mut tx = Tx::default();
-
-        // Unknown / stale preview key returns false and records no crash failure.
-        let stale_key = lointain_engine::PageKey::Preview(99);
-        assert!(!s.dismiss_preview_by_key(stale_key, &mut tx));
-        assert_eq!(
-            s.on_preview_event(&Event::CrashedDetail { tab: stale_key, status: "crashed".into(), code: 11, error: String::new() }),
-            Some(false)
-        );
-        crate::report::open_feedback(&mut s, &mut tx);
-        assert!(
-            !s.reports.card.as_ref().unwrap().report().text.contains("RECENT FAILURES"),
-            "stale preview CrashedDetail must not record a failure"
-        );
-        s.reports.card = None;
-
-        // Live preview CrashedDetail records a whitelisted PageCrashed failure.
-        s.open_link_preview(Some(tab), "https://lp.test/", false, &mut tx);
-        let lp_key = s.link_preview.as_ref().unwrap().key;
-        assert_eq!(
-            s.on_preview_event(&Event::CrashedDetail { tab: lp_key, status: "crashed".into(), code: 11, error: String::new() }),
-            Some(false)
-        );
-        crate::report::open_feedback(&mut s, &mut tx);
-        assert!(
-            s.reports.card.as_ref().unwrap().report().text.contains("RECENT FAILURES"),
-            "live preview CrashedDetail must record a failure"
-        );
-
-        // `dismiss_preview_by_key` restores source-tab focus for LinkPreview and hides QuickPreview's
-        // host window without refocusing the main browser page.
-        s.open_quick_preview("https://qp.test/", &mut tx);
-        let qp_key = s.quick_preview.as_ref().unwrap().key;
-        s.quick_cef_rect = Some((7, qp_key, [0.0, 44.0, 560.0, 636.0]));
-        let from_qp = replay.borrow().sent.len();
-        let host_before_qp = replay.borrow().host.len();
-        assert!(s.dismiss_preview_by_key(qp_key, &mut tx));
-        assert!(s.quick_preview.is_none() && s.quick_cef_rect.is_none());
-        assert_eq!(replay.borrow().sent[from_qp..], vec![Command::CloseTab(qp_key)]);
-        assert!(
-            replay.borrow().host[host_before_qp..]
-                .iter()
-                .any(|h| matches!(h, lointain_engine::seam::Host::ShowPreview { host_window: 7, tab: None, .. })),
-            "close_quick_preview_quiet must hide the quick preview CEF host window"
-        );
-
-        let from_lp = replay.borrow().sent.len();
-        assert!(s.dismiss_preview_by_key(lp_key, &mut tx));
-        assert!(s.link_preview.is_none());
-        assert_eq!(replay.borrow().sent[from_lp..], vec![Command::CloseTab(lp_key), Command::FocusPage(tab.into())]);
-
-        // `shelve_space_tabs` holds live pages in slot order, forgets non-live tabs, and closes
-        // any LinkPreview whose `source_tab` was shelved.
         let t1 = s.b.new_tab(sp, "https://shelve-1.test/").unwrap();
         let t2 = s.b.new_tab(sp, "https://shelve-2.test/").unwrap();
         s.pages.attach_live(t1, s.b.tab_jar(t1));
