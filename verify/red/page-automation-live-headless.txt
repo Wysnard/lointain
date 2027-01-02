@@ -1,26 +1,26 @@
 # made by 100x verify mutate
-# command: sh verify/cargo-test.sh -q -p lointain --features tooling --test engine_replay -- page_automation::live_ page_automation::headless_ page_automation::drift_ page_automation::depth_headless_ page_automation::depth_shared_
-# defect: crates/app/src/ipc.rs:1527 edit: live Goto stops rejecting nonexistent explicit tab id
+# command: sh verify/cargo-test.sh -q -p lointain --features tooling --test engine_replay -- page_automation::
+# defect: crates/app/src/ipc.rs:1537 edit: live Goto stops rejecting nonexistent explicit tab id
 # exit: 101
-# digest: 7d47b67b2e072ea4
-FAIL  page-automation-live-headless. a planted defect made the check fail at crates/app/src/ipc.rs:1527: edit: live Goto stops rejecting nonexistent explicit tab id (exit 101)
-running 34 tests
-..rune: `poll` blocked 15 ms (CPU 0 ms) on the main thread: move IO off it with `rune::Latest` or a thread. (debug builds only; RUNE_PERF_WARN=0 silences)
- 2/34
-page_automation::drift_06_goto_nonexistent_explicit_tab --- FAILED
-...............................
+# digest: 718747dd85b90ac3
+FAIL  page-automation-live-headless. a planted defect made the check fail at crates/app/src/ipc.rs:1537: edit: live Goto stops rejecting nonexistent explicit tab id (exit 101)
+running 41 tests
+....................rune: unkeyed sibling shift under "inline-root/agent-layer/agent-laid/agent-card/agent-held/agent-face-card/#0/#1/agent-scroll" (2 -> 1 unkeyed children; reused "inline-root/agent-layer/agent-laid/agent-card/agent-held/agent-face-card/#0/#1/agent-scroll/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
+................... 39/41
+page_automation::what_cannot_be_done_is_refused_in_both_and_sends_nothing --- FAILED
+.
 failures:
 
----- page_automation::drift_06_goto_nonexistent_explicit_tab stdout ----
+---- page_automation::what_cannot_be_done_is_refused_in_both_and_sends_nothing stdout ----
 
-thread 'page_automation::drift_06_goto_nonexistent_explicit_tab' (59724534) panicked at crates/app/tests/engine_replay/page_automation.rs:1256:10:
-called `Result::unwrap()` on an `Err` value: Empty
+thread 'page_automation::what_cannot_be_done_is_refused_in_both_and_sends_nothing' (62338714) panicked at crates/app/tests/engine_replay/page_automation.rs:80:9:
+no answer to Goto { tab: Some(999), url: "https://a.example/", timeout_ms: 10000 }: Chromium was asked something the test does not answer, or nothing
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
-    page_automation::drift_06_goto_nonexistent_explicit_tab
+    page_automation::what_cannot_be_done_is_refused_in_both_and_sends_nothing
 
-test result: FAILED. 33 passed; 1 failed; 0 ignored; 0 measured; 283 filtered out; finished in 3.79s
+test result: FAILED. 40 passed; 1 failed; 0 ignored; 0 measured; 265 filtered out; finished in 6.89s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

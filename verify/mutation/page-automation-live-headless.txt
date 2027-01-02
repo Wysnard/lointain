@@ -1,11 +1,11 @@
-$ sh verify/cargo-test.sh -q -p lointain --features tooling --test engine_replay -- page_automation::live_ page_automation::headless_ page_automation::drift_ page_automation::depth_headless_ page_automation::depth_shared_
+$ sh verify/cargo-test.sh -q -p lointain --features tooling --test engine_replay -- page_automation::
 mutate page-automation-live-headless
 files crates/app/src/ipc.rs, crates/app/src/state/events.rs, crates/app/src/page_lifecycle.rs, crates/app/src/cli.rs
-planted 28 edits from the list you wrote.
-killed    28. The check failed on a planted defect.
+planted 45 edits from the list you wrote.
+killed    45. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     28 of 28 caught of the defects that ran, 100%.
+score     45 of 45 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,31 +13,48 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/ipc.rs:1527  edit: live Goto stops rejecting nonexistent explicit tab id. exit 101
-  killed    crates/app/src/ipc.rs:1550  edit: live Goto lointain://settings falls into GotoWait instead of replying synchronously. exit 101
-  killed    crates/app/src/ipc.rs:1026  edit: live superseded_url ignores s.pending and lets O->A->B fail B. exit 101
-  killed    crates/app/src/ipc.rs:2268  edit: live target_engine_tab stops rejecting native lointain:// tabs. exit 101
-  killed    crates/app/src/state/events.rs:152  edit: live State::on_engine stops forwarding Event::Loading to ipc. exit 101
-  killed    crates/app/src/state/events.rs:478  edit: live State::on_engine stops forwarding LoadFailed to ipc. exit 101
-  killed    crates/app/src/state/events.rs:486  edit: live State::on_engine stops forwarding LoadFailedDetail to ipc. exit 101
-  killed    crates/app/src/state/events.rs:425  edit: live State::on_engine stops forwarding Crashed to ipc. exit 101
-  killed    crates/app/src/page_lifecycle.rs:335  edit: live State::forget_tab stops failing person ops on tab close. exit 101
-  killed    crates/app/src/cli.rs:1337  edit: HeadlessWorld::drain_into drops Event::Url redirect updates. exit 101
-  killed    crates/app/src/cli.rs:1374  edit: HeadlessWorld::drain_into drops Event::OpenTab (Drift 18). exit 101
-  killed    crates/app/src/cli.rs:1395  edit: HeadlessWorld::drain_into drops LoadFailedDetail (Drift 19). exit 101
-  killed    crates/app/src/cli.rs:1405  edit: HeadlessWorld::drain_into drops Crashed (Drift 19). exit 101
-  killed    crates/app/src/cli.rs:1419  edit: HeadlessWorld::drain_into drops Closed (Drift 19). exit 101
-  killed    crates/app/src/cli.rs:1596  edit: HeadlessWorld::navigate_existing drops Command::Navigate. exit 101
-  killed    crates/app/src/cli.rs:1706  edit: HeadlessWorld Focus accepts nonexistent tab id. exit 101
-  killed    crates/app/src/cli.rs:1719  edit: HeadlessWorld Close fails to send Command::CloseTab. exit 101
-  killed    crates/app/src/cli.rs:1685  edit: HeadlessWorld Open silently drops private=true (Drift 15). exit 101
-  killed    crates/app/src/cli.rs:1585  edit: HeadlessWorld validate_space silently ignores unknown space (Drift 14). exit 101
-  killed    crates/app/src/cli.rs:1652  edit: HeadlessWorld page_tab stops rejecting native lointain:// tabs (Drift 17). exit 101
-  killed    crates/app/src/page_lifecycle.rs:139  edit: live State::sleep_live_page stops failing in-flight ops with retry hint (F4). exit 101
-  killed    crates/app/src/ipc.rs:2273  edit: live target_engine_tab stops refusing page ops on already-crashed tab (F2). exit 101
-  killed    crates/app/src/cli.rs:1653  edit: HeadlessWorld page_tab stops refusing page ops on already-crashed tab (F2). exit 101
-  killed    crates/app/src/state/events.rs:483  edit: live LoadFailedDetail skips stale-failure check and fails active goto B (F5). exit 101
-  killed    crates/app/src/cli.rs:1576  edit: HeadlessWorld tab_info drops crashed flag (R2 F7). exit 101
-  killed    crates/app/src/ipc.rs:905  edit: live start_page_op_raw ignores WithTimeout override (R2 F2). exit 101
-  killed    crates/app/src/cli.rs:1669  edit: headless respond drops WithTimeout override (R2 F2). exit 101
-  killed    crates/app/src/cli.rs:1592  edit: headless navigate_existing overwrites committed URL before load finishes (R2 F10). exit 101
+  killed    crates/app/src/ipc.rs:1537  edit: live Goto stops rejecting nonexistent explicit tab id. exit 101
+  killed    crates/app/src/ipc.rs:1560  edit: live Goto lointain://settings falls into GotoWait instead of replying synchronously. exit 101
+  killed    crates/app/src/ipc.rs:1156  edit: live superseded_url ignores s.pending and lets O->A->B fail B. exit 101
+  killed    crates/app/src/ipc.rs:2274  edit: live target_engine_tab stops rejecting native lointain:// tabs. exit 101
+  killed    crates/app/src/state/events.rs:156  edit: live State::on_engine stops forwarding Event::Loading to ipc. exit 101
+  killed    crates/app/src/state/events.rs:479  edit: live State::on_engine stops forwarding LoadFailed to ipc. exit 101
+  killed    crates/app/src/state/events.rs:487  edit: live State::on_engine stops forwarding LoadFailedDetail to ipc. exit 101
+  killed    crates/app/src/state/events.rs:426  edit: live State::on_engine stops forwarding Crashed to ipc. exit 101
+  killed    crates/app/src/page_lifecycle.rs:309  edit: live State::forget_tab stops failing person ops on tab close. exit 101
+  killed    crates/app/src/cli.rs:1358  edit: HeadlessWorld::drain drops Event::Url redirect updates. exit 101
+  killed    crates/app/src/cli.rs:1340  edit: HeadlessWorld::drain drops Event::OpenTab. exit 101
+  killed    crates/app/src/cli.rs:1284  edit: HeadlessWorld::drain drops LoadFailedDetail. exit 101
+  killed    crates/app/src/cli.rs:1285  edit: HeadlessWorld::drain drops Crashed. exit 101
+  killed    crates/app/src/cli.rs:1286  edit: HeadlessWorld::drain drops Closed. exit 101
+  killed    crates/app/src/cli.rs:1511  edit: HeadlessWorld::navigate_existing drops Command::Navigate. exit 101
+  killed    crates/app/src/cli.rs:1621  edit: HeadlessWorld Focus accepts nonexistent tab id. exit 101
+  killed    crates/app/src/cli.rs:1634  edit: HeadlessWorld Close fails to send Command::CloseTab. exit 101
+  killed    crates/app/src/cli.rs:1600  edit: HeadlessWorld Open silently drops private=true. exit 101
+  killed    crates/app/src/cli.rs:1500  edit: HeadlessWorld validate_space silently ignores unknown space. exit 101
+  killed    crates/app/src/cli.rs:1567  edit: HeadlessWorld page_tab stops rejecting native lointain:// tabs. exit 101
+  killed    crates/app/src/page_lifecycle.rs:105  edit: live State::sleep_live_page stops failing in-flight ops with retry hint. exit 101
+  killed    crates/app/src/ipc.rs:2279  edit: live target_engine_tab stops refusing page ops on already-crashed tab. exit 101
+  killed    crates/app/src/cli.rs:1568  edit: HeadlessWorld page_tab stops refusing page ops on already-crashed tab. exit 101
+  killed    crates/app/src/state/events.rs:484  edit: live LoadFailedDetail skips stale-failure check and fails active goto B. exit 101
+  killed    crates/app/src/cli.rs:1491  edit: HeadlessWorld tab_info drops crashed flag. exit 101
+  killed    crates/app/src/ipc.rs:1009  edit: live start_page_op_raw ignores WithTimeout override. exit 101
+  killed    crates/app/src/cli.rs:1584  edit: headless respond drops WithTimeout override. exit 101
+  killed    crates/app/src/cli.rs:1507  edit: headless navigate_existing overwrites committed URL before load finishes (R2 F10). exit 101
+  killed    crates/app/src/ipc.rs:1364  edit: a command that waits never wakes an idle app. exit 101
+  killed    crates/app/src/cli.rs:1445  edit: hidden: a page that fails as its title settles is said to have loaded. exit 101
+  killed    crates/app/src/cli.rs:1339  edit: hidden: a private link opens a tab that is not private. exit 101
+  killed    crates/app/src/cli.rs:1326  edit: hidden: closing the last tab in the row leaves none active. exit 101
+  killed    crates/app/src/cli.rs:1281  edit: hidden: what Chromium refuses counts as done, and Enter follows text that never went in. exit 101
+  killed    crates/app/src/ipc.rs:1097  edit: each answer of Chromium's gives a command its whole time again. exit 101
+  killed    crates/app/src/ipc.rs:1575  edit: a plain wait needs a page. exit 101
+  killed    crates/app/src/cli.rs:1643  edit: hidden: a plain wait needs a page. exit 101
+  killed    crates/app/src/cli.rs:1404  edit: hidden: of what Chromium says in one breath only the first is heard. exit 101
+  killed    crates/app/src/state/events.rs:620  edit: a page asked for again in other capitals never says that it is down. exit 101
+  killed    crates/app/src/cli.rs:1511  edit: hidden: a PDF is asked for at another address. exit 101
+  killed    crates/app/src/cli.rs:1499  edit: hidden: its own Space is not found. exit 101
+  killed    crates/app/src/ipc.rs:1840  edit: live: shutdown says that it does not quit. exit 101
+  killed    crates/app/src/cli.rs:1435  edit: hidden: a page that crashes as its title settles, and loads again, is said to have loaded. exit 101
+  killed    crates/app/src/cli.rs:1434  edit: hidden: a tab that failed and closed as its title settled is said to have failed. exit 101
+  killed    crates/app/src/cli.rs:1454  edit: hidden: a page that says no address keeps the one before. exit 101
+  killed    crates/app/src/cli.rs:1609  edit: hidden: a tab opened behind is not the active one, with no window to find it in. exit 101

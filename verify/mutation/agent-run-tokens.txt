@@ -21,21 +21,21 @@ every defect
   killed    crates/core/src/agent_run.rs:236  edit: an Undo brings back a run with no token, still going. exit 101
   killed    crates/core/src/agent_run.rs:99  edit: Debug prints tokens. exit 101
   killed    crates/core/src/agent_run.rs:36  edit: an agent opens Lointain's and Chromium's own pages. exit 101
-  killed    crates/core/src/agent_policy.rs:191  edit: page commands reach any tab with a good token. exit 101
-  killed    crates/core/src/agent_policy.rs:190  edit: the refusal says which part was wrong. exit 101
-  killed    crates/app/src/ipc.rs:868  edit: a page step in flight outlives its run. exit 101
-  killed    crates/app/src/ipc.rs:750  edit: the run's tag stays for the person's next command. exit 101
-  killed    crates/core/src/agent_policy.rs:324  edit: folders open takes an agent to any address. exit 101
+  killed    crates/core/src/agent_policy.rs:169  edit: page commands reach any tab with a good token. exit 101
+  killed    crates/core/src/agent_policy.rs:168  edit: the refusal says which part was wrong. exit 101
+  killed    crates/app/src/ipc.rs:858  edit: a page step in flight outlives its run. exit 101
+  killed    crates/app/src/ipc.rs:748  edit: the run's tag stays for the person's next command. exit 101
+  killed    crates/core/src/agent_policy.rs:301  edit: folders open takes an agent to any address. exit 101
   killed    crates/app/src/ipc.rs:92  edit: every run gets the same token. exit 101
-  killed    crates/app/src/ipc.rs:2224  edit: an agent run starts in private browsing. exit 101
-  killed    crates/app/src/state/events.rs:302  edit: a tab the agent's page opened is out of its reach. exit 101
-  killed    crates/app/src/state/events.rs:290  edit: what the person opens from the agent's page goes to the agent. exit 101
+  killed    crates/app/src/ipc.rs:2070  edit: an agent run starts in private browsing. exit 101
+  killed    crates/app/src/state/events.rs:303  edit: a tab the agent's page opened is out of its reach. exit 101
+  killed    crates/app/src/state/events.rs:291  edit: what the person opens from the agent's page goes to the agent. exit 101
   killed    crates/app/src/sleep.rs:577  edit: the awake limit puts a running agent's tab to sleep. exit 101
   killed    crates/app/src/sleep.rs:297  edit: the timer puts a running agent's tab to sleep. exit 101
   killed    crates/core/src/model/archive.rs:605  edit: a run comes back from the shelf still going. exit 101
   killed    crates/core/src/cli.rs:30  edit: a parsed command prints its token. exit 101
   killed    crates/core/src/cli.rs:506  edit: a person's command runs with a token from the environment. exit 101
-  killed    crates/app/src/ipc.rs:2164  edit: a run's token in its last sentence is shown and saved. exit 101
+  killed    crates/app/src/ipc.rs:2010  edit: a run's token in its last sentence is shown and saved. exit 101
   killed    crates/app/src/agent_rows.rs:361  edit: a run's token in its step is shown. exit 101
   killed    crates/app/src/agent_rows.rs:377  edit: a run's token in its question is shown. exit 101
   killed    crates/app/src/agent_rows.rs:378  edit: a run's token on an answer's button is shown. exit 101

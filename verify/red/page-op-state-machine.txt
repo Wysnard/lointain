@@ -1,25 +1,25 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-core --lib page_op::
-# defect: crates/core/src/page_op.rs:672 edit: Type+submit ignores failed Input.insertText and still dispatches Enter
+# defect: crates/core/src/page_op.rs:477 edit: Type+submit ignores failed Input.insertText and still dispatches Enter
 # exit: 101
-# digest: c1327b9de93d647b
-FAIL  page-op-state-machine. a planted defect made the check fail at crates/core/src/page_op.rs:672: edit: Type+submit ignores failed Input.insertText and still dispatches Enter (exit 101)
-running 9 tests
-........ 8/9
-page_op::tests::type_readback_tag_normalization_and_submit_fail_closed_on_insert_error --- FAILED
+# digest: 814f172dc7aa5288
+FAIL  page-op-state-machine. a planted defect made the check fail at crates/core/src/page_op.rs:477: edit: Type+submit ignores failed Input.insertText and still dispatches Enter (exit 101)
+running 16 tests
+............... 15/16
+page_op::tests::a_refused_step_ends_the_command_and_sends_nothing_more --- FAILED
 
 failures:
 
----- page_op::tests::type_readback_tag_normalization_and_submit_fail_closed_on_insert_error stdout ----
+---- page_op::tests::a_refused_step_ends_the_command_and_sends_nothing_more stdout ----
 
-thread 'page_op::tests::type_readback_tag_normalization_and_submit_fail_closed_on_insert_error' (61150320) panicked at crates/core/src/page_op.rs:1113:9:
-assertion failed: op.is_none()
+thread 'page_op::tests::a_refused_step_ends_the_command_and_sends_nothing_more' (62429449) panicked at crates/core/src/page_op.rs:738:13:
+assertion failed: self.op.is_none()
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
-    page_op::tests::type_readback_tag_normalization_and_submit_fail_closed_on_insert_error
+    page_op::tests::a_refused_step_ends_the_command_and_sends_nothing_more
 
-test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 467 filtered out; finished in 0.00s
+test result: FAILED. 15 passed; 1 failed; 0 ignored; 0 measured; 467 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

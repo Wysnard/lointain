@@ -549,7 +549,7 @@ impl AgentCommand {
 }
 
 /// What holds a bar task's `Click` or `Type` to its page before each step (the mouse, the text, Enter):
-/// the address it was weighed at, or had when a typing that is not weighed came in, and that whoever
+/// the address it was weighed at, or the `origin_pin` of a typing that is not weighed, and that whoever
 /// asked still waits.
 struct ActionGuard {
     cmd: AgentCommand,
@@ -1327,7 +1327,8 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
         };
         if now >= deadline {
             match stage {
-                // Nobody was there to answer for a day: not `looked_at`, a held link does not count as read.
+                // Only if the question did not end by itself 5 s ago: its own time up is a refusal like a no, and a
+                // link's counts as read.
                 Stage::HeldEgress { .. } => cmd.refuse(lointain_core::cli::PAGE_TIMEOUT),
                 _ => cmd.refuse_press(s, lointain_core::cli::PAGE_TIMEOUT),
             }
