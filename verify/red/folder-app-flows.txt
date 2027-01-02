@@ -1,18 +1,19 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --test ui_flows -- folders:: && sh verify/cargo-test.sh -q -p lointain --test whole_app -- an_agent_run
-# defect: crates/app/src/state/folders.rs:650 edit: the pages of a folder let go stay open
+# defect: crates/app/src/state/folders.rs:698 edit: the pages of a folder let go stay open
 # exit: 101
-# digest: b7a3c5ad652b4e59
-FAIL  folder-app-flows. a planted defect made the check fail at crates/app/src/state/folders.rs:650: edit: the pages of a folder let go stay open (exit 101)
+# digest: 4030c3cb32db4fdd
+FAIL  folder-app-flows. a planted defect made the check fail at crates/app/src/state/folders.rs:698: edit: the pages of a folder let go stay open (exit 101)
 running 24 tests
-....... 7/24
+......... 9/24
 folders::an_agents_folder_shows_its_mark_and_is_kept_or_let_go_from_its_menu --- FAILED
-................
+...........rune: paint keep (scroll): inline-root/main-layer/sidebar-slot/sidebar/space-pane-area/space-of-1/space-pane/sidebar-scroll/regular-folders/folder-block-9/folder-children-9/tab-cell-8/tab-8/#0/#0 would have copied what differs: instances, drawn rects, inh cold, atlas pages (set RUNE_PAINT_KEEP_STRICT=1 to panic)
+...
 failures:
 
 ---- folders::an_agents_folder_shows_its_mark_and_is_kept_or_let_go_from_its_menu stdout ----
 
-thread 'folders::an_agents_folder_shows_its_mark_and_is_kept_or_let_go_from_its_menu' (4568088) panicked at crates/app/tests/ui_flows/folders.rs:155:9:
+thread 'folders::an_agents_folder_shows_its_mark_and_is_kept_or_let_go_from_its_menu' (62941129) panicked at crates/app/tests/ui_flows/folders.rs:155:9:
 the page of TabId(8) closes; sent [SetColorScheme(None), ClosePopover, ClosePopover]
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -20,6 +21,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     folders::an_agents_folder_shows_its_mark_and_is_kept_or_let_go_from_its_menu
 
-test result: FAILED. 23 passed; 1 failed; 0 ignored; 0 measured; 319 filtered out; finished in 0.52s
+test result: FAILED. 23 passed; 1 failed; 0 ignored; 0 measured; 670 filtered out; finished in 0.53s
 
 error: test failed, to rerun pass `-p lointain --test ui_flows`

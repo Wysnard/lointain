@@ -668,7 +668,15 @@ fn a_page_reached_by_a_link_goes_into_history() {
 /// its error page. Once it does load, it was visited.
 #[test]
 fn a_failed_load_takes_only_its_own_visit() {
-    let (mut rt, replay) = after_open_page(&[Command::FetchFavicon { tab: tab_page(TAB), url: "https://nowhere.invalid/favicon.ico".into() }], |_| {});
+    let (asked, sent_on) = ("https://asked.invalid/", "https://sent-on.invalid/");
+    let more = [
+        Command::FetchFavicon { tab: tab_page(TAB), url: "https://nowhere.invalid/favicon.ico".into() },
+        Command::ClosePopover,
+        Command::FocusPage(tab_page(TAB)),
+        Command::CreateTab { tab: tab_page(4), url: asked.into(), jar: 0 },
+        Command::FocusPage(tab_page(4)),
+    ];
+    let (mut rt, replay) = after_open_page(&more, |_| {});
     let page = "https://www.gnu.org/";
     let past = |rt: &Runtime<State>, url: &str| rt.state.history.iter().find(|h| lointain_core::session::page_key(&h.url) == lointain_core::session::page_key(url)).map(|h| (h.visits, h.title.clone()));
     let loading = |loading| Event::Loading { tab: tab_page(TAB), loading, back: false, forward: false, secure: true };
@@ -700,6 +708,13 @@ fn a_failed_load_takes_only_its_own_visit() {
     assert_eq!(past(&rt, page).map(|p| p.0), Some(before.0 + 1));
     deliver(&mut rt, &replay, Event::LoadFailed(tab_page(TAB), page.into()));
     assert_eq!(past(&rt, page), Some(before));
+
+    // A new tab's page is there at the address asked for, then sends the tab on while it still loads.
+    open_from_bar(&mut rt, asked);
+    deliver(&mut rt, &replay, Event::Loading { tab: tab_page(4), loading: true, back: false, forward: false, secure: true });
+    deliver(&mut rt, &replay, Event::Url(tab_page(4), asked.into()));
+    deliver(&mut rt, &replay, Event::Url(tab_page(4), sent_on.into()));
+    assert_eq!((past(&rt, asked).map(|p| p.0), past(&rt, sent_on).map(|p| p.0)), (Some(1), Some(1)), "both were visited");
     assert_eq!(rt.state.check_history(), Vec::<String>::new(), "and the database says the same");
     played_to_the_end(&replay, "failed-history");
 }

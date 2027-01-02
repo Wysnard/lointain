@@ -13,10 +13,10 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/state/folders.rs:650  edit: the pages of a folder let go stay open. exit 101
-  killed    crates/app/src/state/folders.rs:656  edit: letting go offers no Undo. exit 101
-  killed    crates/app/src/state/folders.rs:640  edit: a private folder cannot be closed. exit 101
-  killed    crates/app/src/state/folders.rs:52  edit: a kept folder cannot be un-kept with the same key. exit 101
-  killed    crates/app/src/state/folders.rs:743  edit: the menu and the bar set no colour. exit 101
-  killed    crates/app/src/state/bar.rs:257  edit: an everyday word answers the waiting folder the person is in. exit 101
-  killed    crates/app/src/ipc.rs:1437  edit: lointain folders keep keeps nothing. exit 101
+  killed    crates/app/src/state/folders.rs:698  edit: the pages of a folder let go stay open. exit 101
+  killed    crates/app/src/state/folders.rs:702  edit: letting go offers no Undo. exit 101
+  killed    crates/app/src/state/folders.rs:688  edit: a private folder cannot be closed. exit 101
+  killed    crates/app/src/state/folders.rs:43  edit: a kept folder cannot be un-kept with the same key. exit 101
+  killed    crates/app/src/state/folders.rs:788  edit: the menu and the bar set no colour. exit 101
+  killed    crates/app/src/state/bar.rs:280  edit: an everyday word answers the waiting folder the person is in. exit 101
+  killed    crates/app/src/ipc.rs:2188  edit: lointain folders keep keeps nothing. exit 101

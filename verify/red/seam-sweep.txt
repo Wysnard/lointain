@@ -1,206 +1,81 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --test engine_replay --test ui_flows
-# defect: crates/app/src/agent_pill.rs:598 edit: crates/app/src/agent_pill.rs:599 open(s, tx) does nothing
+# defect: crates/app/src/agent_pill.rs:399 edit: crates/app/src/agent_pill.rs:400 meet(s, space, fid) does nothing
 # exit: 101
-# digest: 35f0f37486c06087
-FAIL  seam-sweep. a planted defect made the check fail at crates/app/src/agent_pill.rs:598: edit: crates/app/src/agent_pill.rs:599 open(s, tx) does nothing (exit 101)
-...........rune: `poll` returned true and committed the view on 6 of 6 frames of a scroll: return true only when visible state changed; to act on where a scroll stops, wait until it has been still a moment (`Tx::wake_after`), and follow it frame by frame with `El::on_scroll_offset` and live values. (debug builds only; RUNE_PERF_WARN=0 silences)
+# digest: ae9376ae0ffda48a
+FAIL  seam-sweep. a planted defect made the check fail at crates/app/src/agent_pill.rs:399: edit: crates/app/src/agent_pill.rs:400 meet(s, space, fid) does nothing (exit 101)
+running 317 tests
+..rune: paint keep (scroll): inline-root/main-layer/sidebar-slot/sidebar/space-pane-area/space-of-1/space-pane/sidebar-scroll/agent-folders/folder-block-4/folder-children-4/tab-cell-6/tab-6/#0/#0 would have copied what differs: instances, drawn rects, inh cold, atlas pages (set RUNE_PAINT_KEEP_STRICT=1 to panic)
+............................................rune: unkeyed sibling shift under "inline-root/main-layer" (1 -> 2 unkeyed children; reused "inline-root/main-layer/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
+........................rune: paint keep (scroll): inline-root/main-layer/sidebar-slot/sidebar/space-pane-area/space-of-1/space-pane/sidebar-scroll/kept-zone/folder-block-6/folder-children-6/tab-cell-4/tab-4/#0/#0 would have copied what differs: instances, drawn rects, inh cold, atlas pages (set RUNE_PAINT_KEEP_STRICT=1 to panic)
+................. 87/317
+..................rune: paint keep (scroll): inline-root/main-layer/sidebar-slot/sidebar/space-pane-area/space-of-1/space-pane/sidebar-scroll/kept-zone/folder-block-5/folder-children-5/tab-cell-4/tab-4/#0/#0 would have copied what differs: instances, drawn rects, inh cold, atlas pages (set RUNE_PAINT_KEEP_STRICT=1 to panic)
+..................................................................... 174/317
+....rune: unkeyed sibling shift under "inline-root/agent-layer/agent-laid/agent-card/agent-held/agent-face-card/#0/#1/agent-scroll" (2 -> 1 unkeyed children; reused "inline-root/agent-layer/agent-laid/agent-card/agent-held/agent-face-card/#0/#1/agent-scroll/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
+.The file /nonexistent-lointain-test/Quarterly Report.pdf does not exist.
+............................The file /nonexistent-lointain-test/My Doc.pdf does not exist.
+...................................................... 261/317
+........................................................
+test result: ok. 317 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.32s
+
+
+running 694 tests
+. 1/694
+agent_rows::a_handed_back_run_is_read_and_closed_on_its_pill --- FAILED
+....................................................................................... 89/694
+.................rune: unkeyed sibling shift under "inline-root/main-layer/page-area/page/settings-root/#2/settings-content/#0/settings-sec-general/settings-general-import/#1/settings-import-everything-card" (2 -> 1 unkeyed children; reused "inline-root/main-layer/page-area/page/settings-root/#2/settings-content/#0/settings-sec-general/settings-general-import/#1/settings-import-everything-card/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
+............................rune: `.align(..)` at crates/app/src/switcher.rs:611:18 was ignored because this element has no text: `.align(..)` aligns text inside `text(..)`, `rich(..)`, or `text_input(..)` and does not propagate to children; to align flex children, use `.items_center()` (cross axis), `.justify_center()` (main axis), `.center()` (both), or `.self_center()` on the child. (debug builds only; RUNE_PERF_WARN=0 silences)
+rune: `.align(..)` at crates/app/src/switcher.rs:544:10 was ignored because this element has no text: `.align(..)` aligns text inside `text(..)`, `rich(..)`, or `text_input(..)` and does not propagate to children; to align flex children, use `.items_center()` (cross axis), `.justify_center()` (main axis), `.center()` (both), or `.self_center()` on the child. (debug builds only; RUNE_PERF_WARN=0 silences)
+..rune: `on_key` on "" committed the view on 6 of 6 frames of a scroll: say `Tx::live_only` when the handler changes nothing the view reads. (debug builds only; RUNE_PERF_WARN=0 silences)
+........................................ 176/694
+..........................................................rune: paint keep (scroll): inline-root/main-layer/sidebar-slot/sidebar/space-pane-area/space-of-1/space-pane/sidebar-scroll/regular-folders/folder-block-9/folder-children-9/tab-cell-8/tab-8/#0/#0 would have copied what differs: instances, drawn rects, inh cold, atlas pages (set RUNE_PAINT_KEEP_STRICT=1 to panic)
+....................... 257/694
+board::every_step_draws_what_it_rings --- FAILED
+......rune: `.align_y(..)` at crates/app/src/hover_preview.rs:1033:10 was ignored because this element has no text: `.align_y(..)` aligns text inside `text(..)`, `rich(..)`, or `text_input(..)` and does not propagate to children; to align flex children, use `.items_center()` (cross axis), `.justify_center()` (main axis), `.center()` (both), or `.self_center()` on the child. (debug builds only; RUNE_PERF_WARN=0 silences)
+.........rune: unkeyed sibling shift under "inline-root/main-layer" (1 -> 2 unkeyed children; reused "inline-root/main-layer/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
+........................................................................ 345/694
+...rune: `poll` returned true and committed the view on 6 of 6 frames of a scroll: return true only when visible state changed; to act on where a scroll stops, wait until it has been still a moment (`Tx::wake_after`), and follow it frame by frame with `El::on_scroll_offset` and live values. (debug builds only; RUNE_PERF_WARN=0 silences)
 rune: `on_layout_tx` on "inline-root/main-layer/sidebar-slot/sidebar/space-pane-area/space-of-16/space-pane/space-title/space-name" (set at crates/app/src/view/sidebar.rs:806:10) committed the view on 6 of 7 frames of a scroll: when the handler only moves live values or bookkeeping, say `Tx::live_only` (`on_layout` and `on_drawn_layout` take one in their `_tx` forms). (debug builds only; RUNE_PERF_WARN=0 silences)
 rune: an instant scroll (`Tx::scroll_to_instant`, `scroll_to_y`, `scroll_key_to`) moved "sidebar-scroll" on 8 frames in a row, each with a commit: an app stepping its own glide this way runs the view every frame; glide with `Tx::scroll_to_with(key, x, y, spring)`, which runs on Rune's clock with no commits. (debug builds only; RUNE_PERF_WARN=0 silences)
-............................................................................ 421/682
-...........rune: `on_key` re-ran the view 8 times in a row and nothing changed: call `tx.live_only()` when the handler changes nothing the view reads. (debug builds only; RUNE_PERF_WARN=0 silences)
-...............................rune: `on_payload_hover` on "" committed the view on 6 of 6 frames of a scroll: say `Tx::live_only` when the handler changes nothing the view reads. (debug builds only; RUNE_PERF_WARN=0 silences)
+.................................................................................... 432/694
+...rune: `on_key` re-ran the view 8 times in a row and nothing changed: call `tx.live_only()` when the handler changes nothing the view reads. (debug builds only; RUNE_PERF_WARN=0 silences)
+..............................rune: `on_payload_hover` on "" committed the view on 6 of 6 frames of a scroll: say `Tx::live_only` when the handler changes nothing the view reads. (debug builds only; RUNE_PERF_WARN=0 silences)
 rune: scrollport "inline-root/main-layer/sidebar-slot/sidebar/space-pane-area/space-of-1/space-pane/sidebar-scroll" (.scroll at crates/ui/src/sidebar.rs:124:50) repainted in full on 6 of 6 frames of its scroll because an unfolded opacity layer on "inline-root/main-layer/sidebar-slot/sidebar/space-pane-area/space-of-1/space-pane/sidebar-scroll/kept-zone/folder-block-17/folder-children-17/tab-cell-16/tab-16/#0/#0" prevented scroll-only frames: apply alpha directly to leaf fills and text instead of wrapping overlapping children in `.opacity(..)`. (debug builds only; RUNE_PERF_WARN=0 silences)
 .rune: `on_hover_change` on "inline-root/main-layer/sidebar-slot/sidebar/space-pane-area/space-of-1/space-pane/sidebar-scroll/kept-zone/tab-cell-14/tab-14" (set at crates/app/src/view/rows.rs:105:10) committed the view on 6 of 15 frames of a scroll: paint hover with `El::hover`, `hover_group` and `group_*` styles (`hover_alone` for a target inside a lit row) instead of state, or say `Tx::live_only` when the handler only sets live values. (debug builds only; RUNE_PERF_WARN=0 silences)
-............................................ 508/682
-........................................rune: scrollport "inline-root/main-layer/sidebar-slot/sidebar/space-pane-area/space-of-1/space-pane/sidebar-scroll" (.scroll at crates/ui/src/sidebar.rs:124:50) repainted in full on 6 of 6 frames of its scroll because a soft-edge fade layer on "inline-root/main-layer/sidebar-slot/sidebar/space-pane-area/space-of-1/space-pane/sidebar-scroll/tab-list/#0/tab-cell-4/tab-4" prevented scroll-only frames: move the mask or fade outside the scroller, or bake it into the asset. (debug builds only; RUNE_PERF_WARN=0 silences)
-..............rune: `on_layout_tx` on "inline-root/notices/toast-layer/notice" (set at crates/app/src/toast.rs:201:10) committed the view on 6 of 8 frames of a scroll: when the handler only moves live values or bookkeeping, say `Tx::live_only` (`on_layout` and `on_drawn_layout` take one in their `_tx` forms). (debug builds only; RUNE_PERF_WARN=0 silences)
+..................................................... 519/694
+.................................rune: scrollport "inline-root/main-layer/sidebar-slot/sidebar/space-pane-area/space-of-1/space-pane/sidebar-scroll" (.scroll at crates/ui/src/sidebar.rs:124:50) repainted in full on 6 of 6 frames of its scroll because a soft-edge fade layer on "inline-root/main-layer/sidebar-slot/sidebar/space-pane-area/space-of-1/space-pane/sidebar-scroll/tab-list/#0/tab-cell-4/tab-4" prevented scroll-only frames: move the mask or fade outside the scroller, or bake it into the asset. (debug builds only; RUNE_PERF_WARN=0 silences)
+................rune: `on_layout_tx` on "inline-root/notices/toast-layer/notice" (set at crates/app/src/toast.rs:201:10) committed the view on 6 of 8 frames of a scroll: when the handler only moves live values or bookkeeping, say `Tx::live_only` (`on_layout` and `on_drawn_layout` take one in their `_tx` forms). (debug builds only; RUNE_PERF_WARN=0 silences)
 .........................rune: `on_focus_change` on "inline-root/main-layer/sidebar-slot/sidebar/spaces-zone/spaces/spaces-strip/space-10" re-ran the view 8 times in a row and nothing changed: call `tx.live_only()` when the handler changes nothing the view reads. (debug builds only; RUNE_PERF_WARN=0 silences)
-rune: `on_focus_change` on "inline-root/main-layer/sidebar-slot/sidebar/address/address-domain" re-ran the view 8 times in a row and nothing changed: call `tx.live_only()` when the handler changes nothing the view reads. (debug builds only; RUNE_PERF_WARN=0 silences)
-....... 594/682
-surface_lifecycle::escape_precedence_chain_unwinds_every_on_key_layer_in_exact_order --- FAILED
-. 596/682
-surface_lifecycle::focus_returns_after_escape_agent_pill --- FAILED
-................... 616/682
-surface_lifecycle::escape_nested_substeps_and_ime_preedit_guards --- FAILED
-.................rune: `.align(..)` at crates/app/src/switcher.rs:664:10 was ignored because this element has no text: `.align(..)` aligns text inside `text(..)`, `rich(..)`, or `text_input(..)` and does not propagate to children; to align flex children, use `.items_center()` (cross axis), `.justify_center()` (main axis), `.center()` (both), or `.self_center()` on the child. (debug builds only; RUNE_PERF_WARN=0 silences)
-rune: `.align(..)` at crates/app/src/switcher.rs:679:26 was ignored because this element has no text: `.align(..)` aligns text inside `text(..)`, `rich(..)`, or `text_input(..)` and does not propagate to children; to align flex children, use `.items_center()` (cross axis), `.justify_center()` (main axis), `.center()` (both), or `.self_center()` on the child. (debug builds only; RUNE_PERF_WARN=0 silences)
-.......................................... 676/682
-ask_agent::a_double_click_opens_it_and_presses_nothing_on_it --- FAILED
-.....
+.rune: `on_focus_change` on "inline-root/main-layer/sidebar-slot/sidebar/address/address-domain" re-ran the view 8 times in a row and nothing changed: call `tx.live_only()` when the handler changes nothing the view reads. (debug builds only; RUNE_PERF_WARN=0 silences)
+............ 606/694
+........................................rune: `.align(..)` at crates/app/src/switcher.rs:653:10 was ignored because this element has no text: `.align(..)` aligns text inside `text(..)`, `rich(..)`, or `text_input(..)` and does not propagate to children; to align flex children, use `.items_center()` (cross axis), `.justify_center()` (main axis), `.center()` (both), or `.self_center()` on the child. (debug builds only; RUNE_PERF_WARN=0 silences)
+rune: `.align(..)` at crates/app/src/switcher.rs:668:26 was ignored because this element has no text: `.align(..)` aligns text inside `text(..)`, `rich(..)`, or `text_input(..)` and does not propagate to children; to align flex children, use `.items_center()` (cross axis), `.justify_center()` (main axis), `.center()` (both), or `.self_center()` on the child. (debug builds only; RUNE_PERF_WARN=0 silences)
+............................................... 693/694
+.
 failures:
 
----- ask_agent::a_page_takes_the_keys_from_the_card_by_a_press_and_never_by_loading stdout ----
+---- agent_rows::a_handed_back_run_is_read_and_closed_on_its_pill stdout ----
 
-thread 'ask_agent::a_page_takes_the_keys_from_the_card_by_a_press_and_never_by_loading' (51367292) panicked at crates/app/tests/ui_flows/ask_agent.rs:358:5:
-we had just opened it
+thread 'agent_rows::a_handed_back_run_is_read_and_closed_on_its_pill' (63519138) panicked at crates/app/tests/ui_flows/agent_rows.rs:169:5:
+assertion `left == right` failed
+  left: []
+ right: ["2 of 3 huts have beds on 15 July. Averau is full."]
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
----- ask_agent::a_question_takes_an_answer_in_words stdout ----
+---- board::every_step_draws_what_it_rings stdout ----
+lointain: problem shown: Download failed — old-invoice.pdf
+lointain: import: could not note where it went, so the next one may make its Spaces again: No such file or directory (os error 2)
+lointain: problem shown: keys.toml: sidebar.toggle: "cmd+s+" ends in + with no key
 
-thread 'ask_agent::a_question_takes_an_answer_in_words' (51367310) panicked at crates/app/tests/ui_flows/ask_agent.rs:956:5:
-assertion `left == right` failed
-  left: ""
- right: "the 15:00 instead"
-
----- ask_agent::an_agent_s_tabs_never_take_the_person_s_numbers stdout ----
-
-thread 'ask_agent::an_agent_s_tabs_never_take_the_person_s_numbers' (51367334) panicked at crates/app/tests/ui_flows/ask_agent.rs:1200:5:
-assertion `left == right` failed
-  left: ""
- right: "keep this draft"
-
----- ask_agent::an_answer_that_lands_under_a_key_stays_and_a_draft_stays_with_its_space stdout ----
-
-thread 'ask_agent::an_answer_that_lands_under_a_key_stays_and_a_draft_stays_with_its_space' (51367366) panicked at crates/app/tests/ui_flows/ask_agent.rs:1021:5:
-Escape was for the card: the answer is on its line
-
----- ask_agent::an_open_card_never_becomes_another_task_s_under_the_hand stdout ----
-
-thread 'ask_agent::an_open_card_never_becomes_another_task_s_under_the_hand' (51367369) panicked at crates/app/tests/ui_flows/ask_agent.rs:260:5:
-assertion `left == right` failed
-  left: []
- right: ["At 17:45."]
-
----- ask_agent::long_follow_ups_are_never_cut stdout ----
-
-thread 'ask_agent::long_follow_ups_are_never_cut' (51367393) panicked at crates/app/tests/ui_flows/ask_agent.rs:1221:5:
-assertion `left == right` failed
-  left: ""
- right: "Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Compare the ferries. Do not buy anything."
-
----- ask_agent::return_on_a_failure_mends_it_and_what_waits_can_be_taken_back stdout ----
-
-thread 'ask_agent::return_on_a_failure_mends_it_and_what_waits_can_be_taken_back' (51367399) panicked at crates/app/tests/ui_flows/ask_agent.rs:1235:5:
-assertion `left == right` failed: Run again
-  left: [(FolderId(11), false)]
- right: [(FolderId(11), true)]
-
----- ask_agent::stop_ends_the_run_at_once_and_its_folders_menu_runs_it_again stdout ----
-
-thread 'ask_agent::stop_ends_the_run_at_once_and_its_folders_menu_runs_it_again' (51367405) panicked at crates/app/tests/ui_flows/ask_agent.rs:33:48:
-no element agent-stop
-
----- ask_agent::some_of_an_answer_is_copied_and_typing_goes_on stdout ----
-
-thread 'ask_agent::some_of_an_answer_is_copied_and_typing_goes_on' (51367404) panicked at crates/app/tests/ui_flows/ask_agent.rs:668:5:
-assertion `left == right` failed: the words, not the answer
-  left: None
- right: Some("Copied")
-
----- ask_agent::the_card_keeps_a_draft_and_leaves_new_space_to_the_browser stdout ----
-
-thread 'ask_agent::the_card_keeps_a_draft_and_leaves_new_space_to_the_browser' (51367410) panicked at crates/app/tests/ui_flows/ask_agent.rs:874:5:
-one or the other
-
----- ask_agent::small_it_stays_small_until_a_question_and_goes_back_after stdout ----
-
-thread 'ask_agent::small_it_stays_small_until_a_question_and_goes_back_after' (51367403) panicked at crates/app/tests/ui_flows/ask_agent.rs:426:5:
-assertion failed: answer_of(&rx).is_some() && card_open(&rt.state)
-
----- ask_agent::the_bar_takes_the_keys_from_the_card_and_leaves_it_open stdout ----
-
-thread 'ask_agent::the_bar_takes_the_keys_from_the_card_and_leaves_it_open' (51367409) panicked at crates/app/tests/ui_flows/ask_agent.rs:392:5:
-assertion failed: rt.state.bar.open && card_open(&rt.state) && !has_keys(&rt.state)
-
----- ask_agent::what_is_added_reaches_the_agent_once_and_before_it_can_finish stdout ----
-
-thread 'ask_agent::what_is_added_reaches_the_agent_once_and_before_it_can_finish' (51367417) panicked at crates/app/tests/ui_flows/ask_agent.rs:898:43:
-called `Option::unwrap()` on a `None` value
-
----- ask_agent::the_card_stays_open_beside_the_page_and_the_answer_comes_on_it stdout ----
-
-thread 'ask_agent::the_card_stays_open_beside_the_page_and_the_answer_comes_on_it' (51367411) panicked at crates/app/tests/ui_flows/ask_agent.rs:333:5:
-assertion failed: has_keys(&rt.state)
-
----- ask_agent::the_pill_grows_with_the_answer_and_opens_for_a_follow_up stdout ----
-
-thread 'ask_agent::the_pill_grows_with_the_answer_and_opens_for_a_follow_up' (51367416) panicked at crates/app/tests/ui_flows/ask_agent.rs:1133:5:
-assertion failed: rt.state.visible_toast().is_some_and(|t| t.message == "Answer copied") &&
-    card_open(&rt.state)
-
----- ask_agent::what_was_meant_for_something_else_never_answers_a_question stdout ----
-
-thread 'ask_agent::what_was_meant_for_something_else_never_answers_a_question' (51367419) panicked at crates/app/tests/ui_flows/ask_agent.rs:991:5:
-assertion `left == right` failed
-  left: []
- right: ["only with a kitchen"]
-
----- overlays::a_card_closed_before_it_has_grown_shrinks_from_the_size_it_had stdout ----
-
-thread 'overlays::a_card_closed_before_it_has_grown_shrinks_from_the_size_it_had' (51368033) panicked at crates/app/tests/ui_flows/overlays.rs:496:59:
-called `Option::unwrap()` on a `None` value
-
----- overlays::a_notice_rides_on_the_agents_box_as_it_grows_and_shrinks stdout ----
-
-thread 'overlays::a_notice_rides_on_the_agents_box_as_it_grows_and_shrinks' (51368035) panicked at crates/app/tests/ui_flows/overlays.rs:586:13:
-late false, grows false: notice & agent-held overlap check never ran
-
----- overlays::the_agents_pill_rises_once_grows_into_its_card_and_the_card_shrinks_back_to_it stdout ----
-
-thread 'overlays::the_agents_pill_rises_once_grows_into_its_card_and_the_card_shrinks_back_to_it' (51368045) panicked at crates/app/tests/ui_flows/overlays.rs:319:31:
-index out of bounds: the len is 0 but the index is 0
-
----- overlays::under_reduce_motion_the_agents_box_and_a_notice_are_just_there stdout ----
-
-thread 'overlays::under_reduce_motion_the_agents_box_and_a_notice_are_just_there' (51368052) panicked at crates/app/tests/ui_flows/overlays.rs:607:43:
-range start index 19 out of range for slice of length 0
-
----- overlays::while_the_card_closes_a_press_goes_where_the_pill_will_rest_and_nowhere_else stdout ----
-
-thread 'overlays::while_the_card_closes_a_press_goes_where_the_pill_will_rest_and_nowhere_else' (51368056) panicked at crates/app/tests/ui_flows/overlays.rs:473:47:
-called `Option::unwrap()` on a `None` value
-
----- surface_lifecycle::escape_precedence_chain_unwinds_every_on_key_layer_in_exact_order stdout ----
-
-thread 'surface_lifecycle::escape_precedence_chain_unwinds_every_on_key_layer_in_exact_order' (51368558) panicked at crates/app/tests/ui_flows/surface_lifecycle.rs:181:9:
-assertion failed: lointain::agent_pill::card_open(&rt.state) &&
-    lointain::agent_pill::has_keys(&rt.state)
-
----- surface_lifecycle::focus_returns_after_escape_agent_pill stdout ----
-
-thread 'surface_lifecycle::focus_returns_after_escape_agent_pill' (51368560) panicked at crates/app/tests/ui_flows/surface_lifecycle.rs:1454:5:
-assertion failed: lointain::agent_pill::card_open(&rt.state) &&
-    lointain::agent_pill::has_keys(&rt.state)
-
----- surface_lifecycle::escape_nested_substeps_and_ime_preedit_guards stdout ----
-
-thread 'surface_lifecycle::escape_nested_substeps_and_ime_preedit_guards' (51368557) panicked at crates/app/tests/ui_flows/surface_lifecycle.rs:565:9:
-IME preedit protects agent_pill
-
----- ask_agent::a_double_click_opens_it_and_presses_nothing_on_it stdout ----
-
-thread 'ask_agent::a_double_click_opens_it_and_presses_nothing_on_it' (51367274) panicked at crates/app/tests/ui_flows/ask_agent.rs:586:42:
-called `Option::unwrap()` on a `None` value
+thread 'board::every_step_draws_what_it_rings' (63519265) panicked at crates/app/tests/ui_flows/board.rs:147:5:
+steps in design/journeys.toml ring something that is gone; did the step change?
+  Handed back: the scene agent-handed-back does not draw agent-card
 
 
 failures:
-    ask_agent::a_double_click_opens_it_and_presses_nothing_on_it
-    ask_agent::a_page_takes_the_keys_from_the_card_by_a_press_and_never_by_loading
-    ask_agent::a_question_takes_an_answer_in_words
-    ask_agent::an_agent_s_tabs_never_take_the_person_s_numbers
-    ask_agent::an_answer_that_lands_under_a_key_stays_and_a_draft_stays_with_its_space
-    ask_agent::an_open_card_never_becomes_another_task_s_under_the_hand
-    ask_agent::long_follow_ups_are_never_cut
-    ask_agent::return_on_a_failure_mends_it_and_what_waits_can_be_taken_back
-    ask_agent::small_it_stays_small_until_a_question_and_goes_back_after
-    ask_agent::some_of_an_answer_is_copied_and_typing_goes_on
-    ask_agent::stop_ends_the_run_at_once_and_its_folders_menu_runs_it_again
-    ask_agent::the_bar_takes_the_keys_from_the_card_and_leaves_it_open
-    ask_agent::the_card_keeps_a_draft_and_leaves_new_space_to_the_browser
-    ask_agent::the_card_stays_open_beside_the_page_and_the_answer_comes_on_it
-    ask_agent::the_pill_grows_with_the_answer_and_opens_for_a_follow_up
-    ask_agent::what_is_added_reaches_the_agent_once_and_before_it_can_finish
-    ask_agent::what_was_meant_for_something_else_never_answers_a_question
-    overlays::a_card_closed_before_it_has_grown_shrinks_from_the_size_it_had
-    overlays::a_notice_rides_on_the_agents_box_as_it_grows_and_shrinks
-    overlays::the_agents_pill_rises_once_grows_into_its_card_and_the_card_shrinks_back_to_it
-    overlays::under_reduce_motion_the_agents_box_and_a_notice_are_just_there
-    overlays::while_the_card_closes_a_press_goes_where_the_pill_will_rest_and_nowhere_else
-    surface_lifecycle::escape_nested_substeps_and_ime_preedit_guards
-    surface_lifecycle::escape_precedence_chain_unwinds_every_on_key_layer_in_exact_order
-    surface_lifecycle::focus_returns_after_escape_agent_pill
+    agent_rows::a_handed_back_run_is_read_and_closed_on_its_pill
+    board::every_step_draws_what_it_rings
 
-test result: FAILED. 657 passed; 25 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.71s
+test result: FAILED. 692 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.28s
 
 error: test failed, to rerun pass `-p lointain --test ui_flows`

@@ -1,17 +1,9 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --test engine_replay --test ui_flows
-# defect: crates/app/src/state/events.rs:17 edit: crates/app/src/state/events.rs:17 if page == engine::MANAGER turned round
+# defect: crates/app/src/state/events.rs:28 edit: crates/app/src/state/events.rs:28 if self.on_held_event(&e) turned round
 # exit: 101
-# digest: dd92590767b77b70
-FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/state/events.rs:17: edit: crates/app/src/state/events.rs:17 if page == engine::MANAGER turned round (exit 101)
-    core_flows::print_and_dev_tools_reach_the_page
-    core_flows::stop_a_loading_page
-    core_flows::switching_tabs_makes_a_page_once_and_focuses_it
-    core_flows::the_address_says_not_secure_only_when_chromium_does
-    core_flows::the_bar_closes_only_when_another_app_took_focus
-    core_flows::the_page_window_sits_on_the_card
-    core_flows::zoom_from_the_bar
-    ext_mirror::a_new_one_says_when_it_comes_and_a_crash_is_let_go
+# digest: e15ec09ab06632c5
+FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/state/events.rs:28: edit: crates/app/src/state/events.rs:28 if self.on_held_event(&e) turned round (exit 101)
     ext_mirror::a_space_gets_the_first_spaces_extensions_and_their_changes
     ext_mirror::no_page_opens_in_a_space_whose_extensions_are_wider_than_they_should_be
     held_pages::a_dropped_jar_lets_its_kept_pages_go_first
@@ -36,6 +28,7 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
     held_pages::kept_link_swap_clears_newer_zoom_secure_and_pending
     held_pages::kept_link_swap_closes_link_preview_opened_from_replaced_page
     held_pages::kept_link_swap_closes_stale_site_info_zoom_and_nav_history_popovers
+    held_pages::late_events_for_released_or_promoted_held_key_are_ignored_without_corruption
     held_pages::moving_the_page_under_a_link_preview_away_closes_it
     held_pages::nothing_kept_outlives_private_browsing
     held_pages::only_a_page_holding_something_is_kept
@@ -61,12 +54,12 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
     incognito::end_asks_with_several_tabs_and_an_empty_session_does_not_linger
     incognito::end_private_tears_down_live_held_and_preview_pages_before_end_private_while_preserving_normal_state
     incognito::every_way_in_and_out_of_private_browsing
-    incognito::known_bug_reopening_private_session_leaks_prior_sessions_download
     incognito::open_privately_from_the_bar_and_outside_links_stay_normal
     incognito::private_browsing_forgets_everything
     incognito::quick_new_tab_search_completion_and_suggestions
     incognito::tab_followups_for_query_and_commands
     page_automation::depth_agent_added_instructions_whatwg_open_and_midrun_signin_invalidation
+    page_automation::depth_agent_policy_edge_cases
     page_automation::depth_mcp_read_spotlighting_sanitization_and_egress_taint_end_to_end
     page_automation::depth_shared_goto_verify_already_loading_timeout_override_and_pending_url_parity
     page_automation::depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases
@@ -89,7 +82,14 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
     page_automation::live_press_dispatches_key_down_and_up_and_rejects_invalid_combos
     page_automation::live_type_focuses_inserts_reads_back_value_before_optional_enter
     page_automation::live_wait_polls_conditions_handles_ms_and_times_out_with_page_timeout
-    page_automation::security_agent_press_and_eval_current_gate_boundaries
+    page_automation::security_a_click_typing_or_wait_answer_counts_as_a_read
+    page_automation::security_a_finished_snapshot_looks_for_a_sign_in_again
+    page_automation::security_a_newly_sensitive_read_takes_the_approved_link_back
+    page_automation::security_a_page_on_its_way_elsewhere_takes_no_click_or_typing
+    page_automation::security_a_selector_scroll_or_a_refused_press_counts_as_a_read
+    page_automation::security_agent_press_eval_origin_and_disconnect_gates
+    page_automation::security_an_approved_link_covers_only_the_click_that_asked
+    page_automation::security_an_approved_link_is_gone_on_every_path_where_the_press_does_not_happen
     page_automation::security_authorization_before_execution_and_boundaries
     page_automation::security_egress_goto_type_submit_risky_link_screenshot_and_cookie_probes
     page_automation::security_weigh_revalidation_type_submit_url_mutation_and_non_risky_mutation
@@ -201,6 +201,6 @@ FAIL  seam-events-sweep. a planted defect made the check fail at crates/app/src/
     ui_entry::the_new_space_button
     ui_entry::the_toolbar_buttons_in_both_layouts
 
-test result: FAILED. 48 passed; 263 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.61s
+test result: FAILED. 47 passed; 270 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.63s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

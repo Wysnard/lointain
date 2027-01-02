@@ -1,12 +1,18 @@
 # made by 100x verify mutate
-# command: cargo test -q -p lointain --test ui_flows -- ::scenario_ ::stretch_seeded && cargo test -q -p lointain-core --lib -- url:: link_preview:: link_status::
-# defect: crates/core/src/url.rs:382 edit: Reintroduce backslash authority confusion in url::host_str
+# command: sh verify/cargo-test.sh -q -p lointain --test ui_flows -- ::scenario_ ::stretch_seeded && sh verify/cargo-test.sh -q -p lointain-core --lib -- url:: link_preview:: link_status::
+# defect: crates/core/src/url.rs:417 edit: Reintroduce backslash authority confusion in url::host_str
 # exit: 101
-# digest: 71acc342e5cb80d5
-FAIL  browser-break-scenarios. a planted defect made the check fail at crates/core/src/url.rs:382: edit: Reintroduce backslash authority confusion in url::host_str (exit 101)
-running 17 tests
-.................
-test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 354 filtered out; finished in 1.11s
+# digest: 0456b575499a7d6e
+FAIL  browser-break-scenarios. a planted defect made the check fail at crates/core/src/url.rs:417: edit: Reintroduce backslash authority confusion in url::host_str (exit 101)
+running 16 tests
+....rune: `on_key` on "" committed the view on 6 of 6 frames of a scroll: say `Tx::live_only` when the handler changes nothing the view reads. (debug builds only; RUNE_PERF_WARN=0 silences)
+rune: `poll` returned true and committed the view on 6 of 6 frames of a scroll: return true only when visible state changed; to act on where a scroll stops, wait until it has been still a moment (`Tx::wake_after`), and follow it frame by frame with `El::on_scroll_offset` and live values. (debug builds only; RUNE_PERF_WARN=0 silences)
+rune: `on_layout_tx` on "inline-root/main-layer/sidebar-slot/sidebar/space-pane-area/space-of-16/space-pane/space-title/space-name" (set at crates/app/src/view/sidebar.rs:806:10) committed the view on 6 of 7 frames of a scroll: when the handler only moves live values or bookkeeping, say `Tx::live_only` (`on_layout` and `on_drawn_layout` take one in their `_tx` forms). (debug builds only; RUNE_PERF_WARN=0 silences)
+rune: an instant scroll (`Tx::scroll_to_instant`, `scroll_to_y`, `scroll_key_to`) moved "sidebar-scroll" on 8 frames in a row, each with a commit: an app stepping its own glide this way runs the view every frame; glide with `Tx::scroll_to_with(key, x, y, spring)`, which runs on Rune's clock with no commits. (debug builds only; RUNE_PERF_WARN=0 silences)
+rune: `.align(..)` at crates/app/src/switcher.rs:611:18 was ignored because this element has no text: `.align(..)` aligns text inside `text(..)`, `rich(..)`, or `text_input(..)` and does not propagate to children; to align flex children, use `.items_center()` (cross axis), `.justify_center()` (main axis), `.center()` (both), or `.self_center()` on the child. (debug builds only; RUNE_PERF_WARN=0 silences)
+rune: `.align(..)` at crates/app/src/switcher.rs:544:10 was ignored because this element has no text: `.align(..)` aligns text inside `text(..)`, `rich(..)`, or `text_input(..)` and does not propagate to children; to align flex children, use `.items_center()` (cross axis), `.justify_center()` (main axis), `.center()` (both), or `.self_center()` on the child. (debug builds only; RUNE_PERF_WARN=0 silences)
+............
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 678 filtered out; finished in 0.56s
 
 
 running 18 tests
@@ -17,7 +23,7 @@ failures:
 
 ---- url::tests::hosts_and_search stdout ----
 
-thread 'url::tests::hosts_and_search' (5749607) panicked at crates/core/src/url.rs:531:9:
+thread 'url::tests::hosts_and_search' (63147107) panicked at crates/core/src/url.rs:580:9:
 assertion `left == right` failed
   left: Some("apple.com")
  right: Some("evil.com")
@@ -27,6 +33,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     url::tests::hosts_and_search
 
-test result: FAILED. 17 passed; 1 failed; 0 ignored; 0 measured; 230 filtered out; finished in 0.00s
+test result: FAILED. 17 passed; 1 failed; 0 ignored; 0 measured; 455 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

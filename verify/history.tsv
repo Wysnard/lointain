@@ -10620,3 +10620,42 @@ ts	id	event	commit	hash	note	result
 2027-01-02T03:04:58Z	site-rest-and-colours	retire	0341fccd		Its code, the Rune website in site/src, was removed when the website became plain HTML (#271). The no-colour rule for the pages is now held by pages_of_the_web_name_no_colour_of_their_own.	retired
 2027-01-02T03:04:58Z	rank-prefix	run	0341fccd	26c809d15cc7c151	exit 0, 0.2 s	holds
 2027-01-02T03:04:58Z	rank-equivalence	run	0341fccd	935be9e17bebc1d6	exit 0, 0.2 s	holds
+2027-01-02T03:08:00Z	model-invariants	mutate	5163b5c4	6ab8c06bcf3379a4	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/model-invariants.txt	killed 4 of 4
+2027-01-02T03:10:16Z	model-close-neighbour	mutate	5163b5c4	f5c5519aa285b8ea	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/model-close-neighbour.txt	killed 3 of 3
+2027-01-02T03:12:26Z	model-liveness	mutate	5163b5c4	f5c5519aa285b8ea	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/model-liveness.txt	killed 2 of 2
+2027-01-02T03:14:49Z	model-place-tab	mutate	5163b5c4	f5c5519aa285b8ea	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/model-place-tab.txt	killed 2 of 2
+2027-01-02T03:21:05Z	private-model	mutate	5163b5c4	81eeb6f8a27503d8	killed 8, survived 2, invalid 0. 10 planted. Report in verify/mutation/private-model.txt	killed 8 of 10
+2027-01-02T03:25:15Z	rank-prefix	mutate	5163b5c4	26c809d15cc7c151	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/rank-prefix.txt	killed 3 of 3
+2027-01-02T03:30:51Z	rank-equivalence	mutate	5163b5c4	935be9e17bebc1d6	killed 12, survived 0, invalid 0. 12 planted. Report in verify/mutation/rank-equivalence.txt	killed 12 of 12
+2027-01-02T03:33:13Z	score-early-reject	mutate	5163b5c4	26c809d15cc7c151	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/score-early-reject.txt	killed 3 of 3
+2027-01-02T03:37:44Z	keys-defaults	mutate	5163b5c4	9ebae809daac391b	killed 10, survived 1, invalid 0. 11 planted. Report in verify/mutation/keys-defaults.txt	killed 10 of 11
+2027-01-02T03:39:57Z	window-fit	mutate	5163b5c4	887c9a66aab023cd	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/window-fit.txt	killed 8 of 8
+2027-01-02T03:42:30Z	theme-tokens	mutate	5163b5c4	94e7b090bc3d201b	killed 2, survived 1, invalid 0. 3 planted. Report in verify/mutation/theme-tokens.txt	killed 2 of 3
+2027-01-02T03:45:17Z	session-titled	mutate	5163b5c4	b641d4f62fd95f9a	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/session-titled.txt	killed 3 of 3
+2027-01-02T03:50:17Z	split-invariants	mutate	5163b5c4	6ab8c06bcf3379a4	killed 7, survived 1, invalid 0. 8 planted. Report in verify/mutation/split-invariants.txt	killed 7 of 8
+2027-01-02T03:54:17Z	split-session	mutate	5163b5c4	b641d4f62fd95f9a	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/split-session.txt	killed 4 of 4
+2027-01-02T03:58:01Z	folder-whole-steps	mutate	5163b5c4	fef31dbbcbb930fe	killed 11, survived 0, invalid 0. 11 planted. Report in verify/mutation/folder-whole-steps.txt	killed 11 of 11
+2027-01-02T04:05:13Z	space-jars-apart	mutate	5163b5c4	6972c39f6e1d8c2e	killed 20, survived 0, invalid 0. 20 planted. Report in verify/mutation/space-jars-apart.txt	killed 20 of 20
+2027-01-02T04:07:34Z	mcp-no-token-out	mutate	5163b5c4	99c4785b605d5122	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/mcp-no-token-out.txt	killed 2 of 2
+2027-01-02T04:10:36Z	mcp-run-token	mutate	5163b5c4	99c4785b605d5122	killed 3, survived 0, invalid 0. 3 planted. Report in verify/mutation/mcp-run-token.txt	killed 3 of 3
+2027-01-02T04:13:37Z	report-only-a-real-crash	mutate	5163b5c4	c96f8e7a47dc23ac	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/report-only-a-real-crash.txt	killed 6 of 6
+2027-01-02T04:17:04Z	report-says-nothing-private	mutate	5163b5c4	949ad1fa9342ff09	killed 6, survived 0, invalid 0. 6 planted. Report in verify/mutation/report-says-nothing-private.txt	killed 6 of 6
+2027-01-02T04:17:10Z	reports-inbox-private	mutate	5163b5c4	5bebe17ebfd266c1	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/reports-inbox-private.txt	killed 8 of 8
+2027-01-02T04:18:17Z	tab-row-state	mutate	5163b5c4	f0cee609a5d292be	killed 13, survived 0, invalid 0. 13 planted. Report in verify/mutation/tab-row-state.txt	killed 13 of 13
+2027-01-02T04:19:16Z	space-jar-folders	mutate	5163b5c4	94ca4b120b154f60	killed 12, survived 1, invalid 0. 13 planted. Report in verify/mutation/space-jar-folders.txt	killed 12 of 13
+2027-01-02T04:20:34Z	docs-routing-cache	mutate	5163b5c4	849bc9133fe6dd3b	killed 4, survived 1, invalid 0. 5 planted. Report in verify/mutation/docs-routing-cache.txt	killed 4 of 5
+2027-01-02T04:22:02Z	live-agent-pill	mutate	5163b5c4	12ba90ad273109f1	killed 15, survived 0, invalid 0. 15 planted. Report in verify/mutation/live-agent-pill.txt	killed 15 of 15
+2027-01-02T04:26:14Z	list-wiring	mutate	5163b5c4	016eac68a06c3755	killed 18, survived 0, invalid 0. 18 planted. Report in verify/mutation/list-wiring.txt	killed 18 of 18
+2027-01-02T04:29:57Z	pdf-preview	mutate	5163b5c4	47b8a28d6cbaf3ee	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/pdf-preview.txt	killed 5 of 5
+2027-01-02T04:31:44Z	extensions-tiles	mutate	5163b5c4	5142d4eab99ba275	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/extensions-tiles.txt	killed 2 of 2
+2027-01-02T04:33:22Z	folder-app-flows	mutate	5163b5c4	aed311d3c9c3a9e7	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/folder-app-flows.txt	killed 7 of 7
+2027-01-02T04:37:36Z	jar-move-hint	mutate	5163b5c4	b3ea32c568236437	killed 31, survived 1, invalid 0. 32 planted. Report in verify/mutation/jar-move-hint.txt	killed 31 of 32
+2027-01-02T04:39:07Z	settings-fields	mutate	5163b5c4	41a306d4839d6492	killed 6, survived 1, invalid 0. 7 planted. Report in verify/mutation/settings-fields.txt	killed 6 of 7
+2027-01-02T04:42:15Z	settings-parity	mutate	5163b5c4	6bbcd02000c7ef97	killed 4, survived 1, invalid 0. 5 planted. Report in verify/mutation/settings-parity.txt	killed 4 of 5
+2027-01-02T04:45:51Z	settings-config-edit	mutate	5163b5c4	28676c1dd7cc973c	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/settings-config-edit.txt	killed 4 of 4
+2027-01-02T04:49:10Z	toast-notifications	mutate	5163b5c4	bc0578f766ea07fa	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/toast-notifications.txt	killed 5 of 5
+2027-01-02T04:51:56Z	history-store	mutate	5163b5c4	f9d812b3281bee05	killed 38, survived 1, invalid 0. 39 planted. Report in verify/mutation/history-store.txt	killed 38 of 39
+2027-01-02T04:53:44Z	drag-flows	mutate	5163b5c4	ec0260e9f4a7d87a	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/drag-flows.txt	killed 7 of 7
+2027-01-02T04:57:01Z	browser-break-scenarios	mutate	5163b5c4	a039ce3168aad70f	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/browser-break-scenarios.txt	killed 4 of 4
+2027-01-02T05:18:36Z	seam-events-sweep	mutate	5163b5c4	39dee0e1a0dccfdf	killed 122, survived 1, invalid 0. 123 planted. Report in verify/mutation/seam-events-sweep.txt	killed 122 of 123
+2027-01-02T05:44:22Z	seam-sweep	mutate	5163b5c4	dc64a4b55ed17559	killed 61, survived 39, invalid 0. 100 planted. Report in verify/mutation/seam-sweep.txt	killed 61 of 100

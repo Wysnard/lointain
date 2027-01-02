@@ -14,7 +14,7 @@ The automatic edits read JavaScript and TypeScript. --edits takes a list of edit
 
 every defect
   killed    crates/core/src/url.rs:148  edit: plant defect: skip percent-encoding spaces and reserved chars in file:// URLs. exit 101
-  killed    crates/core/src/url.rs:263  edit: plant defect: stop resolving local POSIX/tilde paths in interpret. exit 101
-  killed    crates/app/src/downloads.rs:453  edit: plant defect: stop previewing finished PDF download cards in a tab. exit 101
+  killed    crates/core/src/url.rs:277  edit: plant defect: stop resolving local POSIX/tilde paths in interpret. exit 101
+  killed    crates/app/src/downloads.rs:525  edit: plant defect: stop previewing finished PDF download cards in a tab. exit 101
   killed    crates/core/src/url.rs:162  edit: plant defect: break file_path_from_url decoding. exit 101
   killed    crates/core/src/url.rs:94  edit: never recognize .pdf paths. exit 101

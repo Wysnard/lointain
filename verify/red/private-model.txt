@@ -1,190 +1,190 @@
 # made by 100x verify mutate
-# command: cargo test -q -p lointain-core model::tests::invariants_hold_and_refusals_are_noops
-# defect: crates/core/src/model/mod.rs:1409 edit: a second private Space opens beside the first
+# command: sh verify/cargo-test.sh -q -p lointain-core model::tests::invariants_hold_and_refusals_are_noops
+# defect: crates/core/src/model/mod.rs:1485 edit: a second private Space opens beside the first
 # exit: 101
-# digest: de13e3995e58ae19
-FAIL  private-model. a planted defect made the check fail at crates/core/src/model/mod.rs:1409: edit: a second private Space opens beside the first (exit 101)
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+# digest: 0d85bd3d55b4825e
+FAIL  private-model. a planted defect made the check fail at crates/core/src/model/mod.rs:1485: edit: a second private Space opens beside the first (exit 101)
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:314:21:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:314:21:
 assertion `left == right` failed
   left: true
  right: false
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (5739932) panicked at crates/core/src/model/tests.rs:253:1:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61940628) panicked at crates/core/src/model/tests.rs:253:1:
 Test failed: assertion `left == right` failed
   left: true
  right: false.
@@ -201,6 +201,6 @@ minimal failing input: ops = [
 failures:
     model::tests::invariants_hold_and_refusals_are_noops
 
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 247 filtered out; finished in 0.00s
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 472 filtered out; finished in 0.01s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

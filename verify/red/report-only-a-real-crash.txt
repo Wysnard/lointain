@@ -1,25 +1,25 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain -p lointain-core --lib report::tests
-# defect: crates/core/src/report.rs:223 edit: another run's panic counts
+# defect: crates/core/src/report.rs:630 edit: another run's panic counts
 # exit: 101
-# digest: 45daf3a9c5d7056d
-FAIL  report-only-a-real-crash. a planted defect made the check fail at crates/core/src/report.rs:223: edit: another run's panic counts (exit 101)
-running 6 tests
-......
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 246 filtered out; finished in 1.01s
+# digest: ecee49241801cd5f
+FAIL  report-only-a-real-crash. a planted defect made the check fail at crates/core/src/report.rs:630: edit: another run's panic counts (exit 101)
+running 8 tests
+........
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 371 filtered out; finished in 1.01s
 
 
-running 7 tests
-.... 4/7
+running 9 tests
+...... 6/9
 report::tests::only_a_crash_there_is_proof_of_is_one --- FAILED
 ..
 failures:
 
 ---- report::tests::only_a_crash_there_is_proof_of_is_one stdout ----
 
-thread 'report::tests::only_a_crash_there_is_proof_of_is_one' (4927129) panicked at crates/core/src/report.rs:403:9:
+thread 'report::tests::only_a_crash_there_is_proof_of_is_one' (62706554) panicked at crates/core/src/report.rs:946:9:
 assertion `left == right` failed: another process
-  left: Some(Crash { version: "0.7.0", panic: Some("app/src/lib.rs:1"), facts: None })
+  left: Some(Crash { version: "0.7.0", panic: Some("app/src/lib.rs:1"), signal: None, facts: None })
  right: None
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -27,6 +27,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     report::tests::only_a_crash_there_is_proof_of_is_one
 
-test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 331 filtered out; finished in 0.24s
+test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 464 filtered out; finished in 0.31s
 
 error: test failed, to rerun pass `-p lointain-core --lib`
