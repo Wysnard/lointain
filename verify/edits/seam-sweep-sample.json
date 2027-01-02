@@ -115,14 +115,14 @@
   },
   {
     "file": "crates/app/src/extensions.rs",
-    "find": "    toggle_popup_at(s, id, None);",
-    "replace": "    if false { toggle_popup_at(s, id, None); };",
-    "why": "crates/app/src/extensions.rs:631 toggle_popup_at(s, id, None) does nothing"
+    "find": "    toggle_popup_at(s, id, None, false);",
+    "replace": "    if false { toggle_popup_at(s, id, None, false); };",
+    "why": "crates/app/src/extensions.rs:631 toggle_popup_at(s, id, None, false) does nothing"
   },
   {
     "file": "crates/app/src/extensions.rs",
-    "find": "        open(s, id);",
-    "replace": "        { let _ = (&(s), &(id),); };",
+    "find": "        open(s, id);\n    }\n}\n\n/// What a popup opens over",
+    "replace": "        { let _ = (&(s), &(id),); };\n    }\n}\n\n/// What a popup opens over",
     "why": "crates/app/src/extensions.rs:638 open(s, id) does nothing"
   },
   {

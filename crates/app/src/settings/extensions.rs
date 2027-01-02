@@ -253,15 +253,18 @@ fn ext_row(s: &State, l: &Look, m: &RowModel, compact: bool, narrow: bool, stack
         let pinned = crate::ext_manager::is_pinned(s, &e.id);
         ctrls.push(crate::ext_manager::pin_button(e, l, pinned, format!("settings-ext-pin-{}", e.id)));
         let ext_id = e.id.clone();
-        let settings_key = format!("settings:{}", e.id);
-        ctrls.push(
-            Button::new(l, "Open").small().disabled(s.b.in_private()).press(move |s: &mut State, tx: &mut Tx| {
-                crate::ext_manager::open_extension(s, &ext_id);
-                tx.animated();
-            }).key(format!("settings-ext-{}", e.id)).label(format!("Open {}", e.name)).on_layout(move |s: &mut State, rect| {
+        let mut open_btn = Button::new(l, "Open").small().disabled(s.b.in_private()).press(move |s: &mut State, tx: &mut Tx| {
+            crate::ext_manager::open_extension(s, &ext_id);
+            tx.animated();
+        }).key(format!("settings-ext-{}", e.id)).label(format!("Open {}", e.name));
+        #[cfg(debug_assertions)]
+        {
+            let settings_key = format!("settings:{}", e.id);
+            open_btn = open_btn.on_layout(move |s: &mut State, rect| {
                 s.extension_buttons.insert(settings_key.clone(), rect);
-            }),
-        );
+            });
+        }
+        ctrls.push(open_btn);
     }
     if let Some(i) = m.info {
         let can = i.can_toggle();

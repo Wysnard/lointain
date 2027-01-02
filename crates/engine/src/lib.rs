@@ -3197,10 +3197,14 @@ pub fn set_pages_ignore_mouse(ignore: bool) {
 static PRESSED_AT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
 /// Monotonic counter incremented on every mouse-down across the app's windows.
 static PRESS_COUNT: AtomicU64 = AtomicU64::new(0);
-/// Holds the `PRESS_COUNT` of the most recently released mouse button until the next mouse-down
-/// or key-down event (since winit dispatches `MouseInput::Released` on its runloop observer after
-/// `NSApplication::sendEvent:` returns).
+/// Holds the `PRESS_COUNT` of the most recently released mouse button until either consumed on
+/// release, cleared by the next mouse-down or key-down, or expired right after the release turn
+/// finishes (so a later accessibility `AXPress` is never swallowed by an earlier mouse click).
 static RELEASE_PRESS: AtomicU64 = AtomicU64::new(0);
+/// Monotonic timestamp of the most recent mouse-up, guarding `clear_stale_release` against
+/// clearing a newer rapid click.
+#[cfg(target_os = "macos")]
+static RELEASED_AT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
 
 /// Seconds since then (see [`seam::Engine::pressed_ago`]).
 pub fn pressed_ago() -> Option<f64> {
@@ -3215,13 +3219,28 @@ pub fn take_popover_dismissed_by_release(url: &str) -> bool {
 }
 
 #[cfg(target_os = "macos")]
+extern "C" fn clear_stale_release(_: *mut std::ffi::c_void) {
+    let stale = RELEASED_AT
+        .lock()
+        .unwrap()
+        .is_some_and(|t| t.elapsed() >= std::time::Duration::from_millis(45));
+    if stale {
+        RELEASE_PRESS.store(0, Ordering::Relaxed);
+        popover::clear_dismissed_by_press();
+    }
+}
+
+#[cfg(target_os = "macos")]
 pub(crate) fn mouse_up_in() {
     RELEASE_PRESS.store(PRESS_COUNT.load(Ordering::Relaxed), Ordering::Relaxed);
+    *RELEASED_AT.lock().unwrap() = Some(std::time::Instant::now());
+    mac::on_main_after(50, clear_stale_release);
 }
 
 #[cfg(target_os = "macos")]
 pub(crate) fn key_down_in() {
     RELEASE_PRESS.store(0, Ordering::Relaxed);
+    *RELEASED_AT.lock().unwrap() = None;
     popover::clear_dismissed_by_press();
 }
 
@@ -3231,6 +3250,10 @@ pub(crate) fn key_down_in() {
 pub(crate) fn mouse_down_in(n: isize) {
     let _press = PRESS_COUNT.fetch_add(1, Ordering::Relaxed) + 1;
     RELEASE_PRESS.store(0, Ordering::Relaxed);
+    #[cfg(target_os = "macos")]
+    {
+        *RELEASED_AT.lock().unwrap() = None;
+    }
     *PRESSED_AT.lock().unwrap() = Some(std::time::Instant::now());
     #[cfg(target_os = "macos")]
     {

@@ -614,11 +614,15 @@ fn open_or_focus_tab(s: &mut State, id: &str, name: &str, url: &str) {
 ///   extensions, or if Chromium refuses the popup).
 /// - `"tab"`: opens or focuses its full `chrome-extension://<id>/<page>` tab in the current space.
 pub fn open(s: &mut State, id: &str) {
+    let Some(e) = s.extensions.iter().find(|e| e.id == id).cloned() else { return };
+    if s.b.in_private() {
+        notify_private_refused(s, e.popup);
+        return;
+    }
     if s.config().sidebar.extension_open.eq_ignore_ascii_case("popover") {
         toggle_popup(s, id);
         return;
     }
-    let Some(e) = s.extensions.iter().find(|e| e.id == id).cloned() else { return };
     let Some(url) = url_for(&e) else { return };
     open_or_focus_tab(s, &e.id, &e.name, &url);
 }
@@ -638,11 +642,11 @@ pub(crate) fn toggle_popup_from_click(s: &mut State, id: &str) {
 
 /// Click-triggered open from the collapsed top strip.
 pub(crate) fn open_from_strip(s: &mut State, id: &str) {
-    if s.config().sidebar.extension_open.eq_ignore_ascii_case("popover") {
-        toggle_popup_from_click(s, id);
-    } else {
+    if !s.config().sidebar.extension_open.eq_ignore_ascii_case("popover") {
         open(s, id);
+        return;
     }
+    toggle_popup_from_click(s, id);
 }
 
 pub(crate) fn open_from_dock(s: &mut State, id: &str) {
@@ -1314,7 +1318,6 @@ pub fn strip_buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
     for e in shown.iter().copied() {
         let active = is_active(s, &e.id);
         let id = e.id.clone();
-        let strip_key = format!("strip:{}", e.id);
         let mut b = row()
             .key(format!("ext-strip-{}", e.id))
             .role("button")
@@ -1323,14 +1326,18 @@ pub fn strip_buttons(s: &State, l: &crate::look::Look) -> Vec<rune::El> {
             .center()
             .radius((s.theme.radius.control - 3.0).max(4.0))
             .cursor(Cursor::Pointer)
-            .on_layout(move |s: &mut State, rect| {
-                s.extension_buttons.insert(strip_key.clone(), rect);
-            })
             .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                 open_from_strip(s, &id);
                 tx.animated();
             })
             .child(glyph(s, l, &e.id, &e.name, 16.0));
+        #[cfg(debug_assertions)]
+        {
+            let strip_key = format!("strip:{}", e.id);
+            b = b.on_layout(move |s: &mut State, rect| {
+                s.extension_buttons.insert(strip_key.clone(), rect);
+            });
+        }
         b = if active {
             b.fill(l.tint_lit(active_color)).border(1.0, l.tint_edge(active_color))
         } else {
@@ -2740,5 +2747,24 @@ mod tests {
             s.visible_toast().map(|t| t.message.as_str()),
             Some("Extension popups don’t open in private browsing")
         );
+
+        // "Full tab" mode (`sidebar.extension_open = "tab"`) must also refuse in private browsing
+        // with the notice pill rather than opening a blocked chrome-extension:// tab.
+        s.extensions.push(Extension {
+            id: "ext-opts".into(),
+            name: "Ext Opts".into(),
+            page: Some("options.html".into()),
+            popup: false,
+            icon: None,
+        });
+        let _ = s.set_setting("sidebar.extension_open", lointain_core::config_edit::TomlValue::Str("tab".into()));
+        s.toast.clear_all();
+        open(&mut s, "ext-a");
+        assert_eq!(s.b.tabs.len(), tabs_before, "full-tab mode must not open a private popup tab");
+        assert_eq!(s.visible_toast().map(|t| t.message.as_str()), Some("Extension popups don’t open in private browsing"));
+        s.toast.clear_all();
+        open_from_dock(&mut s, "ext-opts");
+        assert_eq!(s.b.tabs.len(), tabs_before, "full-tab mode must not open a private options tab");
+        assert_eq!(s.visible_toast().map(|t| t.message.as_str()), Some("Extensions don’t open in private browsing"));
     }
 }

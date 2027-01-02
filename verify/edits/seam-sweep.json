@@ -1297,9 +1297,9 @@
  },
  {
   "file": "crates/app/src/ext_manager.rs",
-  "find": "    crate::extensions::toggle_popup(s, id);",
+  "find": "    crate::extensions::toggle_popup_from_click(s, id);",
   "replace": "    { let _ = (&(s), &(id),); };",
-  "why": "crates/app/src/ext_manager.rs:947 crate::extensions::toggle_popup(s, id) does nothing"
+  "why": "crates/app/src/ext_manager.rs:951 crate::extensions::toggle_popup_from_click(s, id) does nothing"
  },
  {
   "file": "crates/app/src/ext_mirror.rs",
@@ -1417,20 +1417,20 @@
  },
  {
   "file": "crates/app/src/extensions.rs",
-  "find": "    toggle_popup_at(s, id, None);",
-  "replace": "    if false { toggle_popup_at(s, id, None); };",
-  "why": "crates/app/src/extensions.rs:631 toggle_popup_at(s, id, None) does nothing"
+  "find": "    toggle_popup_at(s, id, None, false);",
+  "replace": "    if false { toggle_popup_at(s, id, None, false); };",
+  "why": "crates/app/src/extensions.rs:631 toggle_popup_at(s, id, None, false) does nothing"
  },
  {
   "file": "crates/app/src/extensions.rs",
-  "find": "        toggle_popup_at(s, id, s.extension_buttons.get(id).copied());",
+  "find": "        toggle_popup_at(s, id, s.extension_buttons.get(id).copied(), true);",
   "replace": "        { let _ = (&(s), &(id), &(s.extension_buttons.get(id).copied()),); };",
-  "why": "crates/app/src/extensions.rs:636 toggle_popup_at(s, id, s.extension_buttons.get(id).copied()) does nothing"
+  "why": "crates/app/src/extensions.rs:636 toggle_popup_at(s, id, s.extension_buttons.get(id).copied(), true) does nothing"
  },
  {
   "file": "crates/app/src/extensions.rs",
-  "find": "        open(s, id);",
-  "replace": "        { let _ = (&(s), &(id),); };",
+  "find": "        open(s, id);\n    }\n}\n\n/// What a popup opens over",
+  "replace": "        { let _ = (&(s), &(id),); };\n    }\n}\n\n/// What a popup opens over",
   "why": "crates/app/src/extensions.rs:638 open(s, id) does nothing"
  },
  {
@@ -1489,9 +1489,9 @@
  },
  {
   "file": "crates/app/src/extensions.rs",
-  "find": "                open(s, &id);",
+  "find": "                open_from_strip(s, &id);",
   "replace": "                { let _ = (&(s), &(&id),); };",
-  "why": "crates/app/src/extensions.rs:1288 open(s, &id) does nothing"
+  "why": "crates/app/src/extensions.rs:1330 open_from_strip(s, &id) does nothing"
  },
  {
   "file": "crates/app/src/extensions.rs",
