@@ -10657,3 +10657,13 @@ ts	id	event	commit	hash	note	result
 2027-01-01T23:14:01Z	surface-coordination-matrix	sync	88b14966	4c72bcfb06b7282e	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the new code	holds
 2027-01-01T23:14:02Z	surface-escape-focus	run	88b14966	0df497fe9279b3f3	exit 0, 20.2 s	holds
 2027-01-01T23:14:22Z	surface-escape-focus	sync	88b14966	0df497fe9279b3f3	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-02T01:41:47Z	cmd-t-bar-overlay-and-battle-invariants	run	53c0b6ed	56737179e6542a4b	exit 0, 68.9 s	holds
+2027-01-02T01:42:56Z	cmd-t-bar-overlay-and-battle-invariants	sync	53c0b6ed	56737179e6542a4b	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-02T01:42:57Z	seam-sweep	run	53c0b6ed	acc2ccf8455e0ecc	exit 0, 24.3 s	holds
+2027-01-02T01:43:21Z	seam-sweep	sync	53c0b6ed	acc2ccf8455e0ecc	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-02T01:43:21Z	surface-coordination-matrix	run	53c0b6ed	274a4a68ba15ff35	exit 0, 1.1 s	holds
+2027-01-02T01:43:22Z	surface-coordination-matrix	sync	53c0b6ed	274a4a68ba15ff35	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-02T01:43:22Z	surface-coordinator-policy	run	53c0b6ed	8b99b6e4052486b2	exit 0, 1.5 s	holds
+2027-01-02T01:43:24Z	surface-coordinator-policy	sync	53c0b6ed	8b99b6e4052486b2	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-02T01:43:24Z	surface-escape-focus	run	53c0b6ed	81540353c743be62	exit 0, 19.4 s	holds
+2027-01-02T01:43:43Z	surface-escape-focus	sync	53c0b6ed	81540353c743be62	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the new code	holds
