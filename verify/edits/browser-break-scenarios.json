@@ -13,14 +13,14 @@
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",
-    "find": "if *p.url != u && !u.is_empty() && !u.starts_with(\"chrome-error:\") && !url::is_internal(&u) {",
-    "replace": "if *p.url != u && !u.is_empty() && !u.starts_with(\"chrome-error:\") {",
+    "find": "if p.url != u && !u.is_empty() && !u.starts_with(\"chrome-error:\") && !url::is_internal(&u) {",
+    "replace": "if p.url != u && !u.is_empty() && !u.starts_with(\"chrome-error:\") {",
     "why": "Reintroduce Link Preview adopting internal lointain:// URLs on navigation"
   },
   {
     "file": "crates/app/src/jars.rs",
-    "find": "if !self.queued_moves.is_empty()\n                && !self.bar.open\n                && self.confirm.is_none()\n                && !self.switcher.is_active()\n                && self.tab_menu.is_none()\n                && self.page_menu.is_none()\n                && self.link_preview.is_none()\n                && self.site_info.is_none()\n            {\n                self.next_queued_move(tx);\n                return true;\n            }",
-    "replace": "if false { self.next_queued_move(tx); }",
+    "find": "if !self.queued_moves.is_empty() && !self.blocks_queued_moves() {",
+    "replace": "if false && !self.blocks_queued_moves() {",
     "why": "Reintroduce stranded queued_moves after quiet confirm dismissal"
   }
 ]
