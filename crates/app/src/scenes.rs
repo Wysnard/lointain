@@ -2627,25 +2627,14 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let sp = s.b.active_space;
         let src = s.b.current().active;
         s.link_preview = Some(crate::link_preview::LinkPreview {
-            jar: 0,
             key: lointain_engine::PageKey::Preview(0),
             source_tab: src,
             source_space: sp,
             private: false,
-            url: "https://www.valgardena.it/en/seceda-ridge-trail".into(),
-            title: "Seceda ridge trail".into(),
-            loading: false,
-            secure: true,
-            failed: false,
-            demo: Some(crate::link_preview::DemoPreviewContent {
-                kicker: "VAL GARDENA  /  HIKING".into(),
-                heading: "Seceda ridge trail".into(),
-                meta: "6.2 km  ·  2 h 30 min  ·  Moderate".into(),
-                paragraphs: vec![
-                    "Follow the path east from the upper cable car station. The first lookout is a short walk across open grassland, with views of the entire ridge.".into(),
-                    "At the fork, take the lower path toward Pieralongia and follow the signs for Col Raiser.".into(),
-                ],
-            }),
+            page: demo_preview_page(&[
+                "Follow the path east from the upper cable car station. The first lookout is a short walk across open grassland, with views of the entire ridge.",
+                "At the fork, take the lower path toward Pieralongia and follow the signs for Col Raiser.",
+            ]),
         });
     }),
     ("link-preview-compact", |s| {
@@ -2655,24 +2644,13 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let sp = s.b.active_space;
         let src = s.b.current().active;
         s.link_preview = Some(crate::link_preview::LinkPreview {
-            jar: 0,
             key: lointain_engine::PageKey::Preview(0),
             source_tab: src,
             source_space: sp,
             private: false,
-            url: "https://www.valgardena.it/en/seceda-ridge-trail".into(),
-            title: "Seceda ridge trail".into(),
-            loading: false,
-            secure: true,
-            failed: false,
-            demo: Some(crate::link_preview::DemoPreviewContent {
-                kicker: "VAL GARDENA  /  HIKING".into(),
-                heading: "Seceda ridge trail".into(),
-                meta: "6.2 km  ·  2 h 30 min  ·  Moderate".into(),
-                paragraphs: vec![
-                    "Follow the path east from the upper cable car station. The first lookout is a short walk across open grassland, with views of the entire ridge.".into(),
-                ],
-            }),
+            page: demo_preview_page(&[
+                "Follow the path east from the upper cable car station. The first lookout is a short walk across open grassland, with views of the entire ridge.",
+            ]),
         });
     }),
     ("link-preview-private", |s| {
@@ -2681,45 +2659,23 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         let pid = s.b.active_space;
         let src = s.b.current().active;
         s.link_preview = Some(crate::link_preview::LinkPreview {
-            jar: 0,
             key: lointain_engine::PageKey::Preview(0),
             source_tab: src,
             source_space: pid,
             private: true,
-            url: "https://www.valgardena.it/en/seceda-ridge-trail".into(),
-            title: "Seceda ridge trail".into(),
-            loading: false,
-            secure: true,
-            failed: false,
-            demo: Some(crate::link_preview::DemoPreviewContent {
-                kicker: "VAL GARDENA  /  HIKING".into(),
-                heading: "Seceda ridge trail".into(),
-                meta: "6.2 km  ·  2 h 30 min  ·  Moderate".into(),
-                paragraphs: vec![
-                    "Private preview stays in-memory and isolated from history, session, and normal spaces.".into(),
-                ],
-            }),
+            page: demo_preview_page(&[
+                "Private preview stays in-memory and isolated from history, session, and normal spaces.",
+            ]),
         });
     }),
     ("quick-preview-window", |s| {
         s.bar_inline = true;
         s.quick_preview = Some(crate::link_preview::QuickPreview {
-            jar: 0,
             key: lointain_engine::PageKey::Preview(1),
-            url: "https://www.valgardena.it/en/seceda-ridge-trail".into(),
-            title: "Seceda ridge trail".into(),
-            loading: false,
-            secure: true,
-            failed: false,
             frame: [220.0, 110.0, crate::link_preview::QUICK_DEFAULT_W, crate::link_preview::QUICK_DEFAULT_H],
-            demo: Some(crate::link_preview::DemoPreviewContent {
-                kicker: "VAL GARDENA  /  HIKING".into(),
-                heading: "Seceda ridge trail".into(),
-                meta: "6.2 km  ·  2 h 30 min  ·  Moderate".into(),
-                paragraphs: vec![
-                    "Opened from another macOS app in a lightweight window. Promote into a tab anytime, or press Escape to dismiss.".into(),
-                ],
-            }),
+            page: demo_preview_page(&[
+                "Opened from another macOS app in a lightweight window. Promote into a tab anytime, or press Escape to dismiss.",
+            ]),
         });
     }),
     // Approved 01 Page corner hovered link destination pill (Air, bottom-left).
@@ -4611,6 +4567,22 @@ fn demo_space_menu(s: &mut State, keyboard: bool) {
     s.bar_inline = true;
     let (key, y, h) = if s.b.in_private() { ("private-name", 88.0, 34.0) } else { ("space-name", 93.0, 22.0) };
     s.open_space_menu_at(s.b.active_space, [10.0, y, 232.0, h], key, keyboard);
+}
+
+/// The page both previews show in the scenes, with `paragraphs` as its text.
+fn demo_preview_page(paragraphs: &[&str]) -> crate::link_preview::PreviewPage {
+    crate::link_preview::PreviewPage {
+        url: "https://www.valgardena.it/en/seceda-ridge-trail".into(),
+        title: "Seceda ridge trail".into(),
+        secure: true,
+        demo: Some(crate::link_preview::DemoPreviewContent {
+            kicker: "VAL GARDENA  /  HIKING".into(),
+            heading: "Seceda ridge trail".into(),
+            meta: "6.2 km  ·  2 h 30 min  ·  Moderate".into(),
+            paragraphs: paragraphs.iter().map(|p| p.to_string()).collect(),
+        }),
+        ..Default::default()
+    }
 }
 
 /// A private session with three pages, the second one active.

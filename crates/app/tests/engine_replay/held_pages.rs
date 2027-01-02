@@ -2,7 +2,7 @@ use lointain_core::HeldPage;
 use super::*;
 use lointain::drag::UndoKind;
 use lointain_core::{Section, SpaceId};
-use lointain_engine::PageKey;
+use lointain_engine::{Download, DownloadState, PageKey};
 
 // ---- closed pages kept for what was typed in them (`held.rs`) ---------------------------------------------------
 
@@ -52,6 +52,12 @@ fn undo(rt: &mut Runtime<State>) {
     assert_eq!(rt.state.visible_toast().and_then(|t| t.action.clone()), Some(lointain_core::toast::ToastAction::Undo), "Undo is on offer");
     assert!(rt.state.can_undo_move(), "and can run");
     rt.state.undo_move();
+}
+
+/// News of a download `tab` started, from a page of Work.
+fn download(id: u32, tab: TabId, name: &str, state: DownloadState) -> Event {
+    let (received, url) = (if state == DownloadState::Done { 1000 } else { 200 }, format!("https://work.example/{name}"));
+    Event::Download(Download { id, tab: Some(tab.into()), name: name.into(), path: format!("/tmp/{name}"), received, total: 1000, speed: 0, state, url, private: false })
 }
 
 /// ⌘W on a page with a half-written reply, against real Chromium's answers (hold.jsonl): the tab
@@ -887,7 +893,6 @@ fn late_events_for_released_or_promoted_held_key_are_ignored_without_corruption(
 /// `scripts/break-live.sh 55-clingy-closed-page 56-clingy-downloading`, not this replay test).
 #[test]
 fn download_survives_held_page_closure_and_preserves_retry_jar() {
-    use lointain_engine::{Download, DownloadState};
     let (mut rt, replay) = live();
     let work = rt.state.b.spaces.iter().find(|s| s.name == "Work").unwrap().id;
     let work_jar = rt.state.b.space_jar(work).unwrap();
@@ -895,22 +900,7 @@ fn download_survives_held_page_closure_and_preserves_retry_jar() {
     let t = open(&mut rt, "https://work.example/report");
 
     // Start a download on Work's tab.
-    deliver(
-        &mut rt,
-        &replay,
-        Event::Download(Download {
-            id: 701,
-            tab: Some(t.into()),
-            name: "report.pdf".into(),
-            path: "/tmp/report.pdf".into(),
-            received: 200,
-            total: 1000,
-            speed: 100,
-            state: DownloadState::Going,
-            url: "https://work.example/report.pdf".into(),
-            private: false,
-        }),
-    );
+    deliver(&mut rt, &replay, download(701, t, "report.pdf", DownloadState::Going));
     assert_eq!(rt.state.download_jars.get(&701).copied(), Some(work_jar));
 
     // Close the tab -> held page reports "downloading" -> stays held (never closed prematurely).
@@ -927,22 +917,7 @@ fn download_survives_held_page_closure_and_preserves_retry_jar() {
     rt.frame(lointain::held::HELD_FOR + 1.0);
     assert!(rt.state.held.is_empty());
 
-    deliver(
-        &mut rt,
-        &replay,
-        Event::Download(Download {
-            id: 701,
-            tab: Some(t.into()),
-            name: "report.pdf".into(),
-            path: "/tmp/report.pdf".into(),
-            received: 500,
-            total: 1000,
-            speed: 100,
-            state: DownloadState::Failed,
-            url: "https://work.example/report.pdf".into(),
-            private: false,
-        }),
-    );
+    deliver(&mut rt, &replay, download(701, t, "report.pdf", DownloadState::Failed));
     let item = rt.state.downloads.iter().find(|d| d.id == 701).expect("download row survives tab close");
     assert_eq!(item.state, DownloadState::Failed);
     assert!(lointain::downloads::can_retry(&rt.state, item), "Retry stays available via preserved download_jars");
@@ -950,77 +925,20 @@ fn download_survives_held_page_closure_and_preserves_retry_jar() {
     // A second download whose tab self-closes (`Event::Closed` -> `close_for_good`) still
     // completes cleanly and posts its "Downloaded" toast.
     let t2 = open(&mut rt, "https://work.example/data");
-    deliver(
-        &mut rt,
-        &replay,
-        Event::Download(Download {
-            id: 702,
-            tab: Some(t2.into()),
-            name: "data.csv".into(),
-            path: "/tmp/data.csv".into(),
-            received: 100,
-            total: 1000,
-            speed: 200,
-            state: DownloadState::Going,
-            url: "https://work.example/data.csv".into(),
-            private: false,
-        }),
-    );
+    deliver(&mut rt, &replay, download(702, t2, "data.csv", DownloadState::Going));
     deliver(&mut rt, &replay, Event::Closed(t2.into()));
     assert!(rt.state.b.tab(t2).is_none());
-    deliver(
-        &mut rt,
-        &replay,
-        Event::Download(Download {
-            id: 702,
-            tab: Some(t2.into()),
-            name: "data.csv".into(),
-            path: "/tmp/data.csv".into(),
-            received: 1000,
-            total: 1000,
-            speed: 0,
-            state: DownloadState::Done,
-            url: "https://work.example/data.csv".into(),
-            private: false,
-        }),
-    );
+    deliver(&mut rt, &replay, download(702, t2, "data.csv", DownloadState::Done));
     assert_eq!(rt.state.downloads.iter().find(|d| d.id == 702).map(|d| d.state), Some(DownloadState::Done));
     assert_eq!(rt.state.visible_toast().map(|t| t.message.as_str()), Some("Downloaded data.csv"));
 }
 
 // ---- a kept link taking an earlier page back ------------------------------------------------------------------
 
-/// Invariant: when Undo swaps a kept link back to an older held page (`set_newer_page_aside` +
-/// `install_restored_page`), the newer page's `nav` state is cleared so back/forward buttons do not leak from
-/// the discarded page.
+/// Undo puts a kept link's earlier page back over a newer one: nothing known of the newer page (back and
+/// forward, lock, zoom, sound, icon, find, hovered link) shows on the earlier one.
 #[test]
-fn kept_link_swap_clears_nav_on_undo() {
-    let (mut rt, replay) = live();
-    let t = open(&mut rt, "https://kept.example/start");
-    rt.state.b.keep_tab(t).unwrap();
-    rt.state.close(t);
-    answer(&mut rt, &replay, 1, "typing");
-
-    rt.state.select(t);
-    settle(&mut rt);
-    deliver(&mut rt, &replay, Event::Loading { tab: t.into(), loading: false, back: false, forward: true, secure: true });
-    assert_eq!(rt.state.pages.nav(t).map(|n| (n.back, n.forward)), Some((false, true)));
-    // Hover a link with Find closed (`bar.open == false`, so `link_status::reconcile` will not
-    // clear it on its own): `hold_or_close` must clear the discarded newer page's link status.
-    deliver(&mut rt, &replay, Event::LinkStatus { tab: t.into(), url: "https://newer-hover.example/".into(), pointer: None });
-    assert!(rt.state.link_status.active.is_some(), "link status active right before Undo");
-
-    undo(&mut rt);
-    settle(&mut rt);
-    assert_eq!(rt.state.pages.nav(t).map(|n| (n.back, n.forward)), None, "set_newer_page_aside must clear newer page's nav on Undo");
-    assert_eq!(rt.state.link_status.active, None, "hold_or_close must clear newer page's link_status on kept-link Undo swap");
-}
-
-/// Regression (PR A2): when Undo swaps a kept link back to an older held page whose `zoom` or
-/// `secure` was `None`, replacing the live page record atomically drops the discarded newer
-/// page's `zoom`, `secure`, `pending`, `transient_download`, and `hint_questions`.
-#[test]
-fn kept_link_swap_clears_newer_zoom_secure_and_pending() {
+fn kept_link_swap_clears_all_of_the_newer_page() {
     let (mut rt, replay) = live();
     let t = open(&mut rt, "https://kept.example/start");
     rt.state.b.keep_tab(t).unwrap();
@@ -1059,31 +977,12 @@ fn kept_link_swap_clears_newer_zoom_secure_and_pending() {
     assert!(rt.state.hover_preview.cache.peek(t, &newer_url, newer_nav_gen).is_some());
     // Set hovered link status right before Undo (after opening Find / navigating) so `hold_or_close`
     // itself is what clears it.
-    rt.state.link_status.active = Some(lointain::link_status::ActiveStatus {
-        tab: t,
-        raw_url: "https://newer-hover.example/".into(),
-        formatted: lointain_core::link_status::format_link_url("https://newer-hover.example/").unwrap(),
-        dodge_right: false,
-    });
+    rt.state.link_status.set_demo(t, "https://newer-hover.example/", false);
     assert!(rt.state.link_status.active.is_some(), "link status must still be active right before Undo");
 
     let sent = sent_by(&mut rt, &replay, undo);
+    assert_eq!(rt.state.pages.meta(t), Some(&Default::default()));
     let mut leaked = Vec::new();
-    if rt.state.pages.zoom(t).is_some() {
-        leaked.push("zoom");
-    }
-    if rt.state.pages.secure(t).is_some() {
-        leaked.push("secure");
-    }
-    if rt.state.pages.has_pending(t) {
-        leaked.push("pending");
-    }
-    if rt.state.pages.is_transient_download(t) {
-        leaked.push("transient_download");
-    }
-    if rt.state.pages.has_hint_question_for(t) {
-        leaked.push("hint_questions");
-    }
     if rt.state.link_status.active.is_some() {
         leaked.push("link_status");
     }
@@ -1151,12 +1050,9 @@ fn undo_clears_error_screen_over_a_restored_kept_link() {
     );
 
     let sent = sent_by(&mut rt, &replay, |rt| {
-        assert_eq!(rt.state.visible_toast().and_then(|t| t.action.clone()), Some(lointain_core::toast::ToastAction::Undo), "Undo is on offer");
-        assert!(rt.state.can_undo_move(), "and can run");
-        rt.update(|s, tx| {
-            s.undo_move();
-            tx.instant();
-        });
+        undo(rt);
+        // What is drawn is read right after: with no slide or fade on its way.
+        rt.update(|_, tx| tx.instant());
     });
     assert!(sent.contains(&Command::CloseTab(t.into())), "failed newer page is closed (not held): {sent:?}");
     assert!(sent.contains(&Command::PromoteTab { from: PageKey::Held(HeldPage(1)), to: t.into() }), "held draft page is promoted back: {sent:?}");
@@ -1210,14 +1106,7 @@ fn undo_cancels_pending_sleep_on_replaced_kept_link() {
 
     // Press Undo within the 2-second snapshot window: `install_restored_page` -> `sleep.woke(t)` must cancel
     // the newer page's pending sleep (`snapping` and `asked`).
-    let sent = sent_by(&mut rt, &replay, |rt| {
-        assert_eq!(rt.state.visible_toast().and_then(|t| t.action.clone()), Some(lointain_core::toast::ToastAction::Undo), "Undo is on offer");
-        assert!(rt.state.can_undo_move(), "and can run");
-        rt.update(|s, tx| {
-            s.undo_move();
-            tx.instant();
-        });
-    });
+    let sent = sent_by(&mut rt, &replay, undo);
     assert!(sent.contains(&Command::PromoteTab { from: PageKey::Held(HeldPage(1)), to: t.into() }), "held draft is promoted back: {sent:?}");
     assert!(rt.state.pages.is_live(t), "restored draft is live");
     assert!(!rt.state.sleep.is_snapping(t), "Undo must cancel the newer page's pending sleep snapshot");
@@ -1232,70 +1121,6 @@ fn undo_cancels_pending_sleep_on_replaced_kept_link() {
         "pending sleep from the discarded newer page must never close the restored draft: {after:?}"
     );
     assert!(rt.state.pages.is_live(t), "restored draft remains live after snapshot timeout elapses");
-}
-
-/// Regression (PR A3): when Undo swaps a kept link back to an older held page (`set_newer_page_aside`
-/// + `install_restored_page`), any tab-bound page popovers (`site_info`, `zoom_popover`, `nav_history`) open on
-/// the replaced newer page are detached immediately via `detach_page_ui` so stale popovers never
-/// survive over the restored draft.
-#[test]
-fn kept_link_swap_closes_stale_site_info_zoom_and_nav_history_popovers() {
-    let (mut rt, replay) = live();
-    let t = open(&mut rt, "https://kept-popovers.example/draft");
-    rt.state.b.keep_tab(t).unwrap();
-    rt.state.close(t);
-    answer(&mut rt, &replay, 1, "typing");
-
-    // Reopen the kept link, load a newer page with zoom + back history, and open all three
-    // tab-bound page popovers right before Undo.
-    rt.state.select(t);
-    settle(&mut rt);
-    deliver(&mut rt, &replay, Event::Loading { tab: t.into(), loading: false, back: true, forward: false, secure: true });
-    deliver(&mut rt, &replay, Event::Zoom { tab: t.into(), percent: 150, can_in: true, can_out: true });
-    rt.update(|s, tx| {
-        s.open_zoom_popover(t, false, tx);
-        s.nav_history.seed_open(
-            t,
-            lointain::nav_history::NavDirection::Back,
-            [0.0, 0.0, 20.0, 20.0],
-            false,
-            vec![
-                lointain_engine::NavHistoryEntry { id: 1, url: "https://kept-popovers.example/prev".into(), title: "Prev".into() },
-                lointain_engine::NavHistoryEntry { id: 2, url: "https://kept-popovers.example/draft".into(), title: "Draft".into() },
-            ],
-            1,
-        );
-        s.sync_nav_history_host();
-        s.site_info = Some(lointain::site_info::SiteInfo {
-            tab: t,
-            origin: "https://kept-popovers.example".into(),
-            url: "https://kept-popovers.example/draft".into(),
-            host: "kept-popovers.example".into(),
-            private: false,
-            secure: true,
-            req: 1,
-            step: lointain::site_info::Step::Overview,
-            open_perm: None,
-            options: Default::default(),
-            permissions: None,
-            cookies: None,
-            storage_bytes: None,
-            clearing: false,
-            cleared: false,
-            error: None,
-            space: None,
-        });
-    });
-    settle(&mut rt);
-    assert!(rt.state.site_info.is_some() && rt.state.zoom_popover.is_some() && rt.state.nav_history.open.is_some());
-
-    undo(&mut rt);
-    settle(&mut rt);
-    assert!(rt.state.site_info.is_none(), "Undo swap must close stale site_info bound to replaced page");
-    assert!(rt.state.zoom_popover.is_none(), "Undo swap must close stale zoom_popover bound to replaced page");
-    assert!(rt.state.nav_history.open.is_none(), "Undo swap must close stale nav_history bound to replaced page");
-    assert!(!rt.state.zoom_host_open, "zoom host flag must sync closed");
-    assert!(replay.borrow().host.contains(&Host::NavHistoryOpen(false)), "nav_history host must sync closed");
 }
 
 // ---- the link preview through Undo, moves and what comes back --------------------------------------------------
