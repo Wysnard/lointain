@@ -1,0 +1,50 @@
+[
+  {
+    "file": "crates/app/src/zoom.rs",
+    "find": "        if pop.revealed_peek && !self.sidebar && self.peek.is_visible() {\n            self.peek.hide_now();\n        }\n        self.sync_zoom_host();\n        true\n    }\n\n    /// Closes the Zoom popover and restores",
+    "replace": "        let _ = pop;\n        self.sync_zoom_host();\n        true\n    }\n\n    /// Closes the Zoom popover and restores",
+    "why": "a quiet close of the zoom popover leaves the sidebar it brought out"
+  },
+  {
+    "file": "crates/app/src/switcher.rs",
+    "find": "    s.switcher = Switcher::default();\n    s.engine.host(Host::SwitcherActive(false));\n    if was_visible {",
+    "replace": "    s.switcher = Switcher::default();\n    if was_visible {\n        s.engine.host(Host::SwitcherActive(false));",
+    "why": "a quick Ctrl+Tab never tells Chromium it ended"
+  },
+  {
+    "file": "crates/app/src/site_info.rs",
+    "find": "        self.site_info_req = self.site_info_req.wrapping_add(1).max(1);\n        let req = self.site_info_req;\n        let space = jar_space",
+    "replace": "        self.site_info_req = 1;\n        let req = self.site_info_req;\n        let space = jar_space",
+    "why": "a closed site panel's late answer fills the next one"
+  },
+  {
+    "file": "crates/app/src/page_menu.rs",
+    "find": "        let Some(menu) = self.page_menu.take() else { return };\n        self.engine.send(Command::PageMenuCancel { req: menu.ctx.req });\n        crate::sync_bar_overlay(self, false, tx);\n        if !self.bar_inline",
+    "replace": "        let Some(menu) = self.page_menu.take() else { return };\n        self.engine.send(Command::PageMenuCancel { req: menu.ctx.req });\n        self.engine.send(Command::PageMenuCancel { req: menu.ctx.req });\n        crate::sync_bar_overlay(self, false, tx);\n        if !self.bar_inline",
+    "why": "a closed page menu is answered twice"
+  },
+  {
+    "file": "crates/app/src/lib.rs",
+    "find": "    if let Some((key, ring)) = s.restore_focus.take() {\n        tx.focus(key, ring);\n    }",
+    "replace": "    let _ = s.restore_focus.take();",
+    "why": "the keys never reach the row a menu was opened from"
+  },
+  {
+    "file": "crates/app/src/state/folders.rs",
+    "find": "            tx.focus(\"new-space-button\", false);\n",
+    "replace": "",
+    "why": "Escape in a new Space's name leaves the keys nowhere"
+  },
+  {
+    "file": "crates/app/src/zoom.rs",
+    "find": "        if reveal && !self.bar.open {\n            self.open_zoom_popover(id, true, tx);",
+    "replace": "        if reveal && !self.bar.open {\n            self.close_link_preview_quiet();\n            self.open_zoom_popover(id, true, tx);",
+    "why": "⌘+ closes the link preview that is read"
+  },
+  {
+    "file": "crates/app/src/nav_history.rs",
+    "find": "        || s.would_refuse_open(crate::surfaces::Surface::NavHistory)\n    {\n        s.close_nav_history();",
+    "replace": "        || s.would_refuse_open(crate::surfaces::Surface::NavHistory)\n    {\n        s.close_link_preview_quiet();\n        s.close_nav_history();",
+    "why": "a pointer resting on Back closes the link preview"
+  }
+]
