@@ -327,8 +327,6 @@ fn cmd_n_makes_a_new_space() {
 fn quick_new_tab_search_completion_and_suggestions() {
     use std::time::Duration;
 
-    // The suggest worker says here that it has answered.
-    let (answered_tx, answered) = std::sync::mpsc::channel();
     let search_url = lointain_core::url::search_url(&Config::default().search.url, "rust async");
     let suggestion_url = lointain_core::url::search_url(&Config::default().search.url, "rust async trait");
     let steps = vec![
@@ -356,7 +354,7 @@ fn quick_new_tab_search_completion_and_suggestions() {
         Step::Sent(Command::FocusPage(tab_page(6))),
     ];
 
-    let (mut rt, replay) = app_with(steps, World::default(), move |s| {
+    let (mut rt, replay) = app_with(steps, World::default(), |s| {
         let sp = s.b.active_space;
         let id = s.b.new_tab(sp, "https://rust-lang.github.io/async-book/").unwrap();
         s.b.tab_mut(id).unwrap().title = "Rust async book — Asynchronous Programming".into();
@@ -364,10 +362,6 @@ fn quick_new_tab_search_completion_and_suggestions() {
             lointain_core::session::visit(&mut s.history, "https://github.com/anomalyco/rune", "rune", 10 + i, 1000);
         }
         lointain_core::session::visit(&mut s.history, "https://docs.rs/tokio", "Rust async tutorial — Tokio", 20, 1000);
-        let wake = move || _ = answered_tx.send(());
-        s.suggester = Some(lointain::suggest::Suggester::with_fetcher(Duration::from_millis(15), wake, |_url, q| {
-            vec![format!("{q} trait"), format!("{q} await")]
-        }));
     });
     settle(&mut rt);
 
@@ -397,6 +391,14 @@ fn quick_new_tab_search_completion_and_suggestions() {
     settle(&mut rt);
 
     // 4. Suggestions arrive after debounce under the search row; Down + Enter opens the suggestion.
+    // Only now: one that arrived while "rust" was typed in step 2 would be the row Down selects.
+    let (answered_tx, answered) = std::sync::mpsc::channel();
+    rt.update(|s, _| {
+        let wake = move || _ = answered_tx.send(());
+        s.suggester = Some(lointain::suggest::Suggester::with_fetcher(Duration::from_millis(15), wake, |_url, q| {
+            vec![format!("{q} trait"), format!("{q} await")]
+        }));
+    });
     key(&mut rt, Key::Command('t'), true);
     for c in "rust async".chars() {
         key(&mut rt, Key::Text(c.to_string()), false);
