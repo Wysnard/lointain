@@ -446,7 +446,7 @@
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "    crate::agent_task::grant(s, fid, None, vec![], None, ms(clock));",
-  "replace": "    { let _ = (&(s), &(fid), &(None), &(vec![]), &(None), &(ms(clock)),); };",
+  "replace": "    if false { crate::agent_task::grant(s, fid, None, vec![], None, ms(clock)); };",
   "why": "crates/app/src/agent_rows.rs:481 crate::agent_task::grant(s, fid, None, vec![], None, ms(clock)) does nothing"
  },
  {
@@ -458,13 +458,13 @@
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "    for (id, why) in ended {\n        tell(s, id, why, None);\n    }",
-  "replace": "    for (id, why) in ended {\n        { let _ = (&(s), &(id), &(why), &(None),); };\n    }",
+  "replace": "    for (id, why) in ended {\n        if false { tell(s, id, why, None); };\n    }",
   "why": "crates/app/src/agent_rows.rs:527 tell(s, id, why, None) does nothing"
  },
  {
   "file": "crates/app/src/agent_rows.rs",
   "find": "    for (id, why) in s.agent_rows.desk.quit() {\n        tell(s, id, why, None);\n    }",
-  "replace": "    for (id, why) in s.agent_rows.desk.quit() {\n        { let _ = (&(s), &(id), &(why), &(None),); };\n    }",
+  "replace": "    for (id, why) in s.agent_rows.desk.quit() {\n        if false { tell(s, id, why, None); };\n    }",
   "why": "crates/app/src/agent_rows.rs:535 tell(s, id, why, None) does nothing"
  },
  {
@@ -1058,7 +1058,7 @@
  {
   "file": "crates/app/src/drag.rs",
   "find": "                self.start_folder_editor(None, Section::Kept, vec![other, tab], tx);",
-  "replace": "                { let _ = (&(None), &(Section::Kept), &(vec![other, tab]), &(tx),); };",
+  "replace": "                if false { self.start_folder_editor(None, Section::Kept, vec![other, tab], tx); };",
   "why": "crates/app/src/drag.rs:620 self.start_folder_editor(None, Section::Kept, vec![other, tab], tx) does nothing"
  },
  {
@@ -1418,7 +1418,7 @@
  {
   "file": "crates/app/src/extensions.rs",
   "find": "    toggle_popup_at(s, id, None);",
-  "replace": "    { let _ = (&(s), &(id), &(None),); };",
+  "replace": "    if false { toggle_popup_at(s, id, None); };",
   "why": "crates/app/src/extensions.rs:631 toggle_popup_at(s, id, None) does nothing"
  },
  {
@@ -2834,7 +2834,7 @@
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        crate::agent_rows::ask(s, agent, question, Some(\"WWWW WWWWWWWWW WWWW WWWW\"), Some(\"全部サイトで許可しないでください今は\"), 3600, 0.0, reply, Default::default());",
-  "replace": "        { let _ = (&(s), &(agent), &(question), &(Some(\"WWWW WWWWWWWWW WWWW WWWW\")), &(Some(\"全部サイトで許可しないでください今は\")), &(3600), &(0.0), &(reply), &(Default::default()),); };",
+  "replace": "        if false { crate::agent_rows::ask(s, agent, question, Some(\"WWWW WWWWWWWWW WWWW WWWW\"), Some(\"全部サイトで許可しないでください今は\"), 3600, 0.0, reply, Default::default()); };",
   "why": "crates/app/src/scenes.rs:1592 crate::agent_rows::ask(s, agent, question, Some(\"WWWW WWWWWWWWW WWWW WWWW\"), Some(\"全部サイトで許可しないでください今は\"), 3600, 0.0, reply, Default::default()) does nothing"
  },
  {
@@ -2852,7 +2852,7 @@
  {
   "file": "crates/app/src/scenes.rs",
   "find": "        crate::agent_rows::ask(s, fid, \"Send the booking form for Sunday?\", Some(\"Yes, send it\"), Some(\"Not now\"), 3600, 0.0, reply, Default::default());",
-  "replace": "        { let _ = (&(s), &(fid), &(\"Send the booking form for Sunday?\"), &(Some(\"Yes, send it\")), &(Some(\"Not now\")), &(3600), &(0.0), &(reply), &(Default::default()),); };",
+  "replace": "        if false { crate::agent_rows::ask(s, fid, \"Send the booking form for Sunday?\", Some(\"Yes, send it\"), Some(\"Not now\"), 3600, 0.0, reply, Default::default()); };",
   "why": "crates/app/src/scenes.rs:1649 crate::agent_rows::ask(s, fid, \"Send the booking form for Sunday?\", Some(\"Yes, send it\"), Some(\"Not now\"), 3600, 0.0, reply, Default::default()) does nothing"
  },
  {
@@ -3038,7 +3038,7 @@
  {
   "file": "crates/app/src/scenes.rs",
   "find": "    crate::agent_rows::ask(s, fid, \"Book Mill Street Hall for £280?\", Some(\"Yes, book it\"), Some(\"Not now\"), 3600, 0.0, reply, Default::default());",
-  "replace": "    { let _ = (&(s), &(fid), &(\"Book Mill Street Hall for £280?\"), &(Some(\"Yes, book it\")), &(Some(\"Not now\")), &(3600), &(0.0), &(reply), &(Default::default()),); };",
+  "replace": "    if false { crate::agent_rows::ask(s, fid, \"Book Mill Street Hall for £280?\", Some(\"Yes, book it\"), Some(\"Not now\"), 3600, 0.0, reply, Default::default()); };",
   "why": "crates/app/src/scenes.rs:4203 crate::agent_rows::ask(s, fid, \"Book Mill Street Hall for £280?\", Some(\"Yes, book it\"), Some(\"Not now\"), 3600, 0.0, reply, Default::default()) does nothing"
  },
  {
@@ -3110,7 +3110,7 @@
  {
   "file": "crates/app/src/scenes.rs",
   "find": "    crate::agent_rows::ask(s, agent, \"Fill in the dates on rifugionuvolau.it?\", Some(\"Yes, fill them in\"), Some(\"Not now\"), 3600, 0.0, reply, Default::default());",
-  "replace": "    { let _ = (&(s), &(agent), &(\"Fill in the dates on rifugionuvolau.it?\"), &(Some(\"Yes, fill them in\")), &(Some(\"Not now\")), &(3600), &(0.0), &(reply), &(Default::default()),); };",
+  "replace": "    if false { crate::agent_rows::ask(s, agent, \"Fill in the dates on rifugionuvolau.it?\", Some(\"Yes, fill them in\"), Some(\"Not now\"), 3600, 0.0, reply, Default::default()); };",
   "why": "crates/app/src/scenes.rs:4311 crate::agent_rows::ask(s, agent, \"Fill in the dates on rifugionuvolau.it?\", Some(\"Yes, fill them in\"), Some(\"Not now\"), 3600, 0.0, reply, Default::default()) does nothing"
  },
  {
@@ -3722,13 +3722,13 @@
  {
   "file": "crates/app/src/state/actions.rs",
   "find": "                self.start_folder_editor(None, Section::Kept, vec![], tx);",
-  "replace": "                { let _ = (&(None), &(Section::Kept), &(vec![]), &(tx),); };",
+  "replace": "                if false { self.start_folder_editor(None, Section::Kept, vec![], tx); };",
   "why": "crates/app/src/state/actions.rs:146 self.start_folder_editor(None, Section::Kept, vec![], tx) does nothing"
  },
  {
   "file": "crates/app/src/state/actions.rs",
   "find": "                self.start_folder_editor(None, Section::Regular, vec![], tx);",
-  "replace": "                { let _ = (&(None), &(Section::Regular), &(vec![]), &(tx),); };",
+  "replace": "                if false { self.start_folder_editor(None, Section::Regular, vec![], tx); };",
   "why": "crates/app/src/state/actions.rs:149 self.start_folder_editor(None, Section::Regular, vec![], tx) does nothing"
  },
  {
@@ -4622,7 +4622,7 @@
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "        self.start_folder_editor(Some(fid), section, vec![], tx);",
-  "replace": "        { let _ = (&(Some(fid)), &(section), &(vec![]), &(tx),); };",
+  "replace": "        if false { self.start_folder_editor(Some(fid), section, vec![], tx); };",
   "why": "crates/app/src/state/folders.rs:488 self.start_folder_editor(Some(fid), section, vec![], tx) does nothing"
  },
  {
@@ -5252,7 +5252,7 @@
  {
   "file": "crates/app/src/state/tabs.rs",
   "find": "        self.take_off_sidebar(id, \"Removed from Space\".into());",
-  "replace": "        { let _ = (&(id), &(\"Removed from Space\".into()),); };",
+  "replace": "        if false { self.take_off_sidebar(id, \"Removed from Space\".into()); };",
   "why": "crates/app/src/state/tabs.rs:406 self.take_off_sidebar(id, \"Removed from Space\".into()) does nothing"
  },
  {
@@ -5708,7 +5708,7 @@
  {
   "file": "crates/app/src/tab_menu.rs",
   "find": "                self.start_folder_editor(None, sec, vec![target], tx);",
-  "replace": "                { let _ = (&(None), &(sec), &(vec![target]), &(tx),); };",
+  "replace": "                if false { self.start_folder_editor(None, sec, vec![target], tx); };",
   "why": "crates/app/src/tab_menu.rs:1221 self.start_folder_editor(None, sec, vec![target], tx) does nothing"
  },
  {
@@ -5756,13 +5756,13 @@
  {
   "file": "crates/app/src/tab_menu.rs",
   "find": "                    self.start_folder_editor(Some(fid), sec, vec![], tx);",
-  "replace": "                    { let _ = (&(Some(fid)), &(sec), &(vec![]), &(tx),); };",
+  "replace": "                    if false { self.start_folder_editor(Some(fid), sec, vec![], tx); };",
   "why": "crates/app/src/tab_menu.rs:1299 self.start_folder_editor(Some(fid), sec, vec![], tx) does nothing"
  },
  {
   "file": "crates/app/src/tab_menu.rs",
   "find": "                self.start_folder_editor(None, sec, vec![], tx);",
-  "replace": "                { let _ = (&(None), &(sec), &(vec![]), &(tx),); };",
+  "replace": "                if false { self.start_folder_editor(None, sec, vec![], tx); };",
   "why": "crates/app/src/tab_menu.rs:1303 self.start_folder_editor(None, sec, vec![], tx) does nothing"
  },
  {
@@ -5888,7 +5888,7 @@
  {
   "file": "crates/app/src/tab_selection.rs",
   "find": "        self.start_folder_editor(None, section, ordered, tx);",
-  "replace": "        { let _ = (&(None), &(section), &(ordered), &(tx),); };",
+  "replace": "        if false { self.start_folder_editor(None, section, ordered, tx); };",
   "why": "crates/app/src/tab_selection.rs:378 self.start_folder_editor(None, section, ordered, tx) does nothing"
  },
  {
