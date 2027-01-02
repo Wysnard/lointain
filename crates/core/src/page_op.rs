@@ -969,6 +969,9 @@ mod tests {
         ] {
             assert_eq!(Run::new(wait(spec)).ticks(2000).answer(), Err(format!("{PAGE_TIMEOUT}: {why}").as_str()));
         }
+        // A "no" each time does not give it more time.
+        let mut run = Run::new(wait(WaitSpec::Text { text: "hi".into() }));
+        assert_eq!(run.says(json!(false), 1990).ticks(2000).answer(), Err(format!("{PAGE_TIMEOUT}: text \"hi\" did not appear").as_str()));
         // No selector at all: it would never hold.
         let syntax = json!({ "exceptionDetails": { "exception": { "description": "SyntaxError: '###' is not a valid selector." } } }).to_string();
         let mut run = Run::new(wait(WaitSpec::Selector { selector: "###".into() }));
@@ -1000,6 +1003,10 @@ mod tests {
             (eval(), None, 15_000),
             (eval(), Some(4_000), 4_000),
             (eval(), Some(40_000), 40_000),
+            (PageRequest::Snapshot { interactive_only: true }, None, 15_000),
+            (PageRequest::Text { selector: None }, None, 15_000),
+            (PageRequest::Scroll { dir: ScrollDir::Down, amount: 1, selector: None }, None, 15_000),
+            (PageRequest::Screenshot { full_page: false }, None, 15_000),
             (press(), None, 10_000),
             (press(), Some(99_000), MAX_OP_MS),
             (short_goto, None, 1_000),
@@ -1009,6 +1016,21 @@ mod tests {
             (wait(WaitSpec::Ms { ms: 999_999 }), None, MAX_OP_MS),
         ] {
             assert_eq!(Run::within(req.clone(), own).deadline(), deadline, "{req:?}");
+        }
+    }
+
+    #[test]
+    fn the_script_sent_is_about_what_was_asked() {
+        let (dir, selector) = (ScrollDir::Down, Some("#s"));
+        for (req, script) in [
+            (PageRequest::Snapshot { interactive_only: true }, snapshot_js(true)),
+            (PageRequest::Text { selector: selector.map(Into::into) }, text_js(selector)),
+            (PageRequest::Scroll { dir: dir.clone(), amount: 7, selector: selector.map(Into::into) }, scroll_js(&dir, 7, selector)),
+            (click(), resolve_target_js("#b", None)),
+            (typing(), focus_target_js("#b", true, None)),
+            (PageRequest::Type { target: "#b".into(), text: "a".into(), clear: false, submit: false }, focus_target_js("#b", false, None)),
+        ] {
+            assert_eq!(Run::new(req.clone()).sent()[0].1["expression"], script, "{req:?}");
         }
     }
 

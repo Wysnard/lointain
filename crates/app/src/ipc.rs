@@ -520,7 +520,7 @@ pub fn send_request_watched_typed(
 struct AgentCommand {
     fid: lointain_core::FolderId,
     req: Box<IpcRequest>,
-    /// The page a typing was meant for when it came in.
+    /// The page a typing is meant for: where it came in, or where it was last asked about.
     origin_pin: Option<TypeOriginPin>,
     /// The person's yes to where a link leads. The command owns it, so it ends with the command.
     approval: Option<LinkApproval>,
@@ -548,8 +548,9 @@ impl AgentCommand {
     }
 }
 
-/// What holds a weighed `Click` or `Type` to its page before each step (the mouse, the text, Enter):
-/// the address it was weighed at, and that whoever asked still waits.
+/// What holds a bar task's `Click` or `Type` to its page before each step (the mouse, the text, Enter):
+/// the address it was weighed at, or had when a typing that is not weighed came in, and that whoever
+/// asked still waits.
 struct ActionGuard {
     cmd: AgentCommand,
     pin: TypeOriginPin,
@@ -1326,6 +1327,7 @@ fn tick_ops(s: &mut State, tx: &mut Tx) {
         };
         if now >= deadline {
             match stage {
+                // Nobody was there to answer for a day: not `looked_at`, a held link does not count as read.
                 Stage::HeldEgress { .. } => cmd.refuse(lointain_core::cli::PAGE_TIMEOUT),
                 _ => cmd.refuse_press(s, lointain_core::cli::PAGE_TIMEOUT),
             }

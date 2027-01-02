@@ -190,5 +190,83 @@
   "find": ".or_else(|| i.checked_sub(1).and_then(|p| self.tab_order.get(p).copied()))",
   "replace": "",
   "why": "hidden: closing the last tab in the row leaves none active"
+ },
+ {
+  "file": "crates/app/src/cli.rs",
+  "find": "OpEvent::CdpResult { id: *id, ok: *ok, result }",
+  "replace": "OpEvent::CdpResult { id: *id, ok: *ok || true, result }",
+  "why": "hidden: what Chromium refuses counts as done, and Enter follows text that never went in"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "let (next, effects) = op.step(event, now_ms, &mut next_cdp_id);",
+  "replace": "let (next, effects) = op.step(event, now_ms, &mut next_cdp_id);\n    let origin = Instant::now();",
+  "why": "each answer of Chromium's gives a command its whole time again"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "let tid = if page_req.needs_tab() {",
+  "replace": "let tid = if page_req.needs_tab() || true {",
+  "why": "a plain wait needs a page"
+ },
+ {
+  "file": "crates/app/src/cli.rs",
+  "find": "if page_req.needs_tab() { self.page_tab(tab)? }",
+  "replace": "if page_req.needs_tab() || true { self.page_tab(tab)? }",
+  "why": "hidden: a plain wait needs a page"
+ },
+ {
+  "file": "crates/app/src/cli.rs",
+  "find": "events.iter().filter_map(op_event).chain([OpEvent::Tick])",
+  "replace": "events.iter().filter_map(op_event).take(1).chain([OpEvent::Tick])",
+  "why": "hidden: of what Chromium says in one breath only the first is heard"
+ },
+ {
+  "file": "crates/app/src/state/events.rs",
+  "find": "pend.is_some_and(|p| lointain_core::page_op::urls_match(p, url))",
+  "replace": "pend.is_some_and(|p| p == url)",
+  "why": "a page asked for again in other capitals never says that it is down"
+ },
+ {
+  "file": "crates/app/src/cli.rs",
+  "find": "engine.send(Command::Navigate { tab: TabId(id).into(), url });",
+  "replace": "engine.send(Command::Navigate { tab: TabId(id).into(), url: lointain_core::url::with_pdf_navpanes_hidden(&url) });",
+  "why": "hidden: a PDF is asked for at another address"
+ },
+ {
+  "file": "crates/app/src/cli.rs",
+  "find": "            Some(name) if name.eq_ignore_ascii_case(\"Headless\") => Ok(()),\n",
+  "replace": "",
+  "why": "hidden: its own Space is not found"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "\"quitting\": true",
+  "replace": "\"quitting\": false",
+  "why": "live: shutdown says that it does not quit"
+ },
+ {
+  "file": "crates/app/src/cli.rs",
+  "find": "                                OpEvent::Crashed { tab: t } if t == tab => return Some(IpcResponse::err(page_op::TAB_CRASHED)),\n",
+  "replace": "",
+  "why": "hidden: a page that crashes as its title settles, and loads again, is said to have loaded"
+ },
+ {
+  "file": "crates/app/src/cli.rs",
+  "find": "                                OpEvent::Closed { tab: t } if t == tab => return Some(IpcResponse::err(\"tab closed\")),\n",
+  "replace": "",
+  "why": "hidden: a tab that failed and closed as its title settled is said to have failed"
+ },
+ {
+  "file": "crates/app/src/cli.rs",
+  "find": "t.url = pending;",
+  "replace": "let _ = pending;",
+  "why": "hidden: a page that says no address keeps the one before"
+ },
+ {
+  "file": "crates/app/src/cli.rs",
+  "find": "self.alloc_tab(resolved.clone(), true)",
+  "replace": "self.alloc_tab(resolved.clone(), false)",
+  "why": "hidden: a tab opened behind is not the active one, with no window to find it in"
  }
 ]

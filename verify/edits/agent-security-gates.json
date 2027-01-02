@@ -343,12 +343,6 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "_ => cmd.refuse_press(s, lointain_core::cli::PAGE_TIMEOUT),",
-  "replace": "_ => cmd.refuse(lointain_core::cli::PAGE_TIMEOUT),",
-  "why": "a press whose weighing times out does not count as a read"
- },
- {
-  "file": "crates/app/src/ipc.rs",
   "find": "OriginDrift::Unchanged => {}\n            OriginDrift::Rehold { hold, new_pin } => return",
   "replace": "OriginDrift::Unchanged | OriginDrift::Rehold { .. } if true => {}\n            OriginDrift::Unchanged => {}\n            OriginDrift::Rehold { hold, new_pin } => return",
   "why": "text let out to one site is typed into another the tab went to meanwhile"

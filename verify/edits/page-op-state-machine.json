@@ -202,5 +202,35 @@
   "find": "OpEvent::CdpResult { id, ok, result } if self.cdp == Some(id)",
   "replace": "OpEvent::CdpResult { id: _, ok, result } if self.cdp.is_some()",
   "why": "the answer to another command is taken for its own"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "let step = Step::WaitPoll { spec, next_check_ms: now_ms.saturating_add(WAIT_POLL_INTERVAL_MS) };",
+  "replace": "let step = Step::WaitPoll { spec, next_check_ms: now_ms.saturating_add(WAIT_POLL_INTERVAL_MS) };\n                    let deadline_ms = now_ms.saturating_add(2000);",
+  "why": "a wait that keeps hearing no never ends"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "Step::Screenshot, cdp_ms)",
+  "replace": "Step::Screenshot, MAX_OP_MS)",
+  "why": "a picture has a minute"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "snapshot_js(interactive_only)",
+  "replace": "snapshot_js(false)",
+  "why": "a snapshot of what can be pressed shows everything"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "ask(&text_js(selector.as_deref()))",
+  "replace": "ask(&text_js(None))",
+  "why": "the text of one element is that of the whole page"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "focus_target_js(&target, clear, only_on)",
+  "replace": "focus_target_js(&target, true, only_on)",
+  "why": "a typing that should add to a field empties it"
  }
 ]

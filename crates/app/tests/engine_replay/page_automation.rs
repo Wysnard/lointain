@@ -71,13 +71,13 @@ fn open_live_tab(rt: &mut Runtime<State>, url: &str) -> u64 {
     resp.data.unwrap()["id"].as_u64().unwrap()
 }
 
-fn wait_for_reply(rt: &mut Runtime<State>, rx: &Receiver<IpcResponse>, max_wait: Duration) -> IpcResponse {
+fn wait_for_reply(rt: &mut Runtime<State>, rx: &Receiver<IpcResponse>, max_wait: Duration, what: &str) -> IpcResponse {
     let end = Instant::now() + max_wait;
     loop {
         if let Ok(resp) = rx.try_recv() {
             return resp;
         }
-        assert!(Instant::now() < end, "timed out waiting for live IPC reply");
+        assert!(Instant::now() < end, "no answer to {what}: Chromium was asked something the test does not answer, or nothing");
         rt.frame(1.0 / 60.0);
         std::thread::sleep(Duration::from_millis(5));
     }
@@ -214,25 +214,34 @@ fn deliver_goto_verify_ok(rt: &mut Runtime<State>, replay: &Rc<RefCell<Replay>>,
 // ---- The live app and the hidden one ------------------------------------------------------------
 
 /// What Chromium does in one turn of the app.
+#[derive(Clone)]
 enum Turn {
     Says(Event),
+    /// In one breath.
+    SaysAll(Vec<Event>),
     /// Its page answers the last script or input it was sent.
     Answers(serde_json::Value),
+    /// It could not run it.
+    Refuses(&'static str),
     Rests(u64),
 }
 use Turn::*;
 
 fn play(replay: &RefCell<Replay>, turn: Turn) {
-    let event = match turn {
-        Says(event) => event,
-        Answers(value) => {
-            let (id, tab, method, _) = latest_cdp(replay);
-            let result = if method == "Page.captureScreenshot" { value.to_string() } else { eval_result(value) };
-            Event::CdpResult { id, tab: tab_page(tab), ok: true, result }
-        }
+    let answer = |ok, result: &dyn Fn(&str) -> String| {
+        let (id, tab, method, _) = latest_cdp(replay);
+        vec![Event::CdpResult { id, tab: tab_page(tab), ok, result: result(&method) }]
+    };
+    let events = match turn {
+        Says(event) => vec![event],
+        SaysAll(events) => events,
+        Answers(value) => answer(true, &|method| if method == "Page.captureScreenshot" { value.to_string() } else { eval_result(value.clone()) }),
+        Refuses(why) => answer(false, &|_| why.into()),
         Rests(ms) => return std::thread::sleep(Duration::from_millis(ms)),
     };
-    replay.borrow_mut().deliver(event);
+    for event in events {
+        replay.borrow_mut().deliver(event);
+    }
 }
 
 fn loading(tab: u64, loading: bool) -> Turn {
@@ -244,13 +253,14 @@ fn loads(tab: u64, url: &str) -> Vec<Turn> {
     vec![loading(tab, true), Says(Event::Url(tab_page(tab), url.into())), loading(tab, false), Answers(serde_json::json!({ "ok": true }))]
 }
 
-/// Chromium's two words for a load that failed.
-fn load_fails(tab: u64, url: &str, error: &str) -> [Turn; 2] {
-    [Says(Event::LoadFailed(tab_page(tab), url.into())), Says(Event::LoadFailedDetail { tab: tab_page(tab), url: url.into(), code: -102, error: error.into() })]
+/// Chromium's two words for a load that failed, which it says together.
+fn load_fails(tab: u64, url: &str, error: &str) -> Turn {
+    let tab = tab_page(tab);
+    SaysAll(vec![Event::LoadFailed(tab, url.into()), Event::LoadFailedDetail { tab, url: url.into(), code: -102, error: error.into() }])
 }
 
 fn goto(tab: Option<u64>, url: &str) -> IpcRequest {
-    IpcRequest::Goto { tab, url: url.into(), timeout_ms: 1000 }
+    IpcRequest::Goto { tab, url: url.into(), timeout_ms: 10_000 }
 }
 
 fn open_in(url: &str, space: Option<&str>, private: bool) -> IpcRequest {
@@ -283,12 +293,13 @@ impl Both {
     }
 
     fn in_live(&mut self, req: IpcRequest, turns: Vec<Turn>) -> IpcResponse {
+        let what = format!("{req:?}");
         let rx = send_live(&mut self.rt, req);
         for turn in turns {
             play(&self.live, turn);
             settle(&mut self.rt);
         }
-        wait_for_reply(&mut self.rt, &rx, Duration::from_secs(3))
+        wait_for_reply(&mut self.rt, &rx, Duration::from_secs(3), &what)
     }
 
     fn in_hidden(&mut self, req: IpcRequest, turns: Vec<Turn>) -> IpcResponse {
@@ -322,6 +333,7 @@ fn a_page_command_takes_the_same_steps_and_answers_the_same_in_both() {
     let a_box = json!({ "ok": true, "x": 5, "y": 6, "tag": "input", "text": "", "ticks": true, "was": false, "marked": true });
     let typing = IpcRequest::Type { tab: None, target: "#q".into(), text: "hi".into(), clear: true, submit: true };
     let text = |selector: Option<&str>| IpcRequest::Text { tab: None, selector: selector.map(Into::into) };
+    let refused = (typing.clone(), vec![Answers(json!({ "ok": true })), Refuses("lost")]);
     for (req, answers, methods, expected) in [
         (IpcRequest::Eval { tab: None, expr: "2+2".into() }, vec![json!(4)], vec![script], Ok(json!({ "value": 4 }))),
         (IpcRequest::Snapshot { tab: None, interactive_only: true }, vec![json!({ "nodes": [] })], vec![script], Ok(json!({ "nodes": [] }))),
@@ -356,9 +368,15 @@ fn a_page_command_takes_the_same_steps_and_answers_the_same_in_both() {
         let before = (cdp_calls(&both.live).len(), cdp_calls(&both.hidden).len());
         assert_eq!(both.in_live(req.clone(), turns()), expected, "live: {req:?}");
         assert_eq!(both.in_hidden(req.clone(), turns()), expected, "hidden: {req:?}");
-        for (replay, from) in [(&both.live, before.0), (&both.hidden, before.1)] {
-            assert_eq!(cdp_calls(replay)[from..].iter().map(|c| c.2.as_str()).collect::<Vec<_>>(), methods, "{req:?}");
+        for (who, replay, from) in [("live", &both.live, before.0), ("hidden", &both.hidden, before.1)] {
+            assert_eq!(cdp_calls(replay)[from..].iter().map(|c| c.2.as_str()).collect::<Vec<_>>(), methods, "{who}: {req:?}");
         }
+    }
+    // Text Chromium could not put in: no Enter follows.
+    let (req, turns) = refused;
+    for (who, answer, replay) in [("live", both.in_live(req.clone(), turns.clone()), &both.live.clone()), ("hidden", both.in_hidden(req, turns), &both.hidden.clone())] {
+        assert_eq!(answer, IpcResponse::err("type failed: lost"), "{who}");
+        assert_eq!(latest_cdp(replay).2, "Input.insertText", "{who}");
     }
 }
 
@@ -377,6 +395,10 @@ fn what_cannot_be_done_is_refused_in_both_and_sends_nothing() {
     let both = &mut Both::new();
     refused(both, eval(None), NO_ACTIVE_TAB);
     refused(both, IpcRequest::Close { tab: None }, "no active tab to close");
+    for ms in [0, 20] {
+        let (live, hidden) = both.ask(IpcRequest::Wait { tab: None, spec: WaitSpec::Ms { ms }, timeout_ms: 500 });
+        assert!(live.data.unwrap()["waited_ms"] == ms && hidden.data.unwrap()["waited_ms"] == ms, "a plain wait needs no page");
+    }
 
     let (mut both, live_tab, _) = Both::with_page("https://one.example/");
     let both = &mut both;
@@ -392,8 +414,8 @@ fn what_cannot_be_done_is_refused_in_both_and_sends_nothing() {
     both.world.drain(both.engine.as_mut());
     refused(both, eval(None), TAB_CRASHED);
     assert!(both.tabs().iter().all(|tabs| tabs[0].crashed));
-    assert!(both.in_hidden(goto(Some(1), "https://back.example/"), loads(1, "https://back.example/")).ok);
-    assert!(both.in_hidden(eval(None), vec![Answers(serde_json::json!(1))]).ok);
+    assert_eq!(both.in_hidden(goto(Some(1), "https://back.example/"), loads(1, "https://back.example/")).error, None);
+    assert_eq!(both.in_hidden(eval(None), vec![Answers(serde_json::json!(1))]).error, None);
 
     // A page Lointain draws itself.
     open_live_tab(&mut both.rt, "lointain://settings");
@@ -435,7 +457,7 @@ fn a_goto_says_how_it_ended_in_both() {
     const NEW: &str = "https://new.example/";
     let (mut both, live_tab, _) = Both::with_page(OLD);
     let ends: [(&str, fn(u64) -> Vec<Turn>, Result<(), &str>); 6] = [
-        ("down", |t| [loading(t, true)].into_iter().chain(load_fails(t, NEW, "ERR_NAME_NOT_RESOLVED")).collect(), Err("page load failed: ERR_NAME_NOT_RESOLVED")),
+        ("down", |t| vec![loading(t, true), load_fails(t, NEW, "ERR_NAME_NOT_RESOLVED")], Err("page load failed: ERR_NAME_NOT_RESOLVED")),
         (
             "down, with no name for the error",
             |t| vec![loading(t, true), Says(Event::LoadFailed(tab_page(t), NEW.into())), loading(t, false)],
@@ -448,7 +470,7 @@ fn a_goto_says_how_it_ended_in_both() {
         ),
         ("crashed", |t| vec![loading(t, true), Says(Event::Crashed(tab_page(t)))], Err(TAB_CRASHED)),
         ("crashed once loaded", |t| vec![loading(t, true), loading(t, false), Says(Event::Crashed(tab_page(t)))], Err(TAB_CRASHED)),
-        ("the page before failed late", |t| load_fails(t, OLD, "ERR_CONNECTION_REFUSED").into_iter().chain(loads(t, NEW)).collect(), Ok(())),
+        ("the page before failed late", |t| [load_fails(t, OLD, "ERR_CONNECTION_REFUSED")].into_iter().chain(loads(t, NEW)).collect(), Ok(())),
     ];
     for (what, turns, end) in ends {
         let live = both.in_live(goto(Some(live_tab), NEW), turns(live_tab));
@@ -457,18 +479,28 @@ fn a_goto_says_how_it_ended_in_both() {
         for tabs in both.tabs() {
             assert!(!tabs[0].loading && tabs[0].crashed == (end == Err(TAB_CRASHED)), "{what}: {:?}", tabs[0]);
         }
-        assert!(both.in_live(goto(Some(live_tab), OLD), loads(live_tab, OLD)).ok && both.in_hidden(goto(Some(1), OLD), loads(1, OLD)).ok);
+        assert_eq!(both.in_live(goto(Some(live_tab), OLD), loads(live_tab, OLD)).error, None, "{what}");
+        assert_eq!(both.in_hidden(goto(Some(1), OLD), loads(1, OLD)).error, None, "{what}");
     }
 
+    // The page it replaces, asked for again in other capitals, and it is down now.
+    let again = |tab| (goto(Some(tab), "https://Old.example/"), vec![loading(tab, true), load_fails(tab, OLD, "ERR_NAME_NOT_RESOLVED")]);
+    let ((to_live, live_turns), (to_hidden, hidden_turns)) = (again(live_tab), again(1));
+    assert_eq!(both.in_live(to_live, live_turns).error.as_deref(), Some("page load failed: ERR_NAME_NOT_RESOLVED"));
+    assert_eq!(both.in_hidden(to_hidden, hidden_turns).error.as_deref(), Some("page load failed: ERR_NAME_NOT_RESOLVED"));
+    both.in_live(goto(Some(live_tab), OLD), loads(live_tab, OLD));
+    both.in_hidden(goto(Some(1), OLD), loads(1, OLD));
+
     // One that never loads times out, and the tab keeps the address it had.
-    let (live, hidden) = (both.in_live(goto(Some(live_tab), NEW), vec![]), both.in_hidden(goto(Some(1), NEW), vec![]));
+    let never = |tab| IpcRequest::Goto { tab: Some(tab), url: NEW.into(), timeout_ms: 1000 };
+    let (live, hidden) = (both.in_live(never(live_tab), vec![]), both.in_hidden(never(1), vec![]));
     assert_eq!(live.error.as_deref(), Some("timed out waiting for page response: page load timed out"));
     assert_eq!(hidden.error, live.error);
     assert!(both.tabs().iter().all(|tabs| tabs[0].url == OLD));
 }
 
-/// The caller's own time for a command, a condition asked again until it holds, a timer, and a tab closed
-/// under a command.
+/// The caller's own time for a command, a condition asked again until it holds, and a tab closed under a
+/// command.
 #[test]
 fn a_command_waits_its_time_and_no_longer_in_both() {
     use serde_json::json;
@@ -485,12 +517,6 @@ fn a_command_waits_its_time_and_no_longer_in_both() {
     for answer in [both.in_live(wait(sel.clone()), turns()), both.in_hidden(wait(sel.clone()), turns())] {
         assert_eq!(answer, IpcResponse::ok(json!({ "matched": true, "spec": sel })));
     }
-    let before = both.sent();
-    for ms in [0, 20] {
-        let (live, hidden) = both.ask(wait(WaitSpec::Ms { ms }));
-        assert!(live.data.unwrap()["waited_ms"] == ms && hidden.data.unwrap()["waited_ms"] == ms);
-    }
-    assert_eq!(both.sent(), before);
 
     let eval = IpcRequest::Eval { tab: None, expr: "1".into() };
     let closed = |tab| vec![Says(Event::Closed(tab_page(tab)))];
@@ -510,13 +536,13 @@ fn the_active_tab_follows_goto_and_close_in_both() {
     let active = |both: &Both| (both.rt.state.b.current().active.unwrap().0, (1..=3).find(|&t| both.world.tab_info(t).is_some_and(|i| i.active)).unwrap());
     assert_eq!(active(&both), (three, 3));
     for (live, hidden) in [(one, 1), (two, 2)] {
-        assert!(both.in_live(goto(Some(live), "https://b.example/"), loads(live, "https://b.example/")).ok);
-        assert!(both.in_hidden(goto(Some(hidden), "https://b.example/"), loads(hidden, "https://b.example/")).ok);
+        assert_eq!(both.in_live(goto(Some(live), "https://b.example/"), loads(live, "https://b.example/")).error, None);
+        assert_eq!(both.in_hidden(goto(Some(hidden), "https://b.example/"), loads(hidden, "https://b.example/")).error, None);
         assert_eq!(active(&both), (live, hidden));
     }
     for left in [(three, 3), (one, 1)] {
         let (live, hidden) = both.ask(IpcRequest::Close { tab: None });
-        assert!(live.ok && hidden.ok);
+        assert_eq!((live.error, hidden.error), (None, None));
         assert_eq!(active(&both), left);
     }
 }
@@ -594,9 +620,7 @@ fn live_goto_ignores_what_it_replaced() {
     const B: &str = "https://b.example/";
     const OLD: &str = "https://old.example/";
     let b_goes_on = |rt: &mut Runtime<State>, replay: &RefCell<Replay>, rx: &Receiver<IpcResponse>, tab, late| {
-        for turn in load_fails(tab, late, "ERR_CONNECTION_REFUSED") {
-            play(replay, turn);
-        }
+        play(replay, load_fails(tab, late, "ERR_CONNECTION_REFUSED"));
         settle(rt);
         assert!(rx.try_recv().is_err(), "{late}");
         for turn in loads(tab, B) {
@@ -638,6 +662,21 @@ fn live_a_waiting_command_keeps_waking_the_app() {
     }
 }
 
+/// A command has one time for all its steps: an answer of Chromium's gives it no more.
+#[test]
+fn live_a_command_has_one_time_for_all_its_steps() {
+    let (mut rt, replay) = app(vec![]);
+    let tab = open_live_tab(&mut rt, "https://app.example/");
+    let _rx = send_live(&mut rt, IpcRequest::Click { tab: Some(tab), target: "@e1".into() });
+    let before = ipc::active_op_deadlines();
+    for answer in [serde_json::json!({ "ok": true, "x": 1, "y": 2, "ticks": true }), serde_json::json!(null)] {
+        std::thread::sleep(Duration::from_millis(5));
+        play(&replay, Answers(answer));
+        settle(&mut rt);
+        assert_eq!(ipc::active_op_deadlines(), before);
+    }
+}
+
 /// Looking at what a press would do has 15 s, like the press.
 #[test]
 fn live_weighing_has_fifteen_seconds() {
@@ -651,7 +690,7 @@ fn live_weighing_has_fifteen_seconds() {
 // ---- The hidden app -----------------------------------------------------------------------------
 
 #[test]
-fn hidden_lifecycle_commands() {
+fn lifecycle_commands() {
     let mut both = Both::new();
     let slowly = |ms| move || std::thread::sleep(Duration::from_millis(ms));
     let late = both.world.wait_ready(both.engine.as_mut(), &mut slowly(2), Duration::from_millis(12));
@@ -660,9 +699,15 @@ fn hidden_lifecycle_commands() {
     both.world.wait_ready(both.engine.as_mut(), &mut slowly(1), Duration::from_millis(200)).unwrap();
 
     let sent = |both: &Both| both.hidden.borrow().sent.last().cloned().unwrap();
-    both.in_hidden(goto(None, "example.com"), vec![loading(1, true), Says(Event::Title(tab_page(1), "First".into()))]);
-    assert!(matches!(sent(&both), Command::CreateTab { tab: PageKey::Tab(TabId(1)), .. }));
-    assert_eq!(both.world.tab_info(1).unwrap().title, "First");
+    let titled = [Says(Event::Title(tab_page(1), "First".into()))].into_iter().chain(loads(1, "https://example.com/")).collect();
+    assert_eq!(both.in_hidden(goto(None, "example.com"), titled).data.unwrap()["title"], "First");
+    assert!(both.hidden.borrow().sent.iter().any(|c| matches!(c, Command::CreateTab { tab: PageKey::Tab(TabId(1)), .. })));
+    // A page that says no address of its own is where it was sent; a PDF's is left as it is, with no window to
+    // hide its side pane in.
+    let pdf = "https://docs.example/a.pdf";
+    let quiet = vec![loading(1, true), loading(1, false), Answers(serde_json::json!({ "ok": true }))];
+    assert_eq!(both.in_hidden(goto(None, pdf), quiet).data.unwrap()["url"], pdf);
+    assert!(both.hidden.borrow().sent.iter().any(|c| matches!(c, Command::Navigate { url, .. } if url == pdf)));
     both.in_hidden(goto(None, "hello world"), vec![Says(Event::Crashed(tab_page(1)))]);
     assert!(matches!(sent(&both), Command::Navigate { tab: PageKey::Tab(TabId(1)), url } if url.contains("search.example")));
 
@@ -670,11 +715,15 @@ fn hidden_lifecycle_commands() {
     for req in [IpcRequest::Focus { tab: 42 }, IpcRequest::Close { tab: Some(42) }] {
         assert_eq!(both.in_hidden(req, vec![]).error.as_deref(), Some("tab 42 not found"));
     }
-    assert!(both.in_hidden(IpcRequest::Focus { tab: 1 }, vec![]).ok);
+    // With no window there is no behind: what is opened there is the active tab.
+    let behind = IpcRequest::Open { url: "https://behind.example/".into(), space: Some("Headless".into()), private: false, background: true };
+    assert_eq!(both.in_hidden(behind, vec![]).data.unwrap()["active"], true);
+    assert_eq!(both.in_hidden(IpcRequest::Focus { tab: 1 }, vec![]).error, None);
     assert_eq!(both.in_hidden(IpcRequest::Close { tab: None }, vec![]).data.unwrap()["closed"], 1);
     assert_eq!(sent(&both), Command::CloseTab(tab_page(1)));
     let (answer, quit) = both.world.handle_ipc(both.engine.as_mut(), &mut || {}, IpcRequest::Shutdown);
     assert!(quit && answer.data.unwrap()["stopped"] == true);
+    assert_eq!(both.in_live(IpcRequest::Shutdown, vec![]).data.unwrap()["quitting"], true);
 }
 
 /// A link that opens a tab gets one, in front or behind; a private one and one to a page of Lointain's do not.
@@ -701,13 +750,21 @@ fn hidden_a_page_can_open_a_tab() {
 fn hidden_goto_looks_once_more_before_it_says_yes() {
     let url = "https://app.example/";
     let (mut both, ..) = Both::with_page(url);
-    let mut ends = |event, why: &str| {
-        let turns = loads(1, url).into_iter().chain([Says(event)]).collect();
-        assert_eq!(both.in_hidden(goto(Some(1), url), turns).error.as_deref(), Some(why));
-    };
-    ends(Event::Crashed(tab_page(1)), lointain_core::page_op::TAB_CRASHED);
-    ends(Event::LoadFailed(tab_page(1), url.into()), "page load failed: https://app.example/");
-    ends(Event::Closed(tab_page(1)), "tab closed");
+    let page = tab_page(1);
+    let failed = || Event::LoadFailed(page, url.into());
+    let back = Event::Loading { tab: page, loading: true, back: false, forward: false, secure: true };
+    for (events, why) in [
+        (vec![Event::Crashed(page)], lointain_core::page_op::TAB_CRASHED),
+        // Loading again by itself makes it no better, nor does what else it says in the same breath.
+        (vec![Event::Crashed(page), back], lointain_core::page_op::TAB_CRASHED),
+        (vec![failed(), Event::Crashed(page)], lointain_core::page_op::TAB_CRASHED),
+        (vec![failed()], "page load failed: https://app.example/"),
+        (vec![failed(), Event::Closed(page)], "tab closed"),
+    ] {
+        let what = format!("{events:?}");
+        let turns = loads(1, url).into_iter().chain([SaysAll(events)]).collect();
+        assert_eq!(both.in_hidden(goto(Some(1), url), turns).error.as_deref(), Some(why), "{what}");
+    }
 }
 
 // ---- What an agent may do -----------------------------------------------------------------------
@@ -1247,7 +1304,7 @@ fn security_agent_press_eval_origin_and_disconnect_gates() {
     t.answer_yes_no(false);
     assert!(!rx_g4b.try_recv().unwrap().ok);
 
-    // 3c. part C — TypeFocus -> TypeInsert origin drift for BOTH submit=false AND submit=true,
+    // 3c. It moves between the focus and the text, for BOTH submit=false AND submit=true,
     //     both unprompted tainted and untainted: navigating during `focus_target_js` blocks `Input.insertText`!
     t.rt.update(|s, _| s.b.tab_mut(TabId(bank_tab)).unwrap().url = "https://bank.example/form".into());
     let rx_g4c = t.send_agent(IpcRequest::Type { tab: Some(bank_tab), target: "#q".into(), text: "SECRET".into(), clear: true, submit: false });
@@ -2036,7 +2093,7 @@ fn security_a_selector_scroll_or_a_refused_press_counts_as_a_read() {
         again.send(answer).unwrap();
         sent
     }
-    let acts: [(&str, Act); 8] = [
+    let acts: [(&str, Act); 9] = [
         ("a scroll to a selector", |t, tab| {
             let rx = t.send_agent(IpcRequest::Scroll { tab: Some(tab), dir: ScrollDir::Down, amount: 100, selector: Some("a[href^='~']".into()) });
             t.reply_latest_eval(serde_json::json!({ "ok": false, "error": "selector not found: a[href^='~']" }));
@@ -2058,6 +2115,16 @@ fn security_a_selector_scroll_or_a_refused_press_counts_as_a_read() {
         ("a click the person says no to", |t, tab| {
             let rx = click_on(t, tab);
             t.reply_latest_eval(pay());
+            t.answer_yes_no(false);
+            rx
+        }),
+        ("a click on a link the person does not let out", |t, tab| {
+            let mail = RefCell::new(None);
+            t.rt.update(|s, _| *mail.borrow_mut() = s.b.new_tab(s.b.active_space, "https://mail.example/").ok());
+            let _read = t.send_agent(IpcRequest::Text { tab: Some(mail.into_inner().unwrap().0), selector: None });
+            let rx = click_on(t, tab);
+            t.reply_latest_eval(pay_link(EVIL_PAY));
+            assert_eq!(question(t), "Send data to evil-pay.test?");
             t.answer_yes_no(false);
             rx
         }),

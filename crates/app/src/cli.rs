@@ -1391,11 +1391,13 @@ impl HeadlessWorld {
         timeout_override_ms: Option<u64>,
     ) -> IpcResponse {
         let origin = Instant::now();
-        let (mut op_opt, effects) = PageOp::start_with_timeout(tab, req, timeout_override_ms, None, 0, &mut ipc::next_cdp_id);
+        let (op, effects) = PageOp::start_with_timeout(tab, req, timeout_override_ms, None, 0, &mut ipc::next_cdp_id);
         if let Some(resp) = self.apply_effects(engine, turn, effects) {
             return resp;
         }
-        while let Some(mut op) = op_opt.take() {
+        let timed_out = || IpcResponse::err(lointain_core::cli::PAGE_TIMEOUT);
+        let Some(mut op) = op else { return timed_out() };
+        loop {
             turn();
             let events = self.drain(engine);
             let now_ms = origin.elapsed().as_millis() as u64;
@@ -1404,12 +1406,10 @@ impl HeadlessWorld {
                 if let Some(resp) = self.apply_effects(engine, turn, effects) {
                     return resp;
                 }
-                let Some(next) = next else { return IpcResponse::err(lointain_core::cli::PAGE_TIMEOUT) };
+                let Some(next) = next else { return timed_out() };
                 op = next;
             }
-            op_opt = Some(op);
         }
-        IpcResponse::err(lointain_core::cli::PAGE_TIMEOUT)
     }
 
     fn apply_effects(&mut self, engine: &mut dyn Engine, turn: &mut dyn FnMut(), effects: Vec<OpEffect>) -> Option<IpcResponse> {
@@ -1430,6 +1430,9 @@ impl HeadlessWorld {
                         turn();
                         for event in self.drain(engine).iter().filter_map(op_event) {
                             match event {
+                                // At once: what comes after them in the same moment may undo them in `tabs`.
+                                OpEvent::Closed { tab: t } if t == tab => return Some(IpcResponse::err("tab closed")),
+                                OpEvent::Crashed { tab: t } if t == tab => return Some(IpcResponse::err(page_op::TAB_CRASHED)),
                                 OpEvent::LoadFailedDetail { tab: t, url, error } if t == tab => {
                                     let detail = if error.trim().is_empty() { url } else { error };
                                     return Some(IpcResponse::err(page_op::format_load_failed(detail)));
