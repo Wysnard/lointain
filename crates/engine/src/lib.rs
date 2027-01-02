@@ -38,6 +38,7 @@ pub fn jar_seed_failures() -> Vec<u64> {
 mod page;
 mod page_key;
 mod page_menu;
+pub mod popover;
 mod recovery;
 mod site_cdp;
 mod site_scripts;
@@ -45,6 +46,10 @@ mod switcher;
 
 pub use page_key::{PageKey, tab_page};
 pub use pointer::PeekZone;
+pub use popover::{
+    PopoverLook, PopoverTile, close_popover, keep_popover_open, open_popover, popover_open,
+    popover_place, popover_rect, set_popover_left, set_popover_look,
+};
 pub use seam::{Command, Engine, PopoverOver};
 pub use audio::*;
 pub use bench::*;
@@ -1125,6 +1130,7 @@ pub fn flush_cookies() {
 
 pub fn shutdown() {
     flush_cookies();
+    popover::close_popover();
     ANCHOR_WIN.with(|a| {
         if let Some(a) = a.borrow_mut().take()
             && let Some(h) = a.browser.host()
@@ -1394,7 +1400,7 @@ fn expire_jar_waits() {
         for (key, url) in take_queued(jar) {
             emit(Event::LoadFailed(key, url));
         }
-        drop_waiting_popover(jar);
+        popover::on_jar_gone(jar);
     }
 }
 
@@ -1416,17 +1422,7 @@ fn jar_ready(jar: u64) {
         create_tab_in(key, &url, Jar::Space(jar));
     }
     if !is_held(jar) {
-        open_waiting_popover(jar);
-    }
-}
-
-/// Opens the popup that waited for jar `jar`.
-fn open_waiting_popover(jar: u64) {
-    if let Some(w) = take_waiting_popover(jar) {
-        NEXT_TILE.with(|t| t.set(w.tile));
-        if !open_popover(PopoverOver::Space(jar), &w.url) {
-            emit(Event::PopoverClosed);
-        }
+        popover::on_jar_ready(jar);
     }
 }
 
@@ -1716,14 +1712,14 @@ pub fn release_jar(jar: u64) {
     for (key, url) in pages {
         create_tab_in(key, &url, Jar::Space(jar));
     }
-    open_waiting_popover(jar);
+    popover::on_jar_ready(jar);
 }
 
-fn is_held(jar: u64) -> bool {
+pub(crate) fn is_held(jar: u64) -> bool {
     HELD_JARS.with(|h| h.borrow().contains(&jar))
 }
 
-fn is_waiting(jar: u64) -> bool {
+pub(crate) fn is_waiting(jar: u64) -> bool {
     JAR_ASKED.with(|a| a.borrow().contains_key(&jar))
 }
 
@@ -1734,7 +1730,7 @@ pub fn drop_jar(jar: u64) {
     HELD_JARS.with(|h| h.borrow_mut().remove(&jar));
     QUEUED.with(|q| q.borrow_mut().retain(|(_, _, j)| *j != Jar::Space(jar)));
     JAR_ASKED.with(|a| a.borrow_mut().remove(&jar));
-    drop_waiting_popover(jar);
+    popover::on_jar_gone(jar);
     let ctx = if jar == 0 { request_context_get_global_context() } else { JARS.with(|j| j.borrow_mut().remove(&jar)) };
     if let Some(ctx) = ctx
         && let Some(cookies) = ctx.cookie_manager(None)
@@ -1754,7 +1750,7 @@ pub(crate) fn live_jar_context(jar: u64) -> Option<RequestContext> {
 
 /// The space jar `tab`'s page lives in, when it is one of its own (not the original profile,
 /// not the private session's).
-fn space_jar_of(tab: PageKey) -> Option<(u64, RequestContext)> {
+pub(crate) fn space_jar_of(tab: PageKey) -> Option<(u64, RequestContext)> {
     let ctx = TABS.with(|t| t.borrow().get(&tab).and_then(|w| w.view.browser()).and_then(|b| b.host()).and_then(|h| h.request_context()))?;
     let mine = |c: &mut RequestContext| ctx.is_same(Some(c)) != 0 || ctx.is_sharing_with(Some(c)) != 0;
     JARS.with(|j| j.borrow_mut().iter_mut().find_map(|(n, c)| mine(c).then(|| (*n, c.clone()))))
@@ -2419,9 +2415,7 @@ pub fn show(key: Option<PageKey>, rect: [f64; 4], partner: Option<(PageKey, [f64
                 mac::dump_windows(&n.to_string());
             }
         }
-        if POP.with(|pop| pop.borrow().as_ref().is_some_and(|pop| !pop.over.fits(key))) {
-            close_popover();
-        }
+        popover::on_shown_changed(key);
         // A native recovery card still occupies the page slot while CEF is parked offscreen.
         SHOWN.with(|s| s.set(Some((key, rect))));
         SHOWN_PARTNER.with(|s| s.set(partner));
@@ -2554,47 +2548,11 @@ pub fn show(key: Option<PageKey>, rect: [f64; 4], partner: Option<(PageKey, [f64
         for k in key.into_iter().chain(partner.map(|(t, _)| t)) {
             with_browser(k, |b| sync_tab_zoom(k, b));
         }
-        place_popover();
+        popover::place_popover();
     }
 }
 
-// ---- The extension popup panel ------------------------------------------------------------------
-//
-// Chrome opens an extension's popup only in a window with its own toolbar, and CEF makes every
-// browser it hosts in a view a toolbar-less "popup" window (chrome_browser_host_impl.cc), so
-// `chrome.action.openPopup()` refuses ("Browser window has no toolbar"). Lointain opens the popup
-// page itself, in a panel beside its sidebar tile or at the configured page corner, sized as Chrome
-// sizes popups. The helper process points the popup's "current window" questions
-// (`tabs.query({active, currentWindow})`, `windows.getCurrent`) at the page's window, found by
-// its bounds, which only the page on screen has (hidden tabs wait off screen).
-
-struct Pop {
-    window: Window,
-    #[allow(dead_code)]
-    view: BrowserView,
-    ns: Option<NsWindow>,
-    over: PopoverOver,
-    size: (i32, i32),
-    tile: Option<PopoverTile>,
-    opening: Option<PopOpening>,
-    url: String,
-}
-
-/// How far a panel that is not fully shown yet has come.
-#[derive(Clone, Copy)]
-enum PopOpening {
-    /// Unseen while its page loads and finds its size: Chromium reports a full 800x600, then a sliver
-    /// or 25x25, before the real one, and each would flash by.
-    Waiting { since: std::time::Instant, changed: std::time::Instant, loaded: bool },
-    /// Coming in, since then.
-    Showing(std::time::Instant),
-}
-
-struct PopWaits {
-    jar: u64,
-    url: String,
-    tile: Option<PopoverTile>,
-}
+// ---- Display sync, fullscreen & anchor window ---------------------------------------------------
 
 struct AnchorWin {
     browser: Browser,
@@ -2602,10 +2560,6 @@ struct AnchorWin {
 }
 
 thread_local! {
-    static POP: RefCell<Option<Pop>> = const { RefCell::new(None) };
-    /// A popup that waits for its Space's profile to be set up (`jar_ready` opens it).
-    static POP_WAITS: RefCell<Option<PopWaits>> = const { RefCell::new(None) };
-    static NEXT_TILE: std::cell::Cell<Option<PopoverTile>> = const { std::cell::Cell::new(None) };
     static ANCHOR_WIN: RefCell<Option<AnchorWin>> = const { RefCell::new(None) };
     static ANCHOR_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The jar the anchor window is (or is being) made in: 0 for the original profile.
@@ -2615,7 +2569,7 @@ thread_local! {
     /// Shadow browsers already handed off to Lointain via `Event::OpenTab`.
     static ADOPTED_SHADOWS: RefCell<std::collections::HashSet<i32>> = RefCell::new(std::collections::HashSet::new());
     /// The tab on screen and its rect (content points), from the last [`show`].
-    static SHOWN: std::cell::Cell<Option<(Option<PageKey>, [f64; 4])>> = const { std::cell::Cell::new(None) };
+    pub(crate) static SHOWN: std::cell::Cell<Option<(Option<PageKey>, [f64; 4])>> = const { std::cell::Cell::new(None) };
     /// The split partner on screen and its rect, from the last [`show`].
     static SHOWN_PARTNER: std::cell::Cell<Option<(PageKey, [f64; 4])>> = const { std::cell::Cell::new(None) };
     /// Active HTML5 fullscreen tab (e.g. a YouTube video), managed in-place so the tab's
@@ -2702,7 +2656,7 @@ pub(crate) fn on_parent_display_trigger(trigger: display_sync::DisplayTrigger) {
     }
     if mac::hosted::on() && !HTML_FULLSCREEN.with(|f| f.get()).is_some_and(|fs| !fs.parent_was_fullscreen) {
         // AppKit resizes, moves and shows the pages with the window they are in.
-        place_popover();
+        popover::place_popover();
         return;
     }
     let snap = mac::parent_snapshot(&p);
@@ -2849,7 +2803,7 @@ fn resync_shown_pages(p: &objc2_app_kit::NSWindow, plan: display_sync::ResyncPla
     }
 
     if plan.reposition_popover {
-        place_popover();
+        popover::place_popover();
     }
     if reordered_any && plan.mark_overlays_dirty {
         OVERLAYS_NEED_RESYNC.store(true, Ordering::Release);
@@ -3075,7 +3029,7 @@ fn mirror_url_to_shadow(key: PageKey, url: &str) {
 /// profile): an extension's `chrome.tabs.create` needs a normal Chrome window in its own
 /// profile, or Chrome drops the tab (seen live: a popup over a Work page opened nothing). One
 /// popup is open at a time, so one anchor: one in another jar is closed first.
-fn ensure_anchor_window(jar: u64, ctx: Option<RequestContext>) {
+pub(crate) fn ensure_anchor_window(jar: u64, ctx: Option<RequestContext>) {
     if HIDDEN.load(Ordering::SeqCst) || !ready() {
         return;
     }
@@ -3174,7 +3128,7 @@ extern "C" fn keep_anchor_hidden(_: *mut c_void) {
                 }
                 if !HIDDEN.load(Ordering::SeqCst)
                     && !BACKGROUND.load(Ordering::Relaxed)
-                    && let Some(pop_ns) = POP.with(|p| p.borrow().as_ref().and_then(|p| p.ns.clone()))
+                    && let Some(pop_ns) = popover::ns_window()
                 {
                     pop_ns.makeKeyAndOrderFront(None);
                 }
@@ -3218,166 +3172,6 @@ pub fn set_pages_ignore_mouse(ignore: bool) {
     }
 }
 
-/// Gap between the panel and the page card's edges.
-const POP_INSET: f64 = 10.0;
-
-impl PopoverOver {
-    /// Whether a popup over this stays while `shown` is the page on screen.
-    fn fits(self, shown: Option<PageKey>) -> bool {
-        match self {
-            PopoverOver::Page(k) => shown == Some(k),
-            PopoverOver::Space(_) => shown.is_none(),
-        }
-    }
-}
-
-#[test]
-fn a_popup_stays_only_while_what_it_opened_over_is_on_screen() {
-    use crate::tab_page as tab;
-    assert!(PopoverOver::Page(tab(3)).fits(Some(tab(3))));
-    assert!(!PopoverOver::Page(tab(3)).fits(Some(tab(4))));
-    assert!(!PopoverOver::Page(tab(3)).fits(None), "its page left the screen");
-    assert!(PopoverOver::Space(0).fits(None));
-    assert!(!PopoverOver::Space(0).fits(Some(tab(3))), "a page came on screen");
-}
-
-/// The popup waiting for jar `jar`'s profile, if one is.
-fn take_waiting_popover(jar: u64) -> Option<PopWaits> {
-    POP_WAITS.with(|w| {
-        let mut w = w.borrow_mut();
-        if w.as_ref().is_some_and(|w| w.jar == jar) { w.take() } else { None }
-    })
-}
-
-/// Jar `jar` will not come up: the popup waiting for it is not going to open.
-fn drop_waiting_popover(jar: u64) {
-    if take_waiting_popover(jar).is_some() {
-        emit(Event::PopoverClosed);
-    }
-}
-
-/// Opens `url` (an extension's popup page) in the panel over a page, or where the page goes in a
-/// Space with none on screen. Opening the one that is already open closes it, as clicking a
-/// toolbar button twice does.
-pub fn open_popover(over: PopoverOver, url: &str) -> bool {
-    let tile = NEXT_TILE.with(|t| t.take());
-    let same = POP.with(|p| p.borrow().as_ref().is_some_and(|p| p.url == url && p.over == over));
-    close_popover();
-    if same || !ready() {
-        return false;
-    }
-    // Over a page in a space's own jar, or a space with no page, the popup runs in that jar's
-    // profile, where the extension's instance sees that space's logins and storage.
-    let (jar, target) = match over {
-        PopoverOver::Page(tab) => {
-            let Some(b) = TABS.with(|t| t.borrow().get(&tab).map(|w| w.window.bounds())) else { return false };
-            (space_jar_of(tab), format!("[{},{},{},{}]", b.x, b.y, b.width, b.height))
-        }
-        PopoverOver::Space(n) => {
-            // The panel is placed by the page's slot: before there is one it would never show.
-            if SHOWN.with(|s| s.get()).is_none() {
-                return false;
-            }
-            let jar = match n {
-                0 => None,
-                _ => match jar_context(n) {
-                    // Its profile is still being set up: `jar_ready` opens the popup.
-                    Some(_) if is_held(n) || is_waiting(n) => {
-                        POP_WAITS.with(|w| *w.borrow_mut() = Some(PopWaits { jar: n, url: url.into(), tile }));
-                        return true;
-                    }
-                    Some(c) => Some((n, c)),
-                    // Never fall back to another jar: the popup would act on another space's logins.
-                    None => return false,
-                },
-            };
-            // No page: the popup is told its current tab is a blank one.
-            (jar, "[]".to_string())
-        }
-    };
-    ensure_anchor_window(jar.as_ref().map_or(0, |(n, _)| *n), jar.as_ref().map(|(_, c)| c.clone()));
-    let mut extra = dictionary_value_create();
-    if let Some(d) = extra.as_mut() {
-        d.set_string(Some(&CefString::from("lointain_target")), Some(&CefString::from(target.as_str())));
-    }
-    let mut client = LointainClient::new(SharedKey::new(PageKey::Popover));
-    let mut delegate = LointainBrowserViewDelegate::new(PageKey::Popover);
-    let settings = BrowserSettings { background_color: 0xFF_FF_FF_FF, ..Default::default() };
-    // With no jar of its own, the original profile, named (see `create_tab_in`: no context means
-    // the profile Chrome used last).
-    let mut ctx = jar.map(|(_, c)| c).or_else(request_context_get_global_context);
-    let Some(view) = browser_view_create(Some(&mut client), Some(&CefString::from(url)), Some(&settings), extra.as_mut(), ctx.as_mut(), Some(&mut delegate)) else {
-        return false;
-    };
-    let mut wdel = LointainWindowDelegate::new(PageKey::Popover, RefCell::new(Some(view.clone())));
-    let Some(window) = window_create_top_level(Some(&mut wdel)) else { return false };
-    #[cfg(target_os = "macos")]
-    let ns = {
-        let ns = mac::window_of_view(window.window_handle() as *mut c_void);
-        let look = *POP_LOOK.lock().unwrap();
-        if let Some(n) = &ns {
-            // Before it is moved on screen: it is empty and white until its page is ready.
-            mac::set_alpha(n, 0.0);
-            mac::set_blank(n, true);
-        }
-        if let (Some(p), Some(n)) = (parent(), ns.as_ref()) {
-            mac::adopt(&p, n, look.radius);
-            mac::set_edge(n, look.edge, look.edge_rgba);
-        }
-        ns
-    };
-    #[cfg(not(target_os = "macos"))]
-    let ns = None;
-    if debug() {
-        eprintln!("[popover] open {url} over {over:?} target={target}");
-    }
-    let now = std::time::Instant::now();
-    let opening = Some(PopOpening::Waiting { since: now, changed: now, loaded: false });
-    POP.with(|p| *p.borrow_mut() = Some(Pop { window, view, ns, over, size: (360, 240), tile, opening, url: url.to_string() }));
-    place_popover();
-    #[cfg(target_os = "macos")]
-    schedule_popup_frame();
-    #[cfg(target_os = "macos")]
-    POP.with(|p| {
-        if let (false, false, Some(n)) = (HIDDEN.load(Ordering::SeqCst), BACKGROUND.load(Ordering::Relaxed), p.borrow().as_ref().and_then(|p| p.ns.clone())) {
-            n.makeKeyAndOrderFront(None);
-        }
-    });
-    true
-}
-
-pub fn popover_open() -> bool {
-    POP.with(|p| p.borrow().is_some())
-}
-
-/// Closes the panel, if open (or waiting to open).
-pub fn close_popover() {
-    if POP_WAITS.with(|w| w.borrow_mut().take()).is_some() {
-        emit(Event::PopoverClosed);
-    }
-    let Some(pop) = POP.with(|p| p.borrow_mut().take()) else { return };
-    if debug() {
-        eprintln!("[popover] close");
-    }
-    #[cfg(target_os = "macos")]
-    if let Some(ns) = &pop.ns {
-        mac::set_visible(ns, false);
-    }
-    if let Some(h) = pop.view.browser().and_then(|b| b.host()) {
-        h.close_browser(1);
-    }
-    pop.window.close();
-    emit(Event::PopoverClosed);
-}
-
-static POP_STICKY: AtomicBool = AtomicBool::new(false);
-
-/// Test runs only: the panel stays open when focus leaves it (the machine may be in use, or
-/// locked, while a check runs). Escape and a second click still close it.
-pub fn keep_popover_open(on: bool) {
-    POP_STICKY.store(on, Ordering::SeqCst);
-}
-
 /// When a mouse button last went down in one of the app's windows.
 static PRESSED_AT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
 
@@ -3393,13 +3187,12 @@ pub(crate) fn mouse_down_in(n: isize) {
     *PRESSED_AT.lock().unwrap() = Some(std::time::Instant::now());
     #[cfg(target_os = "macos")]
     {
-        let inside = POP.with(|p| p.borrow().as_ref().and_then(|p| p.ns.as_ref().map(|ns| ns.windowNumber() == n)));
-        if inside == Some(false) {
+        if popover::is_window(n) == Some(false) {
             if debug() {
                 eprintln!("[popover] click in window #{n}: closing");
             }
             // Not inside the event dispatch: the click goes on to its window first.
-            mac::on_main_after(0, close_popover_now);
+            mac::on_main_after(0, popover::close_popover_now);
         }
         if zoom_popover_open() {
             let on_page = TABS.with(|t| {
@@ -3421,288 +3214,6 @@ pub(crate) fn mouse_down_in(n: isize) {
                 emit(Event::NavHistoryDismiss);
             }
         }
-    }
-}
-
-extern "C" fn close_popover_now(_: *mut c_void) {
-    close_popover();
-}
-
-extern "C" fn close_popover_soon(_: *mut c_void) {
-    #[cfg(target_os = "macos")]
-    {
-        let Some(ns) = POP.with(|p| p.borrow().as_ref().and_then(|p| p.ns.clone())) else { return };
-        if ns.isKeyWindow() || POP_STICKY.load(Ordering::SeqCst) {
-            return;
-        }
-        // Leaving the app closes it. Inside the app, a click elsewhere already closed it (see
-        // `mouse_down_in`); focus Chromium moves on its own (a page finishing a load focuses
-        // itself) is not the person leaving, so the panel takes the keys back.
-        if !app_active() {
-            close_popover();
-        } else {
-            if debug() {
-                eprintln!("[popover] focus taken without a click: taking it back");
-            }
-            ns.makeKeyWindow();
-        }
-    }
-}
-
-/// The popup closed itself (`window.close()`) or its window went away.
-fn popover_gone() {
-    if debug() {
-        eprintln!("[popover] gone");
-    }
-    if POP.with(|p| p.borrow_mut().take()).is_some() {
-        emit(Event::PopoverClosed);
-    }
-}
-
-fn popover_resized(w: i32, h: i32) {
-    POP.with(|p| {
-        if let Some(p) = p.borrow_mut().as_mut() {
-            let size = (w.clamp(25, 800), h.clamp(25, 600));
-            if size != p.size
-                && let Some(PopOpening::Waiting { changed, .. }) = &mut p.opening
-            {
-                *changed = std::time::Instant::now();
-            }
-            p.size = size;
-        }
-    });
-    if debug() {
-        eprintln!("[popover] size {w}x{h}");
-    }
-    // Not from inside Chromium's layout pass: moving the window there lays it out again.
-    #[cfg(target_os = "macos")]
-    mac::on_main_after(0, place_popover_later);
-}
-
-/// The popup's page finished loading.
-fn popover_loaded() {
-    POP.with(|p| {
-        if let Some(PopOpening::Waiting { changed, loaded, .. }) = p.borrow_mut().as_mut().and_then(|p| p.opening.as_mut()) {
-            *changed = std::time::Instant::now();
-            *loaded = true;
-        }
-    });
-}
-
-/// Whether a popup can be shown: its page loaded, and its size is a real one (an empty page is
-/// 25x25, one half laid out a sliver) that held for `still` seconds. After a second (`waited`) it is
-/// shown as it is, so a click never seems to do nothing.
-fn popup_ready(size: (i32, i32), loaded: bool, still: f64, waited: f64) -> bool {
-    waited >= 1.0 || (loaded && size.0.min(size.1) >= 50 && still >= 0.06)
-}
-
-#[test]
-fn a_popup_shows_once_its_page_has_a_size_that_holds() {
-    let full = (480, 600);
-    assert!(popup_ready(full, true, 0.06, 0.2));
-    assert!(!popup_ready(full, false, 0.5, 0.5), "still loading");
-    assert!(!popup_ready(full, true, 0.02, 0.2), "it just changed size");
-    assert!(!popup_ready((25, 25), true, 0.5, 0.5), "nothing drawn yet");
-    assert!(!popup_ready((33, 600), true, 0.5, 0.5), "half laid out");
-    assert!(popup_ready((25, 25), false, 0.0, 1.0), "never kept waiting for more than a second");
-}
-
-extern "C" fn place_popover_later(_: *mut c_void) {
-    place_popover();
-}
-
-static POP_LEFT: AtomicBool = AtomicBool::new(false);
-
-/// The panel's look from the theme: corner radius, edge width, edge colour (sRGB 0..1), and how
-/// long it takes to fade in (0 = at once).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PopoverLook {
-    pub radius: f64,
-    pub edge: f64,
-    pub edge_rgba: [f64; 4],
-    pub fade: f64,
-}
-
-static POP_LOOK: Mutex<PopoverLook> = Mutex::new(PopoverLook { radius: 12.0, edge: 0.0, edge_rgba: [0.0; 4], fade: 0.14 });
-
-/// Sets the panel's look (and restyles an open one).
-pub fn set_popover_look(look: PopoverLook) {
-    *POP_LOOK.lock().unwrap() = look;
-    #[cfg(target_os = "macos")]
-    POP.with(|p| {
-        if let Some(ns) = p.borrow().as_ref().and_then(|p| p.ns.clone()) {
-            mac::set_radius(&ns, look.radius);
-            mac::set_edge(&ns, look.edge, look.edge_rgba);
-        }
-    });
-}
-
-/// Opens popups at the page's top-left corner (`true`) or its top-right (the default).
-pub fn set_popover_left(left: bool) {
-    POP_LEFT.store(left, Ordering::SeqCst);
-    place_popover();
-}
-
-/// Where the panel goes in the browser window's content: a top corner of the page card.
-pub fn popover_rect(page: [f64; 4], size: (i32, i32), left: bool) -> [f64; 4] {
-    let [x, y, w, h] = page;
-    let pw = (size.0 as f64).min(w - 2.0 * POP_INSET).max(1.0);
-    let ph = (size.1 as f64).min(h - 2.0 * POP_INSET).max(1.0);
-    let px = if left { x + POP_INSET } else { (x + w - pw - POP_INSET).max(x) };
-    [px, y + POP_INSET, pw, ph]
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PopoverTile {
-    pub rect: [f64; 4],
-    pub on_right: bool,
-    pub reduced_motion: bool,
-}
-
-// Move the whole window, leaving Chromium's layout and auto-sizing untouched.
-// One opened from a tile slides out of the sidebar; any other only fades.
-fn popup_motion(mut rect: [f64; 4], tile: Option<PopoverTile>, progress: f64) -> ([f64; 4], f64) {
-    let remaining = (1.0 - progress.clamp(0.0, 1.0)).powi(3);
-    if let Some(tile) = tile {
-        rect[0] += if tile.on_right { 22.0 } else { -22.0 } * remaining;
-    }
-    (rect, 1.0 - remaining)
-}
-
-/// How long a popup takes to come in (0 = at once).
-#[cfg(target_os = "macos")]
-fn popup_seconds(tile: Option<PopoverTile>) -> f64 {
-    if tile.is_some_and(|t| t.reduced_motion) { 0.0 } else { POP_LOOK.lock().unwrap().fade }
-}
-
-#[cfg(target_os = "macos")]
-fn schedule_popup_frame() {
-    thread_local! { static PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
-    extern "C" fn tick(_: *mut c_void) {
-        PENDING.with(|p| p.set(false));
-        let more = POP.with(|p| {
-            let mut p = p.borrow_mut();
-            let Some(pop) = p.as_mut() else { return false };
-            match pop.opening {
-                Some(PopOpening::Waiting { since, changed, loaded }) => {
-                    if popup_ready(pop.size, loaded, changed.elapsed().as_secs_f64(), since.elapsed().as_secs_f64()) {
-                        if debug() {
-                            eprintln!("[popover] show {}x{} after {} ms", pop.size.0, pop.size.1, since.elapsed().as_millis());
-                        }
-                        if let Some(n) = &pop.ns {
-                            mac::set_alpha(n, 0.0);
-                            mac::set_blank(n, false);
-                        }
-                        pop.opening = Some(PopOpening::Showing(std::time::Instant::now()));
-                    }
-                }
-                Some(PopOpening::Showing(start)) if start.elapsed().as_secs_f64() >= popup_seconds(pop.tile) => pop.opening = None,
-                Some(PopOpening::Showing(_)) => {}
-                None => return false,
-            }
-            pop.opening.is_some()
-        });
-        if more {
-            schedule_popup_frame();
-        }
-        place_popover();
-    }
-    if !PENDING.with(|p| p.replace(true)) {
-        mac::on_main_after(8, tick);
-    }
-}
-
-fn popup_beside_tile(page: [f64; 4], size: (i32, i32), tile: PopoverTile) -> [f64; 4] {
-    let [x, y, w, h] = popover_rect(page, size, true);
-    // A peek sidebar can overlap the page. Keep its trigger clear when space permits.
-    let right = page[0] + page[2] - POP_INSET - w;
-    let bottom = page[1] + page[3] - POP_INSET - h;
-    let [tx, ty, tw, _] = tile.rect;
-    let px = if tile.on_right { tx - POP_INSET - w } else { tx + tw + POP_INSET };
-    [px.clamp(x, right.max(x)), ty.clamp(y, bottom.max(y)), w, h]
-}
-
-#[test]
-fn sidebar_popup_follows_its_row_and_fits_after_resize() {
-    let page = [260., 10., 800., 500.];
-    let tile = PopoverTile { rect: [80., 154., 52., 42.], on_right: false, reduced_motion: false };
-    assert_eq!(popup_beside_tile(page, (360, 240), tile), [270., 154., 360., 240.]);
-    assert_eq!(popup_beside_tile(page, (800, 600), tile), [270., 20., 780., 480.]);
-    assert_eq!(popup_beside_tile([0., 0., 800., 500.], (360, 240), tile), [142., 154., 360., 240.]);
-    let right = PopoverTile { rect: [1100., 200., 52., 42.], on_right: true, ..tile };
-    assert_eq!(popup_beside_tile(page, (360, 240), right), [690., 200., 360., 240.]);
-    let end = popup_beside_tile(page, (360, 240), tile);
-    assert_eq!(popup_motion(end, Some(tile), 0.0), ([248., 154., 360., 240.], 0.0));
-    assert_eq!(popup_motion(end, Some(right), 0.5), ([272.75, 154., 360., 240.], 0.875));
-    assert_eq!(popup_motion(end, Some(tile), 1.0), (end, 1.0));
-    assert_eq!(popup_motion(end, None, 0.5), (end, 0.875), "no tile to slide out of");
-}
-
-/// Where the panel is now, in the browser window's content (for checks), and the page it is over.
-pub fn popover_place() -> Option<(Option<PageKey>, [f64; 4])> {
-    #[cfg(target_os = "macos")]
-    return POP.with(|p| {
-        let p = p.borrow();
-        let p = p.as_ref()?;
-        let par = parent()?;
-        let r = mac::rect_in_parent(&par, p.ns.as_ref()?)?;
-        let key = match p.over {
-            PopoverOver::Page(k) => Some(k),
-            PopoverOver::Space(_) => None,
-        };
-        Some((key, r))
-    });
-    #[cfg(not(target_os = "macos"))]
-    None
-}
-
-fn place_popover() {
-    thread_local! { static PLACING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
-    if PLACING.with(|p| p.replace(true)) {
-        return;
-    }
-    place_popover_now();
-    PLACING.with(|p| p.set(false));
-}
-
-fn place_popover_now() {
-    #[cfg(target_os = "macos")]
-    {
-        let Some((key, page)) = SHOWN.with(|s| s.get()) else { return };
-        let Some(p) = parent() else { return };
-        POP.with(|pop| {
-            let pop = pop.borrow();
-            let Some(pop) = pop.as_ref() else { return };
-            if key.is_some() && !pop.over.fits(key) {
-                return;
-            }
-            let r = match pop.tile {
-                Some(tile) => popup_beside_tile(page, pop.size, tile),
-                None => popover_rect(page, pop.size, POP_LEFT.load(Ordering::SeqCst)),
-            };
-            let (r, alpha) = match pop.opening {
-                Some(PopOpening::Waiting { .. }) => popup_motion(r, pop.tile, 0.0),
-                Some(PopOpening::Showing(start)) => popup_motion(r, pop.tile, start.elapsed().as_secs_f64() / popup_seconds(pop.tile).max(0.001)),
-                None => (r, 1.0),
-            };
-            if let Some([x, y, w, h]) = mac::screen_rect(&p, r) {
-                let want = Rect { x: x.round() as i32, y: y.round() as i32, width: w.round() as i32, height: h.round() as i32 };
-                let now = pop.window.bounds();
-                if debug() {
-                    eprintln!("[popover] place page={page:?} want={want:?} now={now:?}");
-                }
-                if (now.x, now.y, now.width, now.height) != (want.x, want.y, want.width, want.height) {
-                    pop.window.set_bounds(Some(&want));
-                }
-            }
-            if let Some(ns) = &pop.ns {
-                if pop.opening.is_some() {
-                    mac::set_alpha(ns, alpha);
-                } else {
-                    mac::set_visible(ns, true);
-                }
-            }
-        });
     }
 }
 

@@ -420,7 +420,7 @@ impl Engine for Cef {
             Host::LoadingColour(c) => crate::loading::set_loading_colour(c),
             Host::PopoverLook(l) => crate::set_popover_look(l),
             Host::PopoverLeft(left) => crate::set_popover_left(left),
-            Host::PopoverTile(rect) => crate::NEXT_TILE.with(|tile| tile.set(Some(rect))),
+            Host::PopoverTile(rect) => crate::popover::set_next_tile(rect),
             Host::DownloadDir(d) => crate::set_download_dir(d),
             Host::PageKeys(t) => crate::set_page_keys(t),
             Host::ListenForUrls => crate::listen_for_urls(),
