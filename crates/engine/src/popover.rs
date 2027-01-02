@@ -350,31 +350,35 @@ impl<W> PopoverMachine<W> {
         if self.jar() == Some(jar) { self.take_state() } else { (None, false) }
     }
 
+    fn open_matching_mut(&mut self, browser_id: Option<i32>) -> Option<&mut OpenPopup<W>> {
+        match &mut self.state {
+            PopoverState::Open(p) if p.matches_browser(browser_id) => Some(p),
+            PopoverState::Open(_) | PopoverState::Closed | PopoverState::WaitingForJar { .. } => None,
+        }
+    }
+
+    fn take_if_matching(&mut self, browser_id: Option<i32>) -> (Option<W>, bool) {
+        if matches!(&self.state, PopoverState::Open(p) if p.matches_browser(browser_id)) {
+            self.take_state()
+        } else {
+            (None, false)
+        }
+    }
+
     /// Handles CEF `on_before_close` for a popup browser. Mismatched browser IDs are ignored so
     /// tearing down an old popup never drops a replacement popup.
     pub fn on_browser_gone(&mut self, browser_id: Option<i32>) -> (Option<W>, bool) {
-        let matches = matches!(&self.state, PopoverState::Open(p) if p.matches_browser(browser_id));
-        if !matches {
-            return (None, false);
-        }
-        match std::mem::replace(&mut self.state, PopoverState::Closed) {
-            PopoverState::Open(p) => (Some(p.handle), true),
-            PopoverState::Closed | PopoverState::WaitingForJar { .. } => (None, false),
-        }
+        self.take_if_matching(browser_id)
     }
 
     /// Handles CEF `on_render_process_terminated` for a popup browser.
     pub fn on_browser_crashed(&mut self, browser_id: Option<i32>) -> (Option<W>, bool) {
-        let matches = matches!(&self.state, PopoverState::Open(p) if p.matches_browser(browser_id));
-        if matches { self.take_state() } else { (None, false) }
+        self.take_if_matching(browser_id)
     }
 
     /// Handles CEF `on_auto_resize` for the active popup browser.
     pub fn on_resized(&mut self, browser_id: Option<i32>, w: i32, h: i32, now: f64) -> bool {
-        let PopoverState::Open(p) = &mut self.state else { return false };
-        if !p.matches_browser(browser_id) {
-            return false;
-        }
+        let Some(p) = self.open_matching_mut(browser_id) else { return false };
         let size = (w.clamp(25, 800), h.clamp(25, 600));
         if size != p.size
             && let Reveal::Waiting { changed, .. } = &mut p.reveal
@@ -387,10 +391,7 @@ impl<W> PopoverMachine<W> {
 
     /// Handles CEF `on_loading_state_change(is_loading == 0)` for the active popup browser.
     pub fn on_loaded(&mut self, browser_id: Option<i32>, now: f64) -> bool {
-        let PopoverState::Open(p) = &mut self.state else { return false };
-        if !p.matches_browser(browser_id) {
-            return false;
-        }
+        let Some(p) = self.open_matching_mut(browser_id) else { return false };
         if let Reveal::Waiting { changed, loaded, .. } = &mut p.reveal {
             *changed = now;
             *loaded = true;
@@ -538,6 +539,13 @@ fn close_live_handle(handle: Option<LiveHandle>) {
     h.window.close();
 }
 
+fn finish_close((closing, emit_closed): (Option<LiveHandle>, bool)) {
+    close_live_handle(closing);
+    if emit_closed {
+        emit(Event::PopoverClosed);
+    }
+}
+
 pub(crate) fn set_next_tile(tile: PopoverTile) {
     MACHINE.with(|m| m.borrow_mut().set_next_tile(tile));
 }
@@ -556,10 +564,7 @@ fn open_popover_with_tile(over: PopoverOver, url: &str, tile_source: TileSource)
         m.borrow_mut().prepare_open(over, url, tile_source, ready())
     }) {
         OpenPrep::Stop { closing, emit_closed } => {
-            close_live_handle(closing);
-            if emit_closed {
-                emit(Event::PopoverClosed);
-            }
+            finish_close((closing, emit_closed));
             return false;
         }
         OpenPrep::Continue { closing, tile, had_previous } => (closing, tile, had_previous),
@@ -690,20 +695,12 @@ pub fn popover_open() -> bool {
 
 /// Closes the panel, if open or waiting for its Space's jar profile.
 pub fn close_popover() {
-    let (closing, emit_closed) = MACHINE.with(|m| m.borrow_mut().close());
-    close_live_handle(closing);
-    if emit_closed {
-        emit(Event::PopoverClosed);
-    }
+    finish_close(MACHINE.with(|m| m.borrow_mut().close()));
 }
 
 /// Called from `show`: closes an open or waiting popup if it no longer fits the page on screen.
 pub(crate) fn on_shown_changed(shown: Option<PageKey>) {
-    let (closing, emit_closed) = MACHINE.with(|m| m.borrow_mut().close_if_not_fitting(shown));
-    close_live_handle(closing);
-    if emit_closed {
-        emit(Event::PopoverClosed);
-    }
+    finish_close(MACHINE.with(|m| m.borrow_mut().close_if_not_fitting(shown)));
 }
 
 /// Opens the popup waiting for `jar`'s profile once that jar is ready or released.
@@ -718,11 +715,7 @@ pub(crate) fn on_jar_ready(jar: u64) {
 
 /// Jar `jar` failed to open or was dropped: close any waiting or open popup belonging to it.
 pub(crate) fn on_jar_gone(jar: u64) {
-    let (closing, emit_closed) = MACHINE.with(|m| m.borrow_mut().close_for_jar(jar));
-    close_live_handle(closing);
-    if emit_closed {
-        emit(Event::PopoverClosed);
-    }
+    finish_close(MACHINE.with(|m| m.borrow_mut().close_for_jar(jar)));
 }
 
 /// Test runs only: the panel stays open when focus leaves it (the machine may be in use, or
@@ -783,11 +776,7 @@ pub(crate) fn on_browser_gone(browser_id: Option<i32>) {
 
 /// The popup's render process terminated.
 pub(crate) fn on_browser_crashed(browser_id: Option<i32>) {
-    let (closing, emit_closed) = MACHINE.with(|m| m.borrow_mut().on_browser_crashed(browser_id));
-    close_live_handle(closing);
-    if emit_closed {
-        emit(Event::PopoverClosed);
-    }
+    finish_close(MACHINE.with(|m| m.borrow_mut().on_browser_crashed(browser_id)));
 }
 
 pub(crate) fn on_resized(browser_id: Option<i32>, w: i32, h: i32) {
@@ -1227,7 +1216,15 @@ mod tests {
         );
         assert_eq!(m.jar(), Some(3));
         assert_eq!(m.take_waiting_for_jar(2), None, "old Space 2 wait is gone");
+        // Stale browser-gone callback while waiting for a jar must not disturb WaitingForJar.
+        assert_eq!(m.on_browser_gone(Some(99)), (None, false));
         assert!(m.take_waiting_for_jar(3).is_some(), "new Space 3 wait is active");
+        // Space(n > 0) with no page slot (has_target = false) must refuse without entering WaitingForJar.
+        assert_eq!(
+            open_step(&mut m, PopoverOver::Space(3), "chrome-extension://a/pop.html", TileSource::Queued, true, JarStatus::Pending, false),
+            Ok((None, OpenPlan::Refused { emit_closed: false }))
+        );
+        assert!(matches!(m.state(), PopoverState::Closed));
     }
 
     #[test]
