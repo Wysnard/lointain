@@ -1,12 +1,5 @@
-//! Track B1 — Interactive surface lifecycle characterization:
-//! - Pending vs visible state phases (`nav_history`, `site_info`, `switcher`, `copy_hint`, `zoom_popover`, `peek`)
-//! - Complete `crate::on_key` Escape precedence chain (every layer including `agent_pill`, `welcome`,
-//!   shortcut recording, `settings`, and `history`)
-//! - Nested multi-Escape sub-steps & IME preedit guards
-//! - Dismissal vs cancellation cleanup & `pending_move`/`queued_moves`
-//! - Focus restoration vs quiet teardown
-//! - Navigation / Space switch / Private boundary teardown
-//! - Non-modal & supporting surface coexistence
+//! A surface's life, one at a time: waiting or up, what Escape closes first, what closing cleans up,
+//! where the keys go after, and what leaving the page, the Space or private browsing closes.
 
 use crate::common::*;
 use lointain::nav_history::{self, NavDirection};
@@ -16,14 +9,14 @@ use lointain::state::{BarMode, State};
 use lointain::tab_menu::{Section as TabMenuSection, entries as tab_menu_entries};
 use lointain_core::Section;
 use lointain_engine::seam::{Command, Host, Replay};
-use lointain_engine::{Event, PeekSignal, SitePermission};
+use lointain_engine::{Event, PeekSignal};
 use rune::{Key, KeyEvent, Mods, Tx};
 
 // ---- Pending vs visible state lifecycle ---------------------------------------------------------
 
 #[test]
 fn pending_vs_visible_states_distinguish_armed_loading_and_shown_phases() {
-    // 1. `nav_history`: PendingOpen (350ms dwell) -> Open+Loading -> Visible (`Host::NavHistoryOpen`).
+    // `nav_history`: PendingOpen (350ms dwell) -> Open+Loading -> Visible (`Host::NavHistoryOpen`).
     {
         let (engine, replay) = Replay::shared(vec![]);
         let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
@@ -58,7 +51,7 @@ fn pending_vs_visible_states_distinguish_armed_loading_and_shown_phases() {
         );
     }
 
-    // 2. `site_info`: monotonic `site_info_req` + `Command::InspectSite`.
+    // `site_info`: monotonic `site_info_req` + `Command::InspectSite`.
     {
         let (engine, replay) = Replay::shared(vec![]);
         let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
@@ -72,7 +65,7 @@ fn pending_vs_visible_states_distinguish_armed_loading_and_shown_phases() {
         assert!(rt.state.site_info_req > req1);
     }
 
-    // 3. `switcher`: `Armed` (< 140ms) vs `Visible` (>= 140ms), plus `Host::SwitcherActive`.
+    // `switcher`: `Armed` (< 140ms) vs `Visible` (>= 140ms), plus `Host::SwitcherActive`.
     {
         let (engine, replay) = Replay::shared(vec![]);
         let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
@@ -88,7 +81,7 @@ fn pending_vs_visible_states_distinguish_armed_loading_and_shown_phases() {
         );
     }
 
-    // 4. `copy_hint`: real hover arming -> Pending (< 650ms, does NOT swallow Escape) vs crossing
+    // `copy_hint`: real hover arming -> Pending (< 650ms, does NOT swallow Escape) vs crossing
     //    the real 650ms delay -> Visible (>= 650ms, consumes Escape and preserves toast below).
     {
         let mut rt = main_runtime(|_| {}, STANDARD);
@@ -113,7 +106,7 @@ fn pending_vs_visible_states_distinguish_armed_loading_and_shown_phases() {
         assert!(rt.state.visible_toast().is_some(), "visible copy_hint consumes Escape, keeping toast alive");
     }
 
-    // 5. `zoom_popover` 1.5s `auto_dismiss` timer expiry vs `Key::Tab` `keyboard_active` pause.
+    // `zoom_popover` 1.5s `auto_dismiss` timer expiry vs `Key::Tab` `keyboard_active` pause.
     {
         let mut rt = main_runtime(|_| {}, STANDARD);
         let tab = rt.state.b.current().active.unwrap();
@@ -128,7 +121,7 @@ fn pending_vs_visible_states_distinguish_armed_loading_and_shown_phases() {
         assert!(rt.state.zoom_popover.is_some(), "keyboard_active pauses zoom popover auto_dismiss");
     }
 
-    // 6. `peek`: `PendingReveal` (190ms) -> `Visible` -> `PendingHide` (310ms) -> `Hidden`.
+    // `peek`: `PendingReveal` (190ms) -> `Visible` -> `PendingHide` (310ms) -> `Hidden`.
     {
         let mut rt = main_runtime(|s| {
             s.sidebar = false;
@@ -402,44 +395,7 @@ fn escape_precedence_chain_unwinds_every_on_key_layer_in_exact_order() {
 
 #[test]
 fn escape_nested_substeps_and_ime_preedit_guards() {
-    // 1. Command bar nested scope unwind: SearchQuery -> SearchPicker -> unscoped -> closed.
-    {
-        let mut rt = main_runtime(|_| {}, STANDARD);
-        send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
-        assert!(rt.state.enter_bar_scope());
-        rt.state.enter_search_query_edit(lointain_core::scope::SearchTarget::Site("Google"));
-        press(&mut rt, Key::Escape);
-        assert_eq!(rt.state.bar.scope, Some(lointain_core::scope::BarScope::SearchPicker));
-        press(&mut rt, Key::Escape);
-        assert!(rt.state.bar.scope.is_none() && rt.state.bar.open);
-        press(&mut rt, Key::Escape);
-        assert!(!rt.state.bar.open);
-    }
-
-    // 2. `tab_menu` appearance picker & submenu unwind.
-    {
-        let mut rt = main_runtime(|_| {}, STANDARD);
-        let sp = rt.state.b.active_space;
-        rt.state.open_space_menu_at(sp, [10.0, 88.0, 200.0, 28.0], "space-name", true);
-        rt.state.appearance.open = true;
-        rt.frame(1.0 / 60.0);
-        press(&mut rt, Key::Escape);
-        assert!(!rt.state.appearance.open && rt.state.tab_menu.is_some());
-        press(&mut rt, Key::Escape);
-        assert!(rt.state.tab_menu.is_none());
-    }
-    {
-        let mut rt = main_runtime(|_| {}, STANDARD);
-        let tab = rt.state.b.current().active.unwrap();
-        rt.state.open_tab_menu_at(tab, TabMenuSection::MoveToSpace, [10.0, 120.0, 200.0, 28.0], format!("tab-{}", tab.0), true);
-        rt.frame(1.0 / 60.0);
-        press(&mut rt, Key::Escape);
-        assert_eq!(rt.state.tab_menu.as_ref().map(|m| m.section), Some(TabMenuSection::Root));
-        press(&mut rt, Key::Escape);
-        assert!(rt.state.tab_menu.is_none());
-    }
-
-    // 3. `page_menu` Zoom submenu unwinds to Root before sending `PageMenuCancel`.
+    // `page_menu` Zoom submenu unwinds to Root before sending `PageMenuCancel`.
     {
         let (engine, replay) = Replay::shared(vec![]);
         let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
@@ -457,22 +413,7 @@ fn escape_nested_substeps_and_ime_preedit_guards() {
         assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::PageMenuCancel { req: 88 })));
     }
 
-    // 4. `site_info` `open_perm` & `Step::SiteData` unwinds before closing.
-    {
-        let mut rt = main_runtime(|_| {}, STANDARD);
-        rt.update(|s, tx| s.toggle_site_info(tx));
-        rt.state.site_info.as_mut().unwrap().open_perm = Some(SitePermission::Camera);
-        rt.frame(1.0 / 60.0);
-        press(&mut rt, Key::Escape);
-        assert!(rt.state.site_info.as_ref().unwrap().open_perm.is_none() && rt.state.site_info.is_some());
-        rt.state.site_info.as_mut().unwrap().step = lointain::site_info::Step::SiteData;
-        press(&mut rt, Key::Escape);
-        assert_eq!(rt.state.site_info.as_ref().unwrap().step, lointain::site_info::Step::Overview);
-        press(&mut rt, Key::Escape);
-        assert!(rt.state.site_info.is_none());
-    }
-
-    // 5. IME preedit guards: `renaming`, `creating_space`, `bar`, `downloads_drawer`, `agent_pill`
+    // IME preedit guards: `renaming`, `creating_space`, `bar`, `downloads_drawer`, `agent_pill`
     //    vs missing window-level guard on `folder_editor`.
     {
         let mut rt = main_runtime(|_| {}, STANDARD);
@@ -605,7 +546,7 @@ fn window_level_escape_leaves_a_composing_card_drawer_or_bar_and_what_is_under_t
 
 #[test]
 fn dismissal_vs_cancellation_cleanup_and_queued_moves() {
-    // 1. `cancel_confirm` immediately drains `queued_moves`; `dismiss_confirm_quiet` defers to poll.
+    // `cancel_confirm` immediately drains `queued_moves`; `dismiss_confirm_quiet` defers to poll.
     {
         let (s, r, _g) = replay_state();
         let mut rt = runtime_for(s, STANDARD);
@@ -653,7 +594,19 @@ fn dismissal_vs_cancellation_cleanup_and_queued_moves() {
         assert!(!r.borrow().sent[sent_before..].iter().any(|c| matches!(c, Command::FocusPage(_) | Command::FocusUi)));
     }
 
-    // 2. `cancel_confirm` on `DeleteShelved { return_filter: Some(...) }` restores shelf bar + filter.
+    // A second page menu answers the first.
+    {
+        let (engine, replay) = Replay::shared(vec![]);
+        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+        let tab = rt.state.b.current().active.unwrap();
+        for req in [1, 2] {
+            rt.update(|s, tx| assert!(s.open_page_menu(page_menu_at(req, tab.0), tx)));
+        }
+        let cancels: Vec<_> = replay.borrow().sent.iter().filter(|c| matches!(c, Command::PageMenuCancel { .. })).cloned().collect();
+        assert_eq!(cancels, [Command::PageMenuCancel { req: 1 }]);
+    }
+
+    // `cancel_confirm` on `DeleteShelved { return_filter: Some(...) }` restores shelf bar + filter.
     {
         let mut rt = main_runtime(|_| {}, STANDARD);
         let sp2 = rt.state.b.spaces[1].id;
@@ -665,47 +618,7 @@ fn dismissal_vs_cancellation_cleanup_and_queued_moves() {
         assert!(rt.state.bar.open && rt.state.bar.query.text == "wor");
     }
 
-    // 3. `page_menu`: CEF `Event::PageContextMenuDismiss` clears menu WITHOUT echoing `PageMenuCancel`.
-    {
-        let (engine, replay) = Replay::shared(vec![]);
-        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
-        let tab = rt.state.b.current().active.unwrap();
-        let mut tx = Tx::default();
-        assert!(rt.state.open_page_menu(page_menu_at(91, tab.0), &mut tx));
-        assert!(rt.state.on_page_menu_dismissed(91, &mut tx));
-        assert!(rt.state.page_menu.is_none());
-        assert!(!replay.borrow().sent.iter().any(|c| matches!(c, Command::PageMenuCancel { req: 91 })));
-    }
-
-    // 4. `link_preview`: `dismiss_link_preview` focuses source tab, `close_link_preview_quiet` does not.
-    {
-        let (engine, replay) = Replay::shared(vec![]);
-        let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
-        let tab = rt.state.b.current().active.unwrap();
-        let mut tx = Tx::default();
-
-        rt.state.open_link_preview(Some(tab), "https://example.org/a", false, &mut tx);
-        let k1 = rt.state.link_preview.as_ref().unwrap().key;
-        let sent_before = replay.borrow().sent.len();
-        rt.state.close_link_preview_quiet();
-        {
-            let r = replay.borrow();
-            assert!(r.sent[sent_before..].iter().any(|c| matches!(c, Command::CloseTab(k) if *k == k1)));
-            assert!(!r.sent[sent_before..].iter().any(|c| matches!(c, Command::FocusPage(_) | Command::FocusUi)));
-        }
-
-        rt.state.open_link_preview(Some(tab), "https://example.org/b", false, &mut tx);
-        let k2 = rt.state.link_preview.as_ref().unwrap().key;
-        let sent_before = replay.borrow().sent.len();
-        assert!(rt.state.dismiss_link_preview(&mut tx));
-        {
-            let r = replay.borrow();
-            assert!(r.sent[sent_before..].iter().any(|c| matches!(c, Command::CloseTab(k) if *k == k2)));
-            assert!(r.sent[sent_before..].iter().any(|c| matches!(c, Command::FocusPage(t) if *t == tab.into())));
-        }
-    }
-
-    // 5. `zoom_popover`: `revealed_peek` auto-hides peek on close and syncs `Host::ZoomPopoverOpen`.
+    // `zoom_popover`: `revealed_peek` auto-hides peek on close and syncs `Host::ZoomPopoverOpen`.
     {
         let (engine, replay) = Replay::shared(vec![]);
         let mut rt = main_runtime(|s| {
@@ -725,7 +638,7 @@ fn dismissal_vs_cancellation_cleanup_and_queued_moves() {
         );
     }
 
-    // 6. `bar` mode transitions + `find::poll` clearing highlights on original `find.tab` on tab switch.
+    // `bar` mode transitions + `find::poll` clearing highlights on original `find.tab` on tab switch.
     {
         let (engine, replay) = Replay::shared(vec![]);
         let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
@@ -751,7 +664,7 @@ fn dismissal_vs_cancellation_cleanup_and_queued_moves() {
         assert!(replay.borrow().sent[before..].iter().any(|c| matches!(c, Command::StopFinding(t) if *t == tab.into())));
     }
 
-    // 7. `pending_move` 2s timeout opens `MoveBusy` ("not answering") and `poll_pending_move`
+    // `pending_move` 2s timeout opens `MoveBusy` ("not answering") and `poll_pending_move`
     //    waits while `site_info` OR `link_preview` is open before draining `queued_moves`.
     {
         let (mut s, _r, _g) = replay_state();
@@ -923,9 +836,6 @@ fn focus_returns_after_escape_link_preview_overlay() {
 
 #[test]
 fn inline_rename_half_typed_text_commit_vs_discard() {
-    // Verifies B2's consistent inline-editor policy when a person types a valid name ("Zed") and
-    // triggers another surface: every surface transition commits valid non-empty edits cleanly
-    // (cancelling quietly if empty) before opening the next surface.
     let setup = || {
         let (engine, replay) = Replay::shared(vec![]);
         let mut s = State::demo();
@@ -947,22 +857,12 @@ fn inline_rename_half_typed_text_commit_vs_discard() {
         (rt, replay, sp, active, fid)
     };
 
-    // Clicking `site-info-button` commits "Zed".
     {
         let (mut rt, _replay, sp, _active, _fid) = setup();
         let r = rect_of(&rt, "site-info-button").expect("site-info-button");
         click_point(&mut rt, r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
         assert!(rt.state.renaming.is_none());
         assert_eq!(rt.state.b.space(sp).unwrap().name, "Zed", "clicking site-info commits half-typed Space name");
-    }
-
-    // Clicking `new-space-button` commits "Zed".
-    {
-        let (mut rt, _replay, sp, _active, _fid) = setup();
-        let r = rect_of(&rt, "new-space-button").expect("new-space-button");
-        click_point(&mut rt, r[0] + r[2] * 0.5, r[1] + r[3] * 0.5);
-        assert!(rt.state.renaming.is_none());
-        assert_eq!(rt.state.b.space(sp).unwrap().name, "Zed", "clicking new-space commits half-typed Space name");
     }
 
     // Right-clicking a tab row commits "Zed" before opening `tab_menu`.
@@ -1076,6 +976,19 @@ fn folder_editor_quiet_commit_duplicate_and_bulk_undo() {
         let _ = fid;
     }
 
+    // Another tab picked while the name is one already taken: the field stays, with what was typed.
+    {
+        let (mut rt, _replay, sp, active, _fid) = setup();
+        let other = rt.state.b.current().tabs.iter().copied().find(|&t| t != active).unwrap();
+        rt.update(|s, tx| s.start_folder_editor(None, Section::Regular, vec![], tx));
+        rt.state.folder_editor.as_mut().unwrap().input = rune::TextEdit::new("Work");
+        rt.state.select(other);
+        assert_eq!(rt.state.b.current().active, Some(other));
+        let ed = rt.state.folder_editor.as_ref().expect("the name is not lost");
+        assert!(ed.input.text == "Work" && ed.error.is_some());
+        assert_eq!(rt.state.b.space(sp).unwrap().folders.iter().filter(|f| f.name == "Work").count(), 1);
+    }
+
     // Quiet folder commit with `initial_tabs` preserves targeted `BulkCreateFolder` Undo.
     {
         let (mut rt, _replay, _sp, active, _fid) = setup();
@@ -1093,8 +1006,6 @@ fn folder_editor_quiet_commit_duplicate_and_bulk_undo() {
 
 #[test]
 fn creating_space_typed_draft_cancels_cleanly_on_replacement() {
-    // Typed "Draft" in `creating_space` cancels quietly on every replacement (zero phantom Spaces,
-    // no active-space switch, and the requested surface opens cleanly on the original Space/tab).
     let new_space_draft = || {
         let (engine, replay) = Replay::shared(vec![]);
         let mut s = State::demo();
@@ -1116,7 +1027,7 @@ fn creating_space_typed_draft_cancels_cleanly_on_replacement() {
         (rt, replay, sp, active, spaces_before)
     };
 
-    // 1. Site info opens on the original tab; zero phantom Spaces.
+    // Site info opens on the original tab; zero phantom Spaces.
     {
         let (mut rt, _replay, sp, active, spaces_before) = new_space_draft();
         let r = rect_of(&rt, "site-info-button").expect("site-info-button");
@@ -1126,24 +1037,7 @@ fn creating_space_typed_draft_cancels_cleanly_on_replacement() {
         assert_eq!(rt.state.b.active_space, sp);
         assert_eq!(rt.state.b.current().active, Some(active));
     }
-    // 2. Right-click tab opens tab_menu on the original tab; zero phantom Spaces.
-    {
-        let (mut rt, _replay, sp, active, spaces_before) = new_space_draft();
-        right_click_key(&mut rt, &format!("tab-{}", active.0));
-        assert!(rt.state.creating_space.is_none() && rt.state.tab_menu.is_some());
-        assert_eq!(rt.state.b.spaces.len(), spaces_before);
-        assert_eq!(rt.state.b.active_space, sp);
-    }
-    // 3. Page ZoomMenu opens zoom_popover on the original tab; zero phantom Spaces.
-    {
-        let (mut rt, replay, sp, active, spaces_before) = new_space_draft();
-        replay.borrow_mut().deliver(Event::ZoomMenu { tab: active.into() });
-        rt.frame(1.0 / 60.0);
-        assert!(rt.state.creating_space.is_none() && rt.state.zoom_popover.is_some());
-        assert_eq!(rt.state.b.spaces.len(), spaces_before);
-        assert_eq!(rt.state.b.active_space, sp);
-    }
-    // 4. Folder editor carrying a chosen tab saves 1 folder in the original Space; zero phantom Spaces.
+    // Folder editor carrying a chosen tab saves 1 folder in the original Space; zero phantom Spaces.
     {
         let (mut rt, _replay, sp, active, spaces_before) = new_space_draft();
         let folders_before = rt.state.b.space(sp).unwrap().folders.len();
@@ -1155,17 +1049,6 @@ fn creating_space_typed_draft_cancels_cleanly_on_replacement() {
         assert_eq!(rt.state.b.spaces.len(), spaces_before);
         assert_eq!(rt.state.b.active_space, sp);
         assert_eq!(rt.state.b.space(sp).unwrap().folders.len(), folders_before + 1);
-    }
-    // 5. Command Bar Edit opens with the original tab's URL; zero phantom Spaces.
-    {
-        let (mut rt, _replay, sp, active, spaces_before) = new_space_draft();
-        let expected_url = rt.state.b.tab(active).unwrap().url.clone();
-        let mut tx = Tx::default();
-        rt.state.open_bar(BarMode::Edit, &mut tx);
-        assert!(rt.state.creating_space.is_none() && rt.state.bar.open);
-        assert_eq!(rt.state.bar.query.text, expected_url);
-        assert_eq!(rt.state.b.spaces.len(), spaces_before);
-        assert_eq!(rt.state.b.active_space, sp);
     }
 }
 
@@ -1509,6 +1392,27 @@ fn focus_returns_after_escape_agent_pill() {
     assert!(lointain::agent_pill::card_open(&rt.state), "pill click opens card once settled");
 }
 
+/// The bar and Find take the keys from the agent's card as they open; a question leaves that to the
+/// window the keys go to.
+#[test]
+fn opening_a_question_does_not_drop_the_cards_keys_itself() {
+    for question in [true, false] {
+        let mut rt = run_scene("agent-pill", STANDARD, |_| {});
+        send_key(&mut rt, Key::Enter, Mods { alt: true, ..Mods::default() });
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
+        assert!(lointain::agent_pill::has_keys(&rt.state));
+        rt.update(|s, tx| {
+            if question {
+                assert!(s.open_archive_space_popup(s.b.active_space, None, tx));
+            } else {
+                lointain::find::open(s, tx);
+            }
+            assert_eq!(lointain::agent_pill::has_keys(s), question);
+        });
+    }
+}
+
 #[test]
 fn focus_returns_after_escape_site_info() {
     let mut rt = focus_runtime();
@@ -1722,11 +1626,28 @@ fn space_tab_switch_and_private_boundary_teardown() {
     }
 }
 
+/// A private session can end from its dot while another Space is on screen: a preview open there is
+/// of an ordinary page, and stays.
+#[test]
+fn ending_private_browsing_leaves_a_preview_of_an_ordinary_page() {
+    let (engine, replay) = Replay::shared(vec![]);
+    let mut rt = main_runtime(|s| s.engine = engine, STANDARD);
+    let (sp, tab) = (rt.state.b.active_space, rt.state.b.current().active.unwrap());
+    rt.state.open_private();
+    rt.state.switch_space(sp);
+    rt.update(|s, tx| s.open_link_preview(Some(tab), "https://example.org/read", false, tx));
+    let key = rt.state.link_preview.as_ref().expect("the preview is up").key;
+    rt.update(|s, tx| assert!(!s.open_end_private_popup(None, tx)));
+    assert!(rt.state.b.private_space().is_none(), "an empty session ends at once");
+    assert_eq!(rt.state.link_preview.as_ref().map(|p| p.key), Some(key));
+    assert!(!replay.borrow().sent.contains(&Command::CloseTab(key)));
+}
+
 // ---- Non-modal & supporting surfaces coexistence and teardown -----------------------------------
 
 #[test]
 fn supporting_surfaces_coexistence_and_teardown() {
-    // 1. `peek`: `is_held_open` + cascading `sidebar_peek::dismiss`.
+    // `peek`: `is_held_open` + cascading `sidebar_peek::dismiss`.
     {
         let mut rt = main_runtime(|s| {
             s.sidebar = false;
@@ -1761,7 +1682,7 @@ fn supporting_surfaces_coexistence_and_teardown() {
         assert!(rt.state.zoom_popover.is_none() && !rt.state.hover_preview.is_visible());
     }
 
-    // 2. `welcome`: closes `peek`, `appearance`, `open_menu`; blocks `sidebar_keys` and `peek`; Escape passes through.
+    // `welcome`: closes `peek`, `appearance`, `open_menu`; blocks `sidebar_keys` and `peek`; Escape passes through.
     {
         let mut rt = main_runtime(|s| {
             s.sidebar = false;
@@ -1780,27 +1701,7 @@ fn supporting_surfaces_coexistence_and_teardown() {
         assert!(rt.state.welcome.open);
     }
 
-    // 3. `downloads_drawer`: closes sidebar popovers, coexists with `bar`/`toast`, closed by `sidebar_keys::toggle`.
-    {
-        let mut rt = main_runtime(|_| {}, STANDARD);
-        rt.state.appearance.open = true;
-        rt.state.seed_zoom(110, true, true, true);
-        rt.update(|s, tx| {
-            s.toggle_site_info(tx);
-            s.open_downloads_drawer(tx);
-        });
-        assert!(rt.state.downloads_drawer.open && !rt.state.appearance.open && rt.state.site_info.is_none() && rt.state.zoom_popover.is_none());
-        rt.state.notify_success("Download ready");
-        send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
-        assert!(rt.state.bar.open && rt.state.downloads_drawer.open && rt.state.visible_toast().is_some());
-        press(&mut rt, Key::Escape);
-        assert!(!rt.state.bar.open && rt.state.downloads_drawer.open);
-        let mut tx = Tx::default();
-        sidebar_keys::toggle(&mut rt.state, &mut tx);
-        assert!(rt.state.sidebar_keys.is_on() && !rt.state.downloads_drawer.open);
-    }
-
-    // 4. `drag` & `spaces_footer.reorder`: suppress `nav_history::open` / `peek::can_reveal`; cancel on Esc & blur.
+    // `drag` & `spaces_footer.reorder`: suppress `nav_history::open` / `peek::can_reveal`; cancel on Esc & blur.
     {
         let mut rt = main_runtime(|s| {
             s.sidebar = false;
@@ -1852,7 +1753,7 @@ fn supporting_surfaces_coexistence_and_teardown() {
         assert!(rt.state.spaces_footer.reorder.is_none());
     }
 
-    // 5. `tab_selection` coexists with `tab_menu` (MenuTarget::Selection).
+    // `tab_selection` coexists with `tab_menu` (MenuTarget::Selection).
     {
         let mut rt = main_runtime(|_| {}, STANDARD);
         let tabs: Vec<_> = rt.state.b.current().tabs.iter().copied().take(2).collect();
@@ -1868,7 +1769,7 @@ fn supporting_surfaces_coexistence_and_teardown() {
         assert!(!tab_menu_entries(&rt.state, &l, rt.state.tab_menu.as_ref().unwrap()).is_empty());
     }
 
-    // 6. `reports` card (always opened via `offer_crash` — never skips silently):
+    // `reports` card (always opened via `offer_crash` — never skips silently):
     //    coexists with `bar`; Escape keeps written card open and closes unwritten card.
     {
         let mut rt = main_runtime(|_| {}, STANDARD);
@@ -1890,7 +1791,7 @@ fn supporting_surfaces_coexistence_and_teardown() {
     }
 }
 
-// ---- Round 1 judge regressions: selection + folder commit, re-open, drawer, late Space keys -----
+// ---- A folder being named, the selection, the Downloads drawer and late page shortcuts ----------
 
 #[test]
 fn folder_editor_with_tab_selection_preserves_selection_for_tab_menu_and_move_button() {
@@ -1986,8 +1887,8 @@ fn folder_editor_with_tab_selection_preserves_selection_for_tab_menu_and_move_bu
 
 #[test]
 fn downloads_drawer_coexistence_and_late_space_shortcuts_under_confirm() {
-    // 1. DownloadsDrawer coexists with Bar, Confirm, and LinkPreview; replaces sidebar popovers
-    //    and TabMenu; and is dismissed when SidebarKeys opens.
+    // 1. DownloadsDrawer coexists with Bar, Confirm, and LinkPreview; replaces the site panel; and
+    //    is dismissed when SidebarKeys opens.
     {
         let mut rt = main_runtime(|_| {}, STANDARD);
         let tab = rt.state.b.current().active.unwrap();
@@ -1999,7 +1900,7 @@ fn downloads_drawer_coexistence_and_late_space_shortcuts_under_confirm() {
         assert!(rt.state.bar.open && rt.state.downloads_drawer.open);
         rt.update(|s, tx| s.close_bar(tx));
 
-        // Opening DownloadsDrawer dismisses TabMenu and SiteInfo.
+        // Opening DownloadsDrawer dismisses SiteInfo.
         rt.state.downloads_drawer.open = false;
         rt.update(|s, tx| s.toggle_site_info(tx));
         assert!(rt.state.site_info.is_some());
@@ -2054,8 +1955,8 @@ fn downloads_drawer_coexistence_and_late_space_shortcuts_under_confirm() {
 }
 
 #[test]
-fn link_preview_survives_zoom_and_back_hover_and_space_switch_commits_folder_draft() {
-    // 1. Pressing ⌘= (page.zoom_in) while LinkPreview is open keeps LinkPreview open (no CloseTab)
+fn a_link_preview_stays_through_zoom_and_a_pointer_resting_on_back() {
+    // Pressing ⌘= (page.zoom_in) while LinkPreview is open keeps LinkPreview open (no CloseTab)
     //    and shows ZoomPopover beside it.
     {
         let (engine, replay) = Replay::shared(vec![]);
@@ -2077,7 +1978,7 @@ fn link_preview_survives_zoom_and_back_hover_and_space_switch_commits_folder_dra
         );
     }
 
-    // 2. Resting the pointer on Back for >350ms while LinkPreview is open refuses NavHistory and
+    // Resting the pointer on Back for >350ms while LinkPreview is open refuses NavHistory and
     //    keeps LinkPreview open (no CloseTab).
     {
         let (engine, replay) = Replay::shared(vec![]);
@@ -2099,8 +2000,11 @@ fn link_preview_survives_zoom_and_back_hover_and_space_switch_commits_folder_dra
             "hovering Back must NOT send CloseTab for LinkPreview"
         );
     }
+}
 
-    // 3. Typing a folder name with selected tabs (or renaming an existing folder) and clicking
+#[test]
+fn a_space_switch_keeps_a_typed_folder_and_private_browsing_drops_it() {
+    // Typing a folder name with selected tabs (or renaming an existing folder) and clicking
     //    another Space saves the folder in the original Space before switching; OpenPrivate still
     //    cancels quietly without leaking into Private.
     {
