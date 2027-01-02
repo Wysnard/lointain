@@ -1,5 +1,13 @@
 # Scripts (`scripts`)
 
+## Merging verification records
+
+`scripts/install-hooks.sh` also registers `scripts/merge-verify.py` in this worktree. Setup runs it for new worktrees. Run the installer once in older worktrees after updating. GitHub does not run local drivers, so merge the base branch locally when a PR conflicts.
+
+`verify/history.tsv` is a local audit log in each worktree. 100x creates it on the first write. Keep it ignored, including when resolving a merge from a branch that still tracks it.
+
+The driver merges `verify/ledger.tsv` by claim ID. If two passing runs disagree on the code checked, the claim becomes unchecked. After merging, use `100x verify status`, read the combined changes, then run and sync the affected claims. Resolve conflicting definitions, failures and edit versus retirement by hand. Never run two ledger writers in the same checkout. Test with `python3 scripts/test-merge-verify.py`.
+
 The rules for the whole repo are in the root `AGENTS.md`. These are the ones for this folder. The live check scripts: "Only when needed" there, then `docs/agents/live-checks.md`.
 
 ## Worktrees
