@@ -50,7 +50,7 @@
  {
   "file": "crates/core/src/page_op.rs",
   "find": "} else if g.saw_loading || now_ms.saturating_sub(g.started_ms) > GOTO_GRACE_MS {",
-  "replace": "} else {",
+  "replace": "} else if true {",
   "why": "GotoWait accepts premature loading:false before saw_loading or 150ms grace"
  },
  {
