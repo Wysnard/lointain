@@ -623,19 +623,8 @@ impl State {
         }
         self.engine.send(Command::FocusPage(key));
 
-        self.link_preview = Some(crate::link_preview::LinkPreview {
-            jar,
-            key,
-            source_tab: from,
-            source_space,
-            private,
-            url: clean.clone(),
-            title: String::new(),
-            loading: true,
-            secure: clean.starts_with("https://"),
-            failed: false,
-            demo: None,
-        });
+        let page = crate::link_preview::PreviewPage::opening(jar, clean);
+        self.link_preview = Some(crate::link_preview::LinkPreview { key, source_tab: from, source_space, private, page });
         tx.animated();
     }
 
@@ -667,34 +656,7 @@ impl State {
                 .or(self.b.private_return)
                 .or_else(|| self.b.spaces.iter().find(|s| !s.private).map(|s| s.id))
         };
-        let Some(space) = target_space else {
-            self.engine.send(Command::CloseTab(preview.key));
-            return None;
-        };
-
-        let clean = url::strip_pdf_navpanes(&preview.url);
-        let Ok(id) = self.b.new_tab(space, &clean) else {
-            self.engine.send(Command::CloseTab(preview.key));
-            return None;
-        };
-        if let Some(t) = self.b.tab_mut(id) {
-            if !preview.title.is_empty() {
-                t.title = preview.title.clone();
-            }
-            t.loading = preview.loading;
-        }
-        self.promote_preview_page(preview.key, id, preview.private, preview.jar, &clean, preview.secure);
-        if space != self.b.active_space {
-            let _ = self.b.switch_space(space);
-        }
-        let _ = self.b.select_tab(id);
-        if !preview.private {
-            self.record_visit(id, &clean, &preview.title);
-            self.dirty = true;
-        } else {
-            self.private_pages += 1;
-        }
-        self.engine.send(Command::FocusPage(id.into()));
+        let id = self.preview_to_tab(preview.key, target_space, preview.private, &preview.page)?;
         tx.animated();
         Some(id)
     }
@@ -729,17 +691,8 @@ impl State {
         self.engine.send(Command::FocusPage(key));
         self.engine.send(Command::Activate);
 
-        self.quick_preview = Some(crate::link_preview::QuickPreview {
-            jar,
-            key,
-            url: clean.clone(),
-            title: String::new(),
-            loading: true,
-            secure: clean.starts_with("https://"),
-            failed: false,
-            frame,
-            demo: None,
-        });
+        let page = crate::link_preview::PreviewPage::opening(jar, clean);
+        self.quick_preview = Some(crate::link_preview::QuickPreview { key, frame, page });
         tx.animated();
     }
 
@@ -772,30 +725,7 @@ impl State {
         let quick = self.quick_preview.take()?;
         self.hide_quick_window();
 
-        let Some(space) = self.quick_preview_space() else {
-            self.engine.send(Command::CloseTab(quick.key));
-            return None;
-        };
-
-        let clean = url::strip_pdf_navpanes(&quick.url);
-        let Ok(id) = self.b.new_tab(space, &clean) else {
-            self.engine.send(Command::CloseTab(quick.key));
-            return None;
-        };
-        if let Some(t) = self.b.tab_mut(id) {
-            if !quick.title.is_empty() {
-                t.title = quick.title.clone();
-            }
-            t.loading = quick.loading;
-        }
-        self.promote_preview_page(quick.key, id, false, quick.jar, &clean, quick.secure);
-        if space != self.b.active_space {
-            let _ = self.b.switch_space(space);
-        }
-        let _ = self.b.select_tab(id);
-        self.record_visit(id, &clean, &quick.title);
-        self.dirty = true;
-        self.engine.send(Command::FocusPage(id.into()));
+        let id = self.preview_to_tab(quick.key, self.quick_preview_space(), false, &quick.page)?;
         self.engine.send(Command::Activate);
         tx.animated();
         Some(id)

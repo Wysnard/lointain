@@ -70,6 +70,38 @@ pub struct SiteInfo {
     pub space: Option<String>,
 }
 
+impl SiteInfo {
+    /// The panel as it opens on `site`, with nothing answered yet.
+    fn asking(site: ActiveSite, req: u64, space: Option<String>) -> Self {
+        Self {
+            tab: site.tab,
+            origin: site.origin,
+            url: site.url,
+            host: site.host,
+            private: site.private,
+            secure: site.secure,
+            req,
+            step: Step::Overview,
+            open_perm: None,
+            options: ListKeys::default(),
+            permissions: None,
+            cookies: None,
+            storage_bytes: None,
+            clearing: false,
+            cleared: false,
+            error: None,
+            space,
+        }
+    }
+
+    /// The panel open on `tab`'s page at `url`, for a test.
+    #[doc(hidden)]
+    pub fn demo(tab: TabId, url: &str) -> Self {
+        let (origin, host) = (lointain_engine::canonical_origin(url).unwrap(), url::host(url).unwrap());
+        Self::asking(ActiveSite { tab, origin, url: url.into(), host, private: false, secure: true, not_secure: false }, 1, None)
+    }
+}
+
 /// Extracted web site context for the active tab, when eligible for Site Information (`http://` or `https://`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActiveSite {
@@ -252,31 +284,9 @@ impl State {
 
         self.site_info_req = self.site_info_req.wrapping_add(1).max(1);
         let req = self.site_info_req;
-        self.site_info = Some(SiteInfo {
-            tab: site.tab,
-            origin: site.origin.clone(),
-            url: site.url.clone(),
-            host: site.host,
-            private: site.private,
-            secure: site.secure,
-            req,
-            step: Step::Overview,
-            open_perm: None,
-            options: ListKeys::default(),
-            permissions: None,
-            cookies: None,
-            storage_bytes: None,
-            clearing: false,
-            cleared: false,
-            error: None,
-            space: jar_space(self, site.tab),
-        });
-        let cmd = Command::InspectSite {
-            tab: site.tab.into(),
-            origin: site.origin,
-            url: site.url,
-            req,
-        };
+        let space = jar_space(self, site.tab);
+        let cmd = Command::InspectSite { tab: site.tab.into(), origin: site.origin.clone(), url: site.url.clone(), req };
+        self.site_info = Some(SiteInfo::asking(site, req, space));
         self.engine.send(cmd);
         tx.animated();
     }
@@ -514,25 +524,10 @@ impl State {
             .and_then(|p| permissions.map(|ps| ps.get(p)))
             .and_then(|v| PermissionSetting::ALL.iter().position(|&x| x == v))
             .unwrap_or(0);
-        self.site_info = Some(SiteInfo {
-            tab: site.tab,
-            origin: site.origin,
-            url: site.url,
-            host: site.host,
-            private: site.private,
-            secure,
-            req: self.site_info_req,
-            step,
-            open_perm,
-            options: ListKeys::on(option),
-            permissions,
-            cookies,
-            storage_bytes,
-            clearing: false,
-            cleared,
-            error: None,
-            space: jar_space(self, site.tab),
-        });
+        let space = jar_space(self, site.tab);
+        let options = ListKeys::on(option);
+        let asking = SiteInfo::asking(site, self.site_info_req, space);
+        self.site_info = Some(SiteInfo { secure, step, open_perm, options, permissions, cookies, storage_bytes, cleared, ..asking });
     }
 }
 
@@ -976,25 +971,7 @@ mod tests {
 
     #[test]
     fn summary_and_detail_never_fake_counts() {
-        let base = SiteInfo {
-            tab: TabId(1),
-            origin: "https://fieldwork.press".into(),
-            url: "https://fieldwork.press/".into(),
-            host: "fieldwork.press".into(),
-            private: false,
-            secure: true,
-            req: 1,
-            step: Step::Overview,
-            open_perm: None,
-            options: ListKeys::default(),
-            permissions: Some(SitePermissions::default()),
-            cookies: None,
-            storage_bytes: None,
-            clearing: false,
-            cleared: false,
-            error: None,
-            space: None,
-        };
+        let base = SiteInfo { permissions: Some(SitePermissions::default()), ..SiteInfo::demo(TabId(1), "https://fieldwork.press/") };
         assert_eq!(data_row_summary(&base), "Checking…");
 
         let unavail = SiteInfo { cookies: Some(None), storage_bytes: Some(None), ..base.clone() };
