@@ -9,7 +9,7 @@
 
 use crate::look::Text;
 use lointain_core::{FolderId, JarId, Space, SpaceId, TabId};
-use lointain_engine::{Command, TabKey};
+use lointain_engine::{Command, PageKey};
 use lointain_ui::button::Button;
 use rune::{El, Tx, col, icon, row, text};
 
@@ -95,24 +95,26 @@ impl State {
         self.next_move_req += 1;
         let req = MOVE_REQ_BASE + self.next_move_req;
         for t in &pages {
-            self.engine.send(Command::AskBusy { tab: t.0, req });
+            self.engine.send(Command::AskBusy { tab: (*t).into(), req });
         }
         self.pending_move = Some(PendingMove { op, req, dst, waiting: pages, busy: vec![], since: None });
         true
     }
 
     /// A page said why it is busy (just before it says it is).
-    pub(crate) fn on_move_busy_reason(&mut self, tab: TabKey, req: u64, why: String) {
-        if let Some(p) = self.pending_move.as_mut().filter(|p| p.req == req) {
-            p.busy.push((TabId(tab), Some(why)));
+    pub(crate) fn on_move_busy_reason(&mut self, tab: PageKey, req: u64, why: String) {
+        if let Some(p) = self.pending_move.as_mut().filter(|p| p.req == req)
+            && let Some(id) = tab.tab()
+        {
+            p.busy.push((id, Some(why)));
         }
     }
 
     /// A page answered the move's busy question. When every page has: move at once if none is
     /// busy, else ask the person.
-    pub(crate) fn on_move_busy(&mut self, tab: TabKey, req: u64, busy: bool, tx: &mut Tx) -> bool {
+    pub(crate) fn on_move_busy(&mut self, tab: PageKey, req: u64, busy: bool, tx: &mut Tx) -> bool {
         let Some(p) = self.pending_move.as_mut().filter(|p| p.req == req) else { return false };
-        let id = TabId(tab);
+        let Some(id) = tab.tab() else { return false };
         p.waiting.retain(|t| *t != id);
         if busy && !p.busy.iter().any(|(t, _)| *t == id) {
             p.busy.push((id, None));
@@ -201,13 +203,13 @@ impl State {
         let req = MOVE_REQ_BASE + self.next_move_req;
         self.pages.record_hint_question(req, id);
         let url = t.url.clone();
-        self.engine.send(Command::CookiesElsewhere { tab: id.0, url, jars, req });
+        self.engine.send(Command::CookiesElsewhere { tab: id.into(), url, jars, req });
     }
 
     /// The other jars answered: when one holds the site's cookies, say so, quietly, with a way
     /// to open the page in that Space ("You may be signed in to github.com in Personal").
-    pub(crate) fn on_cookies_elsewhere(&mut self, tab: TabKey, req: u64, jars: Vec<u64>) -> bool {
-        let id = TabId(tab);
+    pub(crate) fn on_cookies_elsewhere(&mut self, tab: PageKey, req: u64, jars: Vec<u64>) -> bool {
+        let Some(id) = tab.tab() else { return false };
         if !self.pages.take_hint_question(req, id) {
             return false;
         }
@@ -281,8 +283,8 @@ impl State {
     /// The command that makes `id`'s page: in the private session's jar, or its space's.
     pub(crate) fn create_page_command(&self, id: TabId, url: String) -> Command {
         match self.b.tab_jar(id) {
-            None if self.b.is_private(id) => Command::CreatePrivateTab { tab: id.0, url },
-            jar => Command::CreateTab { tab: id.0, url, jar: jar.unwrap_or_default().0 },
+            None if self.b.is_private(id) => Command::CreatePrivateTab { tab: id.into(), url },
+            jar => Command::CreateTab { tab: id.into(), url, jar: jar.unwrap_or_default().0 },
         }
     }
 
@@ -397,7 +399,7 @@ impl State {
             // reload signed out now, and the rest of its site data goes at the next start.
             let pages: Vec<TabId> = self.pages.live_tabs().filter(|t| self.b.tab(*t).is_some_and(|t| t.space == space)).collect();
             for t in pages {
-                self.engine.send(Command::Reload(t.0));
+                self.engine.send(Command::Reload(t.into()));
             }
         }
         let name = self.b.space(space).map(|s| s.name.clone()).unwrap_or_default();

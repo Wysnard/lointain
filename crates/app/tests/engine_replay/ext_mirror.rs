@@ -1,7 +1,7 @@
 use super::*;
 use lointain::extensions::{DiskSnapshot, Extension, runs_here};
 use lointain_core::ext_mirror::Mirrored;
-use lointain_engine::MIRROR;
+use lointain_engine::PageKey;
 
 // ---- the first Space's Web Store extensions in the other Spaces (`ext_mirror.rs`) ----------------
 
@@ -38,9 +38,9 @@ fn asked(replay: &RefCell<Replay>) -> Vec<String> {
     std::mem::take(&mut r.sent)
         .into_iter()
         .filter_map(|c| match c {
-            Command::CreateTab { tab: MIRROR, url, jar } => Some(format!("open {url} in {jar}")),
-            Command::Cdp { id, tab: MIRROR, params, .. } => Some(format!("{id} {params}")),
-            Command::CloseTab(MIRROR) => Some("close".into()),
+            Command::CreateTab { tab: PageKey::Mirror, url, jar } => Some(format!("open {url} in {jar}")),
+            Command::Cdp { id, tab: PageKey::Mirror, params, .. } => Some(format!("{id} {params}")),
+            Command::CloseTab(PageKey::Mirror) => Some("close".into()),
             Command::HoldJar(j) => Some(format!("hold {j}")),
             Command::ReleaseJar(j) => Some(format!("release {j}")),
             Command::CreateTab { url, jar: 1, .. } => Some(format!("page {url}")),
@@ -56,13 +56,13 @@ fn tell(rt: &mut Runtime<State>, replay: &RefCell<Replay>, e: Event) {
 
 /// The page loads, runs its script, which Chromium answers with `value`, and closes. The script.
 fn answered(rt: &mut Runtime<State>, replay: &RefCell<Replay>, value: serde_json::Value) -> String {
-    tell(rt, replay, Event::Loading { tab: MIRROR, loading: false, back: false, forward: false, secure: false });
+    tell(rt, replay, Event::Loading { tab: PageKey::Mirror, loading: false, back: false, forward: false, secure: false });
     let script = asked(replay).pop().expect("the script runs once the page loaded");
     let id = script.split(' ').next().unwrap().parse().unwrap();
     let result = serde_json::json!({ "result": { "value": value.to_string() } }).to_string();
-    tell(rt, replay, Event::CdpResult { id, tab: MIRROR, ok: true, result });
+    tell(rt, replay, Event::CdpResult { id, tab: PageKey::Mirror, ok: true, result });
     assert_eq!(asked(replay), ["close"]);
-    tell(rt, replay, Event::Closed(MIRROR));
+    tell(rt, replay, Event::Closed(PageKey::Mirror));
     script
 }
 
@@ -118,9 +118,9 @@ fn a_new_one_says_when_it_comes_and_a_crash_is_let_go() {
     });
     settle(&mut rt);
     asked(&replay);
-    tell(&mut rt, &replay, Event::Crashed(MIRROR));
+    tell(&mut rt, &replay, Event::Crashed(PageKey::Mirror));
     assert_eq!(asked(&replay), ["close"]);
-    tell(&mut rt, &replay, Event::Closed(MIRROR));
+    tell(&mut rt, &replay, Event::Closed(PageKey::Mirror));
     assert_eq!(asked(&replay), [""; 0]);
 }
 
@@ -149,19 +149,19 @@ fn no_page_opens_in_a_space_whose_extensions_are_wider_than_they_should_be() {
 
     let (mut rt, replay) = start("ON_ALL_SITES");
     assert_eq!(asked(&replay), ["hold 1".to_string(), page.clone(), open.clone()]);
-    tell(&mut rt, &replay, Event::Loading { tab: MIRROR, loading: false, back: false, forward: false, secure: false });
+    tell(&mut rt, &replay, Event::Loading { tab: PageKey::Mirror, loading: false, back: false, forward: false, secure: false });
     let script = asked(&replay).pop().unwrap();
     assert!(script.contains("n < 0"), "a page that waits does not wait for a download: {script}");
     let id = script.split(' ').next().unwrap().parse().unwrap();
     let value = serde_json::json!({ "running": [BITWARDEN], "missing": [], "errors": [] }).to_string();
-    tell(&mut rt, &replay, Event::CdpResult { id, tab: MIRROR, ok: true, result: serde_json::json!({ "result": { "value": value } }).to_string() });
+    tell(&mut rt, &replay, Event::CdpResult { id, tab: PageKey::Mirror, ok: true, result: serde_json::json!({ "result": { "value": value } }).to_string() });
     assert_eq!(asked(&replay), ["release 1", "close"]);
     let kept = std::fs::read_to_string(rt.state.dir.join("Profile/ext-mirror.json")).unwrap();
     assert!(kept.contains("https://bank.example/*"), "the next start has nothing to wait for: {kept}");
 
     let (mut rt, replay) = start("ON_ALL_SITES");
     asked(&replay);
-    tell(&mut rt, &replay, Event::Crashed(MIRROR));
+    tell(&mut rt, &replay, Event::Crashed(PageKey::Mirror));
     assert_eq!(asked(&replay), ["release 1", "close"]);
     assert!(texts_in(&rt, "notice").iter().any(|t| t.contains("could not update the extensions")), "{:?}", texts_in(&rt, "notice"));
 }

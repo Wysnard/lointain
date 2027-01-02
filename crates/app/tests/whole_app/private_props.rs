@@ -4,6 +4,8 @@
 //! normal cookie jar. Every private address has "secret" in it and no normal one does, so a leak
 //! is a substring search. Sampled: a fixed seed list, many steps each (see `SEQUENCES`).
 
+use lointain_engine::PageKey;
+use lointain_engine::tab_page;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -113,7 +115,7 @@ fn check(rt: &mut Runtime<State>, replay: &RefCell<Replay>, step: &str, was_open
     let r = replay.borrow();
     // The pages alive in the private jar, by key: a closed tab's page moves to a key of its own and
     // from there to the tab it comes back in, so each is followed from key to key.
-    let mut private_pages: Vec<u64> = vec![];
+    let mut private_pages: Vec<PageKey> = vec![];
     for c in &r.sent {
         match c {
             Command::CreateTab { tab, url, .. } => {
@@ -227,7 +229,7 @@ fn sequences(seeds: impl Iterator<Item = u64>) {
                     // profile asked.
                     let private = rt.state.b.private_space().is_some() && rng.below(2) == 0;
                     let u = address(private, n);
-                    deliver(&mut rt, &replay, Event::OpenTab { from: 1_000_000 + n, url: u.clone(), foreground: true, private });
+                    deliver(&mut rt, &replay, Event::OpenTab { from: tab_page(1_000_000 + n), url: u.clone(), foreground: true, private });
                     format!("popup opens {u}")
                 }
                 17 => {
@@ -290,11 +292,11 @@ fn sequences(seeds: impl Iterator<Item = u64>) {
                             None
                         };
                         let u = shared.unwrap_or_else(|| address(secret, n));
-                        deliver(&mut rt, &replay, Event::Url(t.0, u.clone()));
-                        deliver(&mut rt, &replay, Event::Title(t.0, if secret { format!("secret title {n}") } else { format!("open title {n}") }));
-                        deliver(&mut rt, &replay, Event::Loading { tab: t.0, loading: false, back: true, forward: false, secure: true });
-                        deliver(&mut rt, &replay, Event::FaviconRgba(t.0, 1, 1, vec![255, 0, 0, 255]));
-                        deliver(&mut rt, &replay, Event::Loaded(t.0));
+                        deliver(&mut rt, &replay, Event::Url(t.into(), u.clone()));
+                        deliver(&mut rt, &replay, Event::Title(t.into(), if secret { format!("secret title {n}") } else { format!("open title {n}") }));
+                        deliver(&mut rt, &replay, Event::Loading { tab: t.into(), loading: false, back: true, forward: false, secure: true });
+                        deliver(&mut rt, &replay, Event::FaviconRgba(t.into(), 1, 1, vec![255, 0, 0, 255]));
+                        deliver(&mut rt, &replay, Event::Loaded(t.into()));
                         format!("{t:?} loads {u}")
                     }
                     None => "no load".into(),
@@ -303,7 +305,7 @@ fn sequences(seeds: impl Iterator<Item = u64>) {
                     Some(t) => {
                         let u = address(rt.state.b.is_private(t), n);
                         let (fg, private) = (rng.below(2) == 0, rt.state.b.is_private(t));
-                        deliver(&mut rt, &replay, Event::OpenTab { from: t.0, url: u.clone(), foreground: fg, private });
+                        deliver(&mut rt, &replay, Event::OpenTab { from: t.into(), url: u.clone(), foreground: fg, private });
                         format!("{t:?} opens a tab {u}")
                     }
                     None => "no popup".into(),
@@ -311,12 +313,12 @@ fn sequences(seeds: impl Iterator<Item = u64>) {
                 10 => match pick(&mut rng) {
                     Some(t) => {
                         let u = address(rt.state.b.is_private(t), n);
-                        deliver(&mut rt, &replay, Event::LoadFailed(t.0, u.clone()));
+                        deliver(&mut rt, &replay, Event::LoadFailed(t.into(), u.clone()));
                         // Now and then a retry brings the page after all: its visit is due then.
                         let back = rng.below(2) == 0;
                         if back {
-                            deliver(&mut rt, &replay, Event::Url(t.0, u.clone()));
-                            deliver(&mut rt, &replay, Event::Loaded(t.0));
+                            deliver(&mut rt, &replay, Event::Url(t.into(), u.clone()));
+                            deliver(&mut rt, &replay, Event::Loaded(t.into()));
                         }
                         format!("{t:?} fails {u}{}", if back { ", then loads" } else { "" })
                     }
@@ -324,7 +326,7 @@ fn sequences(seeds: impl Iterator<Item = u64>) {
                 },
                 20 => {
                     // A closed tab's page says whether it holds typed text, and gives itself a title.
-                    let holds: Vec<u64> = replay.borrow().sent.iter().filter_map(|c| if let Command::HoldTab { hold, .. } = c { Some(*hold) } else { None }).collect();
+                    let holds: Vec<PageKey> = replay.borrow().sent.iter().filter_map(|c| if let Command::HoldTab { hold, .. } = c { Some(*hold) } else { None }).collect();
                     match holds.last().copied() {
                         Some(tab) => {
                             let busy = rng.below(3) > 0;

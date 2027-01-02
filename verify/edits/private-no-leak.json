@@ -37,7 +37,7 @@
  },
  {
   "file": "crates/app/src/jars.rs",
-  "find": "            None if self.b.is_private(id) => Command::CreatePrivateTab { tab: id.0, url },\n",
+  "find": "            None if self.b.is_private(id) => Command::CreatePrivateTab { tab: id.into(), url },\n",
   "replace": "",
   "why": "a private page is made in the original profile"
  },

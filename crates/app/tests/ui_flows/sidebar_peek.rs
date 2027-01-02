@@ -80,7 +80,7 @@ type ShowSnapshot = (Option<u64>, [f64; 4], Option<(u64, [f64; 4])>);
 
 fn latest_show(replay: &Rc<RefCell<Replay>>) -> Option<ShowSnapshot> {
     replay.borrow().host.iter().rev().find_map(|h| match h {
-        Host::Show(id, rect, partner) => Some((*id, *rect, *partner)),
+        Host::Show(id, rect, partner) => Some((id.map(|k| k.tab().map_or(0, |t| t.0)), *rect, partner.map(|(k, r)| (k.tab().map_or(0, |t| t.0), r)))),
         _ => None,
     })
 }
@@ -436,8 +436,8 @@ fn keeps_open_during_sidebar_interactions_drag_space_overflow_and_overlays() {
     click_key(&mut rt, &format!("space-{}", work_id.0));
     assert_eq!(rt.state.b.active_space, work_id);
     if let Some(active) = rt.state.b.current().active {
-        replay.borrow_mut().world.key_page = Some(active.0);
-        replay.borrow_mut().deliver(Event::PageFocused(active.0));
+        replay.borrow_mut().world.key_page = Some(active.into());
+        replay.borrow_mut().deliver(Event::PageFocused(active.into()));
         rt.frame(1.0 / 60.0);
     }
     assert!(

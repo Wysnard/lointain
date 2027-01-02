@@ -1,15 +1,15 @@
 [
   {
-    "file": "crates/engine/src/lib.rs",
-    "find": "pub fn is_held_key(key: TabKey) -> bool {\n    (HELD_BASE..LINK_PREVIEW_BASE).contains(&key)\n}",
-    "replace": "pub fn is_held_key(key: TabKey) -> bool {\n    (HELD_BASE..=LINK_PREVIEW_BASE).contains(&key)\n}",
-    "why": "HELD and LINK_PREVIEW key ranges overlap at LINK_PREVIEW_BASE"
+    "file": "crates/engine/src/page_key.rs",
+    "find": "            HELD.. => Self::Held(HeldPage(n - HELD)),",
+    "replace": "            HELD.. => Self::Lingering(n - LINGERING),",
+    "why": "a held page's number is read back as a lingering page"
   },
   {
     "file": "crates/engine/src/lib.rs",
-    "find": "pub(crate) fn saves_nothing(key: TabKey) -> bool {\n    key == CLOSING || is_run_tab(key) || LEFT_TABS.lock().unwrap().get(&key) == Some(&false)\n}",
-    "replace": "pub(crate) fn saves_nothing(key: TabKey) -> bool {\n    is_run_tab(key) || LEFT_TABS.lock().unwrap().get(&key) == Some(&false)\n}",
-    "why": "CLOSING pages would no longer refuse new downloads"
+    "find": "pub(crate) fn saves_nothing(key: PageKey) -> bool {\n    key == PageKey::Closing || is_run_tab(key) || LEFT_TABS.lock().unwrap().get(&key) == Some(&false)\n}",
+    "replace": "pub(crate) fn saves_nothing(key: PageKey) -> bool {\n    is_run_tab(key) || LEFT_TABS.lock().unwrap().get(&key) == Some(&false)\n}",
+    "why": "closing pages would no longer refuse new downloads"
   },
   {
     "file": "crates/engine/src/lib.rs",
@@ -25,9 +25,9 @@
   },
   {
     "file": "crates/engine/src/lib.rs",
-    "find": "    if event_tab_key(&e).is_some_and(is_silenced_key) {\n        return;\n    }",
-    "replace": "    let _ = is_silenced_key;",
-    "why": "emit fails to drop silenced events from CLOSING and LINGERING pages"
+    "find": "    if event_tab_key(&e).is_some_and(PageKey::is_silenced) {\n        return;\n    }",
+    "replace": "    let _ = PageKey::is_silenced;",
+    "why": "emit fails to drop silenced events from closing and lingering pages"
   },
   {
     "file": "crates/engine/src/lib.rs",
@@ -37,8 +37,8 @@
   },
   {
     "file": "crates/engine/src/site_cdp.rs",
-    "find": "                if is_held_key(tab) && why != \"playing\" {\n                    freeze_later(tab);\n                }",
-    "replace": "                if is_held_key(tab) {\n                    freeze_later(tab);\n                }",
+    "find": "                if tab.is_held() && why != \"playing\" {\n                    freeze_later(tab);\n                }",
+    "replace": "                if tab.is_held() {\n                    freeze_later(tab);\n                }",
     "why": "held page freeze policy freezes playing held pages too"
   },
   {
@@ -49,7 +49,7 @@
   },
   {
     "file": "crates/engine/src/lib.rs",
-    "find": "    if is_held_key(key) {\n        LEFT_TABS.lock().unwrap().remove(&key);\n    }\n",
+    "find": "    if key.is_held() {\n        LEFT_TABS.lock().unwrap().remove(&key);\n    }\n",
     "replace": "",
     "why": "close_tab leaks a held page's restriction"
   },
@@ -85,8 +85,8 @@
   },
   {
     "file": "crates/engine/src/lib.rs",
-    "find": "!matches!(*jar, Jar::Space(n @ 1..) if is_waiting(n) || (is_held(n) && !is_hidden_helper(*key)))",
-    "replace": "!matches!(*jar, Jar::Space(n @ 1..) if is_waiting(n) && *key != 0)",
+    "find": "!matches!(*jar, Jar::Space(n @ 1..) if is_waiting(n) || (is_held(n) && !key.is_hidden_helper()))",
+    "replace": "!matches!(*jar, Jar::Space(n @ 1..) if is_waiting(n))",
     "why": "a poll takes the pages a held jar keeps back"
   },
   {
@@ -97,7 +97,7 @@
   },
   {
     "file": "crates/engine/src/page.rs",
-    "find": "    if is_silenced_key(key) {\n        return None;\n    }\n",
+    "find": "    if key.is_silenced() {\n        return None;\n    }\n",
     "replace": "",
     "why": "a closed page gets a record again"
   },
@@ -127,8 +127,14 @@
   },
   {
     "file": "crates/engine/src/lib.rs",
-    "find": "    } else if is_held_key(from) {\n        left.remove(&to);\n",
+    "find": "    } else if from.is_held() {\n        left.remove(&to);\n",
     "replace": "",
     "why": "a kept page brought back is blocked for the page it replaces"
+  },
+  {
+    "file": "crates/engine/src/page_key.rs",
+    "find": "            PageKey::Tab(id) => if id.0 < CLOSING { id.0 } else { 0 },",
+    "replace": "            PageKey::Tab(id) => id.0,",
+    "why": "a tab numbered as the manager is written as the manager"
   }
 ]

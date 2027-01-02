@@ -20,6 +20,7 @@ use lointain_core::Browser;
 use lointain_core::cli::{IpcRequest, WaitSpec};
 use lointain_core::config::Config;
 use lointain_core::theme::Theme;
+use lointain_engine::tab_page;
 use lointain_engine::seam::{Replay, Step, World, read_trace};
 use lointain_engine::Event;
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
@@ -235,7 +236,7 @@ fn an_idle_split_does_no_work() {
             rt.state.sidebar = !rt.state.sidebar;
         }
         if i % 20 == 0 {
-            replay.borrow_mut().deliver(Event::PageFocused(first.0));
+            replay.borrow_mut().deliver(Event::PageFocused(first.into()));
         }
         rt.frame(1.0 / 120.0);
     }
@@ -260,14 +261,14 @@ fn a_page_repeating_its_news_costs_no_redraw() {
         .expect("the trace ends its load");
     let before = redraws();
     for _ in 0..50 {
-        replay.borrow_mut().deliver(Event::Title(tab, title.clone()));
+        replay.borrow_mut().deliver(Event::Title(tab_page(tab), title.clone()));
         replay.borrow_mut().deliver(loading.clone());
         rt.frame(1.0 / 120.0);
     }
     assert_eq!(redraws() - before, 0, "the same title and loading state, again, redrew the browser UI");
     assert!(!rt.state.dirty, "the same news again marked the session for saving");
     // A real change still shows: the gate does not pass by ignoring news.
-    replay.borrow_mut().deliver(Event::Title(tab, "A new title".into()));
+    replay.borrow_mut().deliver(Event::Title(tab_page(tab), "A new title".into()));
     rt.frame(1.0 / 120.0);
     assert_eq!(redraws() - before, 1, "a new title must redraw once");
     assert_eq!(rt.state.b.tab(lointain_core::TabId(tab)).unwrap().title, "A new title");
@@ -281,8 +282,8 @@ fn a_new_address_with_the_same_title_keeps_its_title_in_history() {
     let tab = rt.state.b.current().active.expect("a tab is open").0;
     let title = rt.state.b.tab(lointain_core::TabId(tab)).unwrap().title.clone();
     let url = "http://127.0.0.1:47183/home.html#same-title";
-    replay.borrow_mut().deliver(Event::Url(tab, url.into()));
-    replay.borrow_mut().deliver(Event::Title(tab, title.clone()));
+    replay.borrow_mut().deliver(Event::Url(tab_page(tab), url.into()));
+    replay.borrow_mut().deliver(Event::Title(tab_page(tab), title.clone()));
     rt.frame(1.0 / 120.0);
     let h = rt.state.history.iter().find(|h| h.url == url).expect("the new address is in history");
     assert_eq!(h.title, title, "the new address was saved without its title");
@@ -616,4 +617,3 @@ fn agent_pill_memo_and_poll_skip_unchanged_work() {
     let formats = lointain::agent_rows::poll_formats() - formats_before;
     assert_eq!(formats, 0, "100 same-second polls reformatted the running agent {formats} times");
 }
-

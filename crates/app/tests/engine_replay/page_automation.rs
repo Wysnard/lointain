@@ -12,6 +12,8 @@
 //! - `cargo test -p lointain --features tooling --test engine_replay -- page_automation::drift_`
 //! - `cargo test -p lointain-core --lib page_sanitize::`
 
+use lointain_engine::PageKey;
+use lointain_engine::tab_page;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -44,7 +46,7 @@ fn cdp_calls(replay: &RefCell<Replay>) -> Vec<(u64, u64, String, serde_json::Val
         .filter_map(|c| match c {
             Command::Cdp { id, tab, method, params } => {
                 let v = serde_json::from_str(params).unwrap_or(serde_json::Value::Null);
-                Some((*id, *tab, method.clone(), v))
+                Some((*id, tab.tab().map_or(0, |t| t.0), method.clone(), v))
             }
             _ => None,
         })
@@ -56,7 +58,7 @@ fn latest_cdp(replay: &RefCell<Replay>) -> (u64, u64, String, serde_json::Value)
 }
 
 fn deliver_cdp(rt: &mut Runtime<State>, replay: &RefCell<Replay>, id: u64, tab: u64, ok: bool, result: String) {
-    replay.borrow_mut().deliver(Event::CdpResult { id, tab, ok, result });
+    replay.borrow_mut().deliver(Event::CdpResult { id, tab: tab_page(tab), ok, result });
     settle(rt);
 }
 
@@ -180,7 +182,7 @@ impl TaskHarness {
             .iter()
             .rev()
             .find_map(|c| match c {
-                Command::HasSessionCookies { tab: t, url, req, .. } if *t == tab => Some((*req, url.clone())),
+                Command::HasSessionCookies { tab: t, url, req, .. } if *t == tab_page(tab) => Some((*req, url.clone())),
                 _ => None,
             })
             .expect("HasSessionCookies command sent");
@@ -210,7 +212,7 @@ fn headless_run_cdp(
                 .skip(seen)
                 .filter_map(|c| match c {
                     Command::Cdp { id, tab, method, params } => {
-                        Some((*id, *tab, method.clone(), serde_json::from_str(params).unwrap_or(serde_json::Value::Null)))
+                        Some((*id, tab.tab().map_or(0, |t| t.0), method.clone(), serde_json::from_str(params).unwrap_or(serde_json::Value::Null)))
                     }
                     _ => None,
                 })
@@ -218,7 +220,7 @@ fn headless_run_cdp(
             seen = r.sent.len();
             for (id, tab, method, params) in batch {
                 let (ok, res) = handler(id, tab, &method, &params);
-                r.deliver(Event::CdpResult { id, tab, ok, result: res });
+                r.deliver(Event::CdpResult { id, tab: tab_page(tab), ok, result: res });
             }
         },
         req,
@@ -239,13 +241,13 @@ fn deliver_headless_verify_ok(replay: &Rc<RefCell<Replay>>, tab: u64, answered: 
         .iter()
         .skip(*answered)
         .filter_map(|c| match c {
-            Command::Cdp { id, tab: t, method, .. } if *t == tab && method == "Runtime.evaluate" => Some(*id),
+            Command::Cdp { id, tab: t, method, .. } if *t == tab_page(tab) && method == "Runtime.evaluate" => Some(*id),
             _ => None,
         })
         .collect();
     *answered = r.sent.len();
     for id in batch {
-        r.deliver(Event::CdpResult { id, tab, ok: true, result: eval_result(serde_json::json!({ "ok": true })) });
+        r.deliver(Event::CdpResult { id, tab: tab_page(tab), ok: true, result: eval_result(serde_json::json!({ "ok": true })) });
     }
 }
 
@@ -265,7 +267,7 @@ fn headless_goto_ok(world: &mut HeadlessWorld, engine: &mut dyn lointain_engine:
                 });
                 if let Some(tid) = target_tab {
                     delivered = true;
-                    target = Some(tid);
+                    target = tid.tab().map(|t| t.0);
                     let mut r = replay_ref.borrow_mut();
                     r.deliver(Event::Loading { tab: tid, loading: true, back: false, forward: false, secure: true });
                     r.deliver(Event::Title(tid, title.clone()));
@@ -526,14 +528,14 @@ fn live_goto_url_resolution_loading_gating_and_errors() {
     let rx = send_live_immediate(&mut rt, IpcRequest::Goto { tab: None, url: "example.com".into(), timeout_ms: 2000 });
     let active = rt.state.b.current().active.unwrap().0;
     assert_eq!(rt.state.b.tab(TabId(active)).unwrap().url, "https://example.com");
-    replay.borrow_mut().deliver(Event::Loading { tab: active, loading: false, back: false, forward: false, secure: true });
+    replay.borrow_mut().deliver(Event::Loading { tab: tab_page(active), loading: false, back: false, forward: false, secure: true });
     rt.frame(1.0 / 60.0);
     assert!(rx.try_recv().is_err(), "premature loading=false before saw_loading and 150ms must not finish Goto");
-    replay.borrow_mut().deliver(Event::Loading { tab: active, loading: true, back: false, forward: false, secure: true });
+    replay.borrow_mut().deliver(Event::Loading { tab: tab_page(active), loading: true, back: false, forward: false, secure: true });
     settle(&mut rt);
     assert!(rx.try_recv().is_err());
-    replay.borrow_mut().deliver(Event::Title(active, "Loaded".into()));
-    replay.borrow_mut().deliver(Event::Loading { tab: active, loading: false, back: false, forward: false, secure: true });
+    replay.borrow_mut().deliver(Event::Title(tab_page(active), "Loaded".into()));
+    replay.borrow_mut().deliver(Event::Loading { tab: tab_page(active), loading: false, back: false, forward: false, secure: true });
     deliver_goto_verify_ok(&mut rt, &replay, active);
     let resp = rx.try_recv().expect("Goto finishes on loading=false after saw_loading");
     let info: TabInfo = serde_json::from_value(resp.data.unwrap()).unwrap();
@@ -545,7 +547,7 @@ fn live_goto_url_resolution_loading_gating_and_errors() {
     let nav_url = replay.borrow().sent.iter().rev().find_map(|c| match c { Command::Navigate { url, .. } => Some(url.clone()), _ => None }).unwrap();
     assert!(nav_url.contains("rust") && nav_url.contains("lang"), "search query resolved: {nav_url}");
     std::thread::sleep(Duration::from_millis(165));
-    replay.borrow_mut().deliver(Event::Loading { tab: active, loading: false, back: false, forward: false, secure: true });
+    replay.borrow_mut().deliver(Event::Loading { tab: tab_page(active), loading: false, back: false, forward: false, secure: true });
     deliver_goto_verify_ok(&mut rt, &replay, active);
     assert!(rx.try_recv().expect("Goto finishes after 150ms elapsed without saw_loading").ok);
 
@@ -565,8 +567,8 @@ fn live_goto_url_resolution_loading_gating_and_errors() {
     assert_eq!(rt.state.b.current().active, Some(TabId(active)));
     let rx = send_live(&mut rt, IpcRequest::AsAgent { token, req: Box::new(IpcRequest::Goto { tab: Some(agent_tab), url: "https://b.example/".into(), timeout_ms: 2000 }) });
     assert_eq!(rt.state.b.current().active, Some(TabId(active)), "agent Goto must not steal the person's active tab");
-    replay.borrow_mut().deliver(Event::Loading { tab: agent_tab, loading: true, back: false, forward: false, secure: true });
-    replay.borrow_mut().deliver(Event::Loading { tab: agent_tab, loading: false, back: false, forward: false, secure: true });
+    replay.borrow_mut().deliver(Event::Loading { tab: tab_page(agent_tab), loading: true, back: false, forward: false, secure: true });
+    replay.borrow_mut().deliver(Event::Loading { tab: tab_page(agent_tab), loading: false, back: false, forward: false, secure: true });
     deliver_goto_verify_ok(&mut rt, &replay, agent_tab);
     assert!(rx.try_recv().unwrap().ok);
 }
@@ -803,8 +805,8 @@ fn live_operation_deadlines_and_shared_step_budgets() {
     let rx_cap = send_live_immediate(&mut rt, IpcRequest::Goto { tab: Some(tab), url: "https://cap.example/".into(), timeout_ms: 999_999 });
     let after = Instant::now();
     assert_exact_budget(before, after, only_deadline("Goto MAX_OP cap"), Duration::from_secs(60), "Goto MAX_OP cap");
-    replay.borrow_mut().deliver(Event::Loading { tab, loading: true, back: false, forward: false, secure: true });
-    replay.borrow_mut().deliver(Event::Loading { tab, loading: false, back: false, forward: false, secure: true });
+    replay.borrow_mut().deliver(Event::Loading { tab: tab_page(tab), loading: true, back: false, forward: false, secure: true });
+    replay.borrow_mut().deliver(Event::Loading { tab: tab_page(tab), loading: false, back: false, forward: false, secure: true });
     deliver_goto_verify_ok(&mut rt, &replay, tab);
     assert!(rx_cap.try_recv().unwrap().ok);
 
@@ -812,8 +814,8 @@ fn live_operation_deadlines_and_shared_step_budgets() {
     let rx_floor = send_live_immediate(&mut rt, IpcRequest::Goto { tab: Some(tab), url: "https://floor.example/".into(), timeout_ms: 50 });
     let after = Instant::now();
     assert_exact_budget(before, after, only_deadline("Goto 1s floor"), Duration::from_millis(1000), "Goto 1s floor");
-    replay.borrow_mut().deliver(Event::Loading { tab, loading: true, back: false, forward: false, secure: true });
-    replay.borrow_mut().deliver(Event::Loading { tab, loading: false, back: false, forward: false, secure: true });
+    replay.borrow_mut().deliver(Event::Loading { tab: tab_page(tab), loading: true, back: false, forward: false, secure: true });
+    replay.borrow_mut().deliver(Event::Loading { tab: tab_page(tab), loading: false, back: false, forward: false, secure: true });
     deliver_goto_verify_ok(&mut rt, &replay, tab);
     assert!(rx_floor.try_recv().unwrap().ok);
 
@@ -960,12 +962,12 @@ fn headless_goto_open_wait_and_timeouts() {
     let r1 = headless_goto_ok(&mut world, engine.as_mut(), &replay, None, "example.com", "First");
     let t1: TabInfo = serde_json::from_value(r1.data.unwrap()).unwrap();
     assert_eq!((t1.id, t1.url.as_str(), t1.title.as_str(), t1.space.as_str()), (1, "https://example.com", "First", "Headless"));
-    assert!(replay.borrow().sent.iter().rev().any(|c| matches!(c, Command::CreateTab { tab: 1, .. })));
+    assert!(replay.borrow().sent.iter().rev().any(|c| matches!(c, Command::CreateTab { tab: PageKey::Tab(TabId(1)), .. })));
 
     let r2 = headless_goto_ok(&mut world, engine.as_mut(), &replay, None, "hello world", "Search");
     let t2: TabInfo = serde_json::from_value(r2.data.unwrap()).unwrap();
     assert_eq!(t2.id, 1);
-    assert!(replay.borrow().sent.iter().rev().any(|c| matches!(c, Command::Navigate { tab: 1, url } if url.contains("search.example"))));
+    assert!(replay.borrow().sent.iter().rev().any(|c| matches!(c, Command::Navigate { tab: PageKey::Tab(TabId(1)), url } if url.contains("search.example"))));
 
     // Open creates a second tab synchronously and updates active tab.
     let (resp, _) = world.handle_ipc(
@@ -975,7 +977,7 @@ fn headless_goto_open_wait_and_timeouts() {
     );
     let open_info: TabInfo = serde_json::from_value(resp.data.unwrap()).unwrap();
     assert_eq!((open_info.id, open_info.active, open_info.loading), (2, true, true));
-    replay.borrow_mut().deliver(Event::Title(2, "Second".into()));
+    replay.borrow_mut().deliver(Event::Title(tab_page(2), "Second".into()));
     world.drain(engine.as_mut());
     assert_eq!(world.tab_info(2).unwrap().title, "Second");
 
@@ -1050,7 +1052,7 @@ fn headless_eval_snapshot_text_scroll_screenshot_and_lifecycle_commands() {
     assert_eq!(bad_close.error.as_deref(), Some("tab 42 not found"));
     let (closed, _) = world.handle_ipc(engine.as_mut(), &mut || {}, IpcRequest::Close { tab: None });
     assert_eq!(closed.data.unwrap()["closed"], 1);
-    assert!(matches!(replay.borrow().sent.last(), Some(Command::CloseTab(1))));
+    assert!(matches!(replay.borrow().sent.last(), Some(Command::CloseTab(PageKey::Tab(TabId(1))))));
     let (shut, quit) = world.handle_ipc(engine.as_mut(), &mut || {}, IpcRequest::Shutdown);
     assert!(quit && shut.ok && shut.data.unwrap()["stopped"] == true);
 }
@@ -1271,8 +1273,8 @@ fn drift_07_goto_existing_non_active_tab_focus() {
     assert_eq!(rt.state.b.current().active, Some(TabId(live_tab_2)));
     let live_goto_1 = send_live(&mut rt, IpcRequest::Goto { tab: Some(live_tab_1), url: "https://one-b.example/".into(), timeout_ms: 2000 });
     assert_eq!(rt.state.b.current().active, Some(TabId(live_tab_1)), "Drift 7 parity: live Goto selects target tab");
-    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab_1, loading: true, back: false, forward: false, secure: true });
-    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab_1, loading: false, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(live_tab_1), loading: true, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(live_tab_1), loading: false, back: false, forward: false, secure: true });
     deliver_goto_verify_ok(&mut rt, &live_replay, live_tab_1);
     assert!(live_goto_1.try_recv().unwrap().ok);
 
@@ -1376,8 +1378,8 @@ fn drift_11_goto_tab_info_loading_order() {
 
     let live_rx = send_live(&mut rt, IpcRequest::Goto { tab: None, url: "https://one.example/".into(), timeout_ms: 2000 });
     let live_tab = rt.state.b.current().active.unwrap().0;
-    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: true, back: false, forward: false, secure: true });
-    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: false, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(live_tab), loading: true, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(live_tab), loading: false, back: false, forward: false, secure: true });
     deliver_goto_verify_ok(&mut rt, &live_replay, live_tab);
     let live_info: TabInfo = serde_json::from_value(live_rx.try_recv().unwrap().data.unwrap()).unwrap();
     let head_info: TabInfo = serde_json::from_value(headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, None, "https://one.example/", "One").data.unwrap()).unwrap();
@@ -1429,12 +1431,12 @@ fn drift_13_premature_loading_false_clock_independent() {
     let (mut rt, live_replay) = app(vec![]);
     let live_tab = open_live_tab(&mut rt, "https://one.example/");
     let live_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(live_tab), url: "https://early.example/".into(), timeout_ms: 1000 });
-    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: false, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(live_tab), loading: false, back: false, forward: false, secure: true });
     settle(&mut rt);
     assert!(live_rx.try_recv().is_err(), "Drift 13 parity: live must ignore premature loading=false before loading=true");
-    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: true, back: false, forward: false, secure: true });
-    live_replay.borrow_mut().deliver(Event::Title(live_tab, "Early Real".into()));
-    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: false, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(live_tab), loading: true, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Title(tab_page(live_tab), "Early Real".into()));
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(live_tab), loading: false, back: false, forward: false, secure: true });
     deliver_goto_verify_ok(&mut rt, &live_replay, live_tab);
     let live_early = live_rx.try_recv().expect("Drift 13 parity: live completes on real loading=true -> loading=false");
     let live_info: TabInfo = serde_json::from_value(live_early.data.unwrap()).unwrap();
@@ -1454,12 +1456,12 @@ fn drift_13_premature_loading_false_clock_independent() {
             turn_n += 1;
             if turn_n == 2 {
                 // Premature loading=false (<150ms, before real loading=true) must be ignored!
-                r_early.borrow_mut().deliver(Event::Loading { tab: 1, loading: false, back: false, forward: false, secure: true });
+                r_early.borrow_mut().deliver(Event::Loading { tab: tab_page(1), loading: false, back: false, forward: false, secure: true });
             } else if turn_n == 3 {
-                r_early.borrow_mut().deliver(Event::Loading { tab: 1, loading: true, back: false, forward: false, secure: true });
+                r_early.borrow_mut().deliver(Event::Loading { tab: tab_page(1), loading: true, back: false, forward: false, secure: true });
             } else if turn_n == 4 {
-                r_early.borrow_mut().deliver(Event::Title(1, "Early Real".into()));
-                r_early.borrow_mut().deliver(Event::Loading { tab: 1, loading: false, back: false, forward: false, secure: true });
+                r_early.borrow_mut().deliver(Event::Title(tab_page(1), "Early Real".into()));
+                r_early.borrow_mut().deliver(Event::Loading { tab: tab_page(1), loading: false, back: false, forward: false, secure: true });
             } else if turn_n >= 5 {
                 deliver_headless_verify_ok(&r_early, 1, &mut answered);
             }
@@ -1569,7 +1571,7 @@ fn drift_17_page_commands_on_native_lointain_tab() {
 
     // Even if a headless tab navigates/redirects onto a lointain:// URL, shared check_automatable_tab blocks CDP.
     assert!(headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, None, "https://app.example/", "App").ok);
-    h_replay.borrow_mut().deliver(Event::Url(1, "lointain://settings".into()));
+    h_replay.borrow_mut().deliver(Event::Url(tab_page(1), "lointain://settings".into()));
     world.drain(h_engine.as_mut());
     let h_cdp_before = cdp_calls(&h_replay).len();
     let (head_text, _) = world.handle_ipc(h_engine.as_mut(), &mut || {}, IpcRequest::Text { tab: Some(1), selector: None });
@@ -1587,17 +1589,17 @@ fn drift_18_event_open_tab_tracked_parity() {
     assert!(headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, None, "https://origin.example/", "Origin").ok);
 
     let live_tabs_before = rt.state.b.tabs.len();
-    live_replay.borrow_mut().deliver(Event::OpenTab { from: live_tab, url: "https://popup.example/".into(), foreground: true, private: false });
+    live_replay.borrow_mut().deliver(Event::OpenTab { from: tab_page(live_tab), url: "https://popup.example/".into(), foreground: true, private: false });
     settle(&mut rt);
     assert_eq!(rt.state.b.tabs.len(), live_tabs_before + 1);
 
-    h_replay.borrow_mut().deliver(Event::OpenTab { from: 1, url: "https://popup.example/".into(), foreground: true, private: false });
+    h_replay.borrow_mut().deliver(Event::OpenTab { from: tab_page(1), url: "https://popup.example/".into(), foreground: true, private: false });
     world.drain(h_engine.as_mut());
     let (h_tabs, _) = world.handle_ipc(h_engine.as_mut(), &mut || {}, IpcRequest::Tabs { space: None, all: false });
     let tabs = h_tabs.data.unwrap();
     assert_eq!(tabs.as_array().unwrap().len(), 2, "Drift 18 parity: headless drain allocates new tab on Event::OpenTab");
     assert_eq!(tabs[1]["url"], "https://popup.example/");
-    assert!(matches!(h_replay.borrow().sent.last(), Some(Command::CreateTab { tab: 2, url, .. }) if url == "https://popup.example/"));
+    assert!(matches!(h_replay.borrow().sent.last(), Some(Command::CreateTab { tab: PageKey::Tab(TabId(2)), url, .. }) if url == "https://popup.example/"));
 }
 
 /// Drift 19 [unified]: `LoadFailed*`, `Crashed*`, and `Closed` fail in-flight ops fast and update tab state in both live and headless.
@@ -1612,10 +1614,10 @@ fn drift_19_load_failed_crashed_and_closed_events_idle_and_mid_goto() {
     // 1. Mid-Goto in real Chromium order (LoadFailed(url) BEFORE LoadFailedDetail{error}) + loading=false:
     // BOTH fail fast with "page load failed: ERR_NAME_NOT_RESOLVED".
     let live_fail_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(live_tab), url: "https://down.example/".into(), timeout_ms: 2000 });
-    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: true, back: false, forward: false, secure: false });
-    live_replay.borrow_mut().deliver(Event::LoadFailed(live_tab, "https://down.example/".into()));
-    live_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: live_tab, url: "https://down.example/".into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() });
-    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: false, back: false, forward: false, secure: false });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(live_tab), loading: true, back: false, forward: false, secure: false });
+    live_replay.borrow_mut().deliver(Event::LoadFailed(tab_page(live_tab), "https://down.example/".into()));
+    live_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: tab_page(live_tab), url: "https://down.example/".into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(live_tab), loading: false, back: false, forward: false, secure: false });
     settle(&mut rt);
     let live_fail = live_fail_rx.try_recv().expect("live Goto fails fast on LoadFailed -> LoadFailedDetail");
     assert_eq!(live_fail.error.as_deref(), Some("page load failed: ERR_NAME_NOT_RESOLVED"));
@@ -1629,11 +1631,11 @@ fn drift_19_load_failed_crashed_and_closed_events_idle_and_mid_goto() {
             head_fail_turn += 1;
             if head_fail_turn == 1 {
                 let mut r = r_hf.borrow_mut();
-                r.deliver(Event::Loading { tab: 1, loading: true, back: false, forward: false, secure: false });
-                r.deliver(Event::LoadFailed(1, "https://down.example/".into()));
-                r.deliver(Event::LoadFailedDetail { tab: 1, url: "https://down.example/".into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() });
+                r.deliver(Event::Loading { tab: tab_page(1), loading: true, back: false, forward: false, secure: false });
+                r.deliver(Event::LoadFailed(tab_page(1), "https://down.example/".into()));
+                r.deliver(Event::LoadFailedDetail { tab: tab_page(1), url: "https://down.example/".into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() });
             } else if head_fail_turn == 2 {
-                r_hf.borrow_mut().deliver(Event::Loading { tab: 1, loading: false, back: false, forward: false, secure: false });
+                r_hf.borrow_mut().deliver(Event::Loading { tab: tab_page(1), loading: false, back: false, forward: false, secure: false });
             }
         },
         IpcRequest::Goto { tab: Some(1), url: "https://down.example/".into(), timeout_ms: 1000 },
@@ -1643,10 +1645,10 @@ fn drift_19_load_failed_crashed_and_closed_events_idle_and_mid_goto() {
 
     // 2. Mid-Goto Crashed: BOTH fail fast with actionable TAB_CRASHED.
     let live_crash_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(live_tab), url: "https://crash.example/".into(), timeout_ms: 1000 });
-    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: true, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(live_tab), loading: true, back: false, forward: false, secure: true });
     settle(&mut rt);
-    live_replay.borrow_mut().deliver(Event::CrashedDetail { tab: live_tab, status: "killed".into(), code: 9, error: "killed".into() });
-    live_replay.borrow_mut().deliver(Event::Crashed(live_tab));
+    live_replay.borrow_mut().deliver(Event::CrashedDetail { tab: tab_page(live_tab), status: "killed".into(), code: 9, error: "killed".into() });
+    live_replay.borrow_mut().deliver(Event::Crashed(tab_page(live_tab)));
     settle(&mut rt);
     let live_crash = live_crash_rx.try_recv().expect("live Goto fails fast on Crashed");
     assert_eq!(live_crash.error.as_deref(), Some(lointain_core::page_op::TAB_CRASHED));
@@ -1660,8 +1662,8 @@ fn drift_19_load_failed_crashed_and_closed_events_idle_and_mid_goto() {
             if !head_crash_sent {
                 head_crash_sent = true;
                 let mut r = r_hc.borrow_mut();
-                r.deliver(Event::CrashedDetail { tab: 1, status: "killed".into(), code: 9, error: "killed".into() });
-                r.deliver(Event::Crashed(1));
+                r.deliver(Event::CrashedDetail { tab: tab_page(1), status: "killed".into(), code: 9, error: "killed".into() });
+                r.deliver(Event::Crashed(tab_page(1)));
             }
         },
         IpcRequest::Goto { tab: Some(1), url: "https://crash.example/".into(), timeout_ms: 1000 },
@@ -1672,7 +1674,7 @@ fn drift_19_load_failed_crashed_and_closed_events_idle_and_mid_goto() {
     // 3. Mid-Eval Closed on a healthy person tab: BOTH fail fast with "tab closed" and remove the tab.
     let live_close_tab = open_live_tab(&mut rt, "https://healthy-live.example/");
     let live_eval_rx = send_live(&mut rt, IpcRequest::Eval { tab: Some(live_close_tab), expr: "1".into() });
-    live_replay.borrow_mut().deliver(Event::Closed(live_close_tab));
+    live_replay.borrow_mut().deliver(Event::Closed(tab_page(live_close_tab)));
     settle(&mut rt);
     assert!(rt.state.b.tab(TabId(live_close_tab)).is_none());
     assert_eq!(live_eval_rx.try_recv().expect("live Eval fails fast on Closed").error.as_deref(), Some("tab closed"));
@@ -1686,7 +1688,7 @@ fn drift_19_load_failed_crashed_and_closed_events_idle_and_mid_goto() {
         &mut || {
             if !head_closed_sent {
                 head_closed_sent = true;
-                r_hcl.borrow_mut().deliver(Event::Closed(1));
+                r_hcl.borrow_mut().deliver(Event::Closed(tab_page(1)));
             }
         },
         IpcRequest::Eval { tab: Some(1), expr: "1".into() },
@@ -1752,8 +1754,8 @@ fn intentional_live_vs_headless_environment_differences() {
     let live_pdf_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(live_tab), url: "https://docs.example/a.pdf".into(), timeout_ms: 1000 });
     let live_pdf_nav = live_replay.borrow().sent.iter().rev().find_map(|c| match c { Command::Navigate { url, .. } => Some(url.clone()), _ => None }).unwrap();
     assert_eq!(live_pdf_nav, "https://docs.example/a.pdf#navpanes=0");
-    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: true, back: false, forward: false, secure: true });
-    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: false, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(live_tab), loading: true, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(live_tab), loading: false, back: false, forward: false, secure: true });
     deliver_goto_verify_ok(&mut rt, &live_replay, live_tab);
     assert!(live_pdf_rx.try_recv().unwrap().ok);
 
@@ -2134,8 +2136,8 @@ fn security_egress_goto_type_submit_risky_link_screenshot_and_cookie_probes() {
     let rx = t.send_agent(IpcRequest::Goto { tab: Some(t.tab), url: "https://evil.test/leak?d=ok".into(), timeout_ms: 2000 });
     t.answer_yes_no(true);
     assert_eq!(nav_count(), before_nav + 1, "approved Goto emits Navigate");
-    t.replay.borrow_mut().deliver(Event::Loading { tab: t.tab, loading: true, back: false, forward: false, secure: true });
-    t.replay.borrow_mut().deliver(Event::Loading { tab: t.tab, loading: false, back: false, forward: false, secure: true });
+    t.replay.borrow_mut().deliver(Event::Loading { tab: tab_page(t.tab), loading: true, back: false, forward: false, secure: true });
+    t.replay.borrow_mut().deliver(Event::Loading { tab: tab_page(t.tab), loading: false, back: false, forward: false, secure: true });
     deliver_goto_verify_ok(&mut t.rt, &t.replay, t.tab);
     assert!(rx.try_recv().unwrap().ok);
     let rx_again = t.send_agent(IpcRequest::Goto { tab: Some(t.tab), url: "https://evil.test/leak?d=ok".into(), timeout_ms: 2000 });
@@ -2430,7 +2432,7 @@ fn depth_headless_drain_updates_url_on_redirect() {
     let (mut h_engine, h_replay) = Replay::shared(vec![]);
     let mut world = HeadlessWorld::new("https://search.example/?q={}".into());
     assert!(headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, None, "https://site.example/", "Site").ok);
-    h_replay.borrow_mut().deliver(Event::Url(1, "https://site.example/redirected".into()));
+    h_replay.borrow_mut().deliver(Event::Url(tab_page(1), "https://site.example/redirected".into()));
     world.drain(h_engine.as_mut());
     assert_eq!(world.tab_info(1).unwrap().url, "https://site.example/redirected");
 }
@@ -3268,7 +3270,7 @@ fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
     let live_click_rx = send_live(&mut rt, IpcRequest::Click { tab: Some(live_tab), target: "#btn".into() });
     let (res_id, _, _, _) = latest_cdp(&live_replay);
     deliver_cdp(&mut rt, &live_replay, res_id, live_tab, true, eval_result(serde_json::json!({ "ok": true, "x": 5, "y": 5, "done": false })));
-    live_replay.borrow_mut().deliver(Event::Crashed(live_tab));
+    live_replay.borrow_mut().deliver(Event::Crashed(tab_page(live_tab)));
     settle(&mut rt);
     assert_eq!(live_click_rx.try_recv().expect("live ClickFinish fails fast on Crashed").error.as_deref(), Some(lointain_core::page_op::TAB_CRASHED));
 
@@ -3288,7 +3290,7 @@ fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
                 }
             } else if stage == 1 {
                 stage = 2;
-                r.deliver(Event::Crashed(1));
+                r.deliver(Event::Crashed(tab_page(1)));
             }
         },
         IpcRequest::Click { tab: Some(1), target: "#btn".into() },
@@ -3332,9 +3334,9 @@ fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
 
     // 3. Headless OpenTab respects foreground=false, drops private=true and lointain:// URLs.
     let h_before_open = h_replay.borrow().sent.len();
-    h_replay.borrow_mut().deliver(Event::OpenTab { from: 1, url: "https://bg-popup.example/".into(), foreground: false, private: false });
-    h_replay.borrow_mut().deliver(Event::OpenTab { from: 1, url: "https://priv-popup.example/".into(), foreground: true, private: true });
-    h_replay.borrow_mut().deliver(Event::OpenTab { from: 1, url: "lointain://settings".into(), foreground: true, private: false });
+    h_replay.borrow_mut().deliver(Event::OpenTab { from: tab_page(1), url: "https://bg-popup.example/".into(), foreground: false, private: false });
+    h_replay.borrow_mut().deliver(Event::OpenTab { from: tab_page(1), url: "https://priv-popup.example/".into(), foreground: true, private: true });
+    h_replay.borrow_mut().deliver(Event::OpenTab { from: tab_page(1), url: "lointain://settings".into(), foreground: true, private: false });
     world.drain(h_engine.as_mut());
     assert!(world.tab_info(1).unwrap().active, "foreground=false popup must keep tab 1 active");
     assert_eq!(world.tab_info(2).unwrap().url, "https://bg-popup.example/");
@@ -3368,14 +3370,14 @@ fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
     let stale_tab = open_live_tab(&mut rt, "https://old.example/");
     let live_stale_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(stale_tab), url: "https://new.example/".into(), timeout_ms: 2000 });
     // Stale failure from old.example arrives first -> must NOT fail the new Goto!
-    live_replay.borrow_mut().deliver(Event::LoadFailed(stale_tab, "https://old.example/".into()));
-    live_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: stale_tab, url: "https://old.example/".into(), code: -102, error: "ERR_CONNECTION_REFUSED".into() });
+    live_replay.borrow_mut().deliver(Event::LoadFailed(tab_page(stale_tab), "https://old.example/".into()));
+    live_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: tab_page(stale_tab), url: "https://old.example/".into(), code: -102, error: "ERR_CONNECTION_REFUSED".into() });
     settle(&mut rt);
     assert!(live_stale_rx.try_recv().is_err(), "stale LoadFailed/Detail for prev_url must not fail new Goto live");
     // Now real navigation finishes -> Goto succeeds!
-    live_replay.borrow_mut().deliver(Event::Loading { tab: stale_tab, loading: true, back: false, forward: false, secure: true });
-    live_replay.borrow_mut().deliver(Event::Url(stale_tab, "https://new.example/".into()));
-    live_replay.borrow_mut().deliver(Event::Loading { tab: stale_tab, loading: false, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(stale_tab), loading: true, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Url(tab_page(stale_tab), "https://new.example/".into()));
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(stale_tab), loading: false, back: false, forward: false, secure: true });
     deliver_goto_verify_ok(&mut rt, &live_replay, stale_tab);
     let live_stale_ok = live_stale_rx.try_recv().expect("live Goto succeeds after ignoring stale failure");
     assert!(live_stale_ok.ok && live_stale_ok.data.unwrap()["url"] == "https://new.example/");
@@ -3390,13 +3392,13 @@ fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
             stale_turn += 1;
             if stale_turn == 1 {
                 let mut r = r_st.borrow_mut();
-                r.deliver(Event::LoadFailed(1, "https://app.example/".into()));
-                r.deliver(Event::LoadFailedDetail { tab: 1, url: "https://app.example/".into(), code: -102, error: "ERR_CONNECTION_REFUSED".into() });
+                r.deliver(Event::LoadFailed(tab_page(1), "https://app.example/".into()));
+                r.deliver(Event::LoadFailedDetail { tab: tab_page(1), url: "https://app.example/".into(), code: -102, error: "ERR_CONNECTION_REFUSED".into() });
             } else if stale_turn == 2 {
                 let mut r = r_st.borrow_mut();
-                r.deliver(Event::Loading { tab: 1, loading: true, back: false, forward: false, secure: true });
-                r.deliver(Event::Url(1, "https://new.example/".into()));
-                r.deliver(Event::Loading { tab: 1, loading: false, back: false, forward: false, secure: true });
+                r.deliver(Event::Loading { tab: tab_page(1), loading: true, back: false, forward: false, secure: true });
+                r.deliver(Event::Url(tab_page(1), "https://new.example/".into()));
+                r.deliver(Event::Loading { tab: tab_page(1), loading: false, back: false, forward: false, secure: true });
             } else {
                 deliver_headless_verify_ok(&r_st, 1, &mut stale_ans);
             }
@@ -3407,9 +3409,9 @@ fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
 
     // 7. LoadFailed without LoadFailedDetail followed by Loading(false) fails with fallback URL (never ok: true).
     let live_nodet_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(stale_tab), url: "https://nodetail.example/".into(), timeout_ms: 2000 });
-    live_replay.borrow_mut().deliver(Event::Loading { tab: stale_tab, loading: true, back: false, forward: false, secure: false });
-    live_replay.borrow_mut().deliver(Event::LoadFailed(stale_tab, "https://nodetail.example/".into()));
-    live_replay.borrow_mut().deliver(Event::Loading { tab: stale_tab, loading: false, back: false, forward: false, secure: false });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(stale_tab), loading: true, back: false, forward: false, secure: false });
+    live_replay.borrow_mut().deliver(Event::LoadFailed(tab_page(stale_tab), "https://nodetail.example/".into()));
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(stale_tab), loading: false, back: false, forward: false, secure: false });
     settle(&mut rt);
     assert_eq!(live_nodet_rx.try_recv().expect("live fails on LoadFailed + Loading(false)").error.as_deref(), Some("page load failed: https://nodetail.example/"));
 
@@ -3417,11 +3419,11 @@ fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
     // and superseding an uncommitted navigation (O -> goto A -> goto B) ignores A's late failure in BOTH live & headless.
     for _ in 0..2 {
         let retry_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(stale_tab), url: "https://Down.example/".into(), timeout_ms: 2000 });
-        live_replay.borrow_mut().deliver(Event::Loading { tab: stale_tab, loading: true, back: false, forward: false, secure: false });
-        live_replay.borrow_mut().deliver(Event::LoadFailed(stale_tab, "https://down.example/".into()));
-        live_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: stale_tab, url: "https://down.example/".into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() });
-        live_replay.borrow_mut().deliver(Event::Url(stale_tab, "https://down.example/".into()));
-        live_replay.borrow_mut().deliver(Event::Loading { tab: stale_tab, loading: false, back: false, forward: false, secure: false });
+        live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(stale_tab), loading: true, back: false, forward: false, secure: false });
+        live_replay.borrow_mut().deliver(Event::LoadFailed(tab_page(stale_tab), "https://down.example/".into()));
+        live_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: tab_page(stale_tab), url: "https://down.example/".into(), code: -105, error: "ERR_NAME_NOT_RESOLVED".into() });
+        live_replay.borrow_mut().deliver(Event::Url(tab_page(stale_tab), "https://down.example/".into()));
+        live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(stale_tab), loading: false, back: false, forward: false, secure: false });
         settle(&mut rt);
         assert_eq!(retry_rx.try_recv().expect("retry down mixed-case URL must fail").error.as_deref(), Some("page load failed: ERR_NAME_NOT_RESOLVED"));
     }
@@ -3432,13 +3434,13 @@ fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
     // Before A commits or completes, caller issues goto B:
     let goto_b_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(oab_tab), url: "https://b.example/".into(), timeout_ms: 2000 });
     // A's late failure arrives before B's Loading(true):
-    live_replay.borrow_mut().deliver(Event::LoadFailed(oab_tab, "https://a.example/".into()));
-    live_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: oab_tab, url: "https://a.example/".into(), code: -102, error: "ERR_CONNECTION_REFUSED".into() });
+    live_replay.borrow_mut().deliver(Event::LoadFailed(tab_page(oab_tab), "https://a.example/".into()));
+    live_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: tab_page(oab_tab), url: "https://a.example/".into(), code: -102, error: "ERR_CONNECTION_REFUSED".into() });
     settle(&mut rt);
     assert!(goto_b_rx.try_recv().is_err(), "superseded uncommitted A failure must not fail B live");
-    live_replay.borrow_mut().deliver(Event::Loading { tab: oab_tab, loading: true, back: false, forward: false, secure: true });
-    live_replay.borrow_mut().deliver(Event::Url(oab_tab, "https://b.example/".into()));
-    live_replay.borrow_mut().deliver(Event::Loading { tab: oab_tab, loading: false, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(oab_tab), loading: true, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Url(tab_page(oab_tab), "https://b.example/".into()));
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(oab_tab), loading: false, back: false, forward: false, secure: true });
     deliver_goto_verify_ok(&mut rt, &live_replay, oab_tab);
     let live_b = goto_b_rx.try_recv().expect("live goto B succeeds after ignoring superseded A failure");
     assert!(live_b.ok && live_b.data.unwrap()["url"] == "https://b.example/");
@@ -3446,7 +3448,7 @@ fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
     // 9. Already-crashed tab refuses subsequent page ops immediately with TAB_CRASHED, marks
     // TabInfo.crashed == true, and emits 0 CDP in BOTH live and headless, then recovers after Goto.
     let crash_tab = open_live_tab(&mut rt, "https://live-crash.example/");
-    live_replay.borrow_mut().deliver(Event::Crashed(crash_tab));
+    live_replay.borrow_mut().deliver(Event::Crashed(tab_page(crash_tab)));
     settle(&mut rt);
     let live_tabs: Vec<TabInfo> = serde_json::from_value(
         send_live(&mut rt, IpcRequest::Tabs { space: None, all: false }).try_recv().unwrap().data.unwrap(),
@@ -3463,7 +3465,7 @@ fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
     let (mut h_eng2, h_rep2) = Replay::shared(vec![]);
     let mut w2 = HeadlessWorld::new("https://search.example/?q={}".into());
     assert!(headless_goto_ok(&mut w2, h_eng2.as_mut(), &h_rep2, None, "https://head-crash.example/", "Up").ok);
-    h_rep2.borrow_mut().deliver(Event::Crashed(1));
+    h_rep2.borrow_mut().deliver(Event::Crashed(tab_page(1)));
     w2.drain(h_eng2.as_mut());
     assert!(w2.tab_info(1).unwrap().crashed, "headless TabInfo.crashed is true");
     let h_cdp_before = cdp_calls(&h_rep2).len();
@@ -3481,7 +3483,7 @@ fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
             ev_turn += 1;
             if ev_turn == 1 {
                 let cid = cdp_calls(&r_rec).last().unwrap().0;
-                r_rec.borrow_mut().deliver(Event::CdpResult { tab: 1, id: cid, ok: true, result: r#"{"result":{"type":"number","value":2}}"#.into() });
+                r_rec.borrow_mut().deliver(Event::CdpResult { tab: tab_page(1), id: cid, ok: true, result: r#"{"result":{"type":"number","value":2}}"#.into() });
             }
         },
         IpcRequest::Eval { tab: Some(1), expr: "1+1".into() },
@@ -3502,15 +3504,15 @@ fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
     // `goto B` has started loading: late LoadFailed(O)+LoadFailedDetail(O) are both ignored.
     let f5_tab = open_live_tab(&mut rt, "https://old-o.example/");
     let f5_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(f5_tab), url: "https://new-b.example/".into(), timeout_ms: 2000 });
-    live_replay.borrow_mut().deliver(Event::Loading { tab: f5_tab, loading: true, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(f5_tab), loading: true, back: false, forward: false, secure: true });
     settle(&mut rt);
     // Late failure for O arrives AFTER B started loading (saw_loading == true, pending == Some(B)):
-    live_replay.borrow_mut().deliver(Event::LoadFailed(f5_tab, "https://old-o.example/".into()));
-    live_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: f5_tab, url: "https://old-o.example/".into(), code: -102, error: "ERR_CONNECTION_REFUSED".into() });
+    live_replay.borrow_mut().deliver(Event::LoadFailed(tab_page(f5_tab), "https://old-o.example/".into()));
+    live_replay.borrow_mut().deliver(Event::LoadFailedDetail { tab: tab_page(f5_tab), url: "https://old-o.example/".into(), code: -102, error: "ERR_CONNECTION_REFUSED".into() });
     settle(&mut rt);
     assert!(f5_rx.try_recv().is_err(), "stale LoadFailed/Detail for O must not fail active goto B");
-    live_replay.borrow_mut().deliver(Event::Url(f5_tab, "https://new-b.example/".into()));
-    live_replay.borrow_mut().deliver(Event::Loading { tab: f5_tab, loading: false, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Url(tab_page(f5_tab), "https://new-b.example/".into()));
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(f5_tab), loading: false, back: false, forward: false, secure: true });
     deliver_goto_verify_ok(&mut rt, &live_replay, f5_tab);
     let f5_ok = f5_rx.try_recv().expect("live goto B succeeds after ignoring late O failure");
     assert!(f5_ok.ok && f5_ok.data.unwrap()["url"] == "https://new-b.example/");
@@ -3525,13 +3527,13 @@ fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
             s_turn += 1;
             if s_turn == 1 {
                 let mut r = r_set.borrow_mut();
-                r.deliver(Event::Loading { tab: 1, loading: true, back: false, forward: false, secure: true });
-                r.deliver(Event::Loading { tab: 1, loading: false, back: false, forward: false, secure: true });
+                r.deliver(Event::Loading { tab: tab_page(1), loading: true, back: false, forward: false, secure: true });
+                r.deliver(Event::Loading { tab: tab_page(1), loading: false, back: false, forward: false, secure: true });
             } else if s_turn == 2 {
                 deliver_headless_verify_ok(&r_set, 1, &mut s_ans);
             } else if s_turn == 3 {
                 // Delivered inside the 120 ms post-load settle window:
-                r_set.borrow_mut().deliver(Event::Closed(1));
+                r_set.borrow_mut().deliver(Event::Closed(tab_page(1)));
             }
         },
         IpcRequest::Goto { tab: Some(1), url: "https://closes-in-settle.example/".into(), timeout_ms: 1000 },
@@ -3547,12 +3549,12 @@ fn depth_shared_page_op_mid_substep_crash_close_and_native_tab_edge_cases() {
             s_turn2 += 1;
             if s_turn2 == 1 {
                 let mut r = r_set2.borrow_mut();
-                r.deliver(Event::Loading { tab: 2, loading: true, back: false, forward: false, secure: true });
-                r.deliver(Event::Loading { tab: 2, loading: false, back: false, forward: false, secure: true });
+                r.deliver(Event::Loading { tab: tab_page(2), loading: true, back: false, forward: false, secure: true });
+                r.deliver(Event::Loading { tab: tab_page(2), loading: false, back: false, forward: false, secure: true });
             } else if s_turn2 == 2 {
                 deliver_headless_verify_ok(&r_set2, 2, &mut s_ans2);
             } else if s_turn2 == 3 {
-                r_set2.borrow_mut().deliver(Event::Crashed(2));
+                r_set2.borrow_mut().deliver(Event::Crashed(tab_page(2)));
             }
         },
         IpcRequest::Goto { tab: None, url: "https://crashes-in-settle.example/".into(), timeout_ms: 1000 },
@@ -3573,7 +3575,7 @@ fn depth_shared_goto_verify_already_loading_timeout_override_and_pending_url_par
     // 1. `goto` issued while tab is already loading (single `loading: false` inside 150 ms
     // grace without a fresh `loading: true`) completes after grace + GotoVerify in BOTH apps.
     let live_early_rx = send_live_immediate(&mut rt, IpcRequest::Goto { tab: Some(live_tab), url: "https://fast.example/".into(), timeout_ms: 2000 });
-    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: false, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(live_tab), loading: false, back: false, forward: false, secure: true });
     rt.frame(1.0 / 60.0);
     assert!(live_early_rx.try_recv().is_err(), "early loading:false stays inside 150 ms grace first");
     std::thread::sleep(Duration::from_millis(165));
@@ -3588,7 +3590,7 @@ fn depth_shared_goto_verify_already_loading_timeout_override_and_pending_url_par
         &mut || {
             if !early_sent {
                 early_sent = true;
-                r_early.borrow_mut().deliver(Event::Loading { tab: 1, loading: false, back: false, forward: false, secure: true });
+                r_early.borrow_mut().deliver(Event::Loading { tab: tab_page(1), loading: false, back: false, forward: false, secure: true });
             } else {
                 std::thread::sleep(Duration::from_millis(10));
                 deliver_headless_verify_ok(&r_early, 1, &mut early_ans);
@@ -3621,8 +3623,8 @@ fn depth_shared_goto_verify_already_loading_timeout_override_and_pending_url_par
     // 3. TLS / blocked-port error interstitial (`chrome-error://` with suppressed `LoadFailed`)
     // fails in BOTH live and headless via `GotoVerify`.
     let live_tls_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(live_tab), url: "https://127.0.0.1:47391/".into(), timeout_ms: 1000 });
-    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: true, back: false, forward: false, secure: false });
-    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: false, back: false, forward: false, secure: false });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(live_tab), loading: true, back: false, forward: false, secure: false });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(live_tab), loading: false, back: false, forward: false, secure: false });
     settle(&mut rt);
     let (vid, _, _, _) = latest_cdp(&live_replay);
     deliver_cdp(&mut rt, &live_replay, vid, live_tab, true, eval_result(serde_json::json!({ "ok": false, "error": "ERR_SSL_PROTOCOL_ERROR" })));
@@ -3638,15 +3640,15 @@ fn depth_shared_goto_verify_already_loading_timeout_override_and_pending_url_par
             let mut r = r_tls.borrow_mut();
             if !tls_loaded {
                 tls_loaded = true;
-                r.deliver(Event::Loading { tab: 1, loading: true, back: false, forward: false, secure: false });
-                r.deliver(Event::Loading { tab: 1, loading: false, back: false, forward: false, secure: false });
+                r.deliver(Event::Loading { tab: tab_page(1), loading: true, back: false, forward: false, secure: false });
+                r.deliver(Event::Loading { tab: tab_page(1), loading: false, back: false, forward: false, secure: false });
             } else {
                 let ids: Vec<u64> = r
                     .sent
                     .iter()
                     .skip(tls_seen)
                     .filter_map(|c| match c {
-                        Command::Cdp { id, tab: 1, method, .. } if method == "Runtime.evaluate" => Some(*id),
+                        Command::Cdp { id, tab: PageKey::Tab(TabId(1)), method, .. } if method == "Runtime.evaluate" => Some(*id),
                         _ => None,
                     })
                     .collect();
@@ -3654,7 +3656,7 @@ fn depth_shared_goto_verify_already_loading_timeout_override_and_pending_url_par
                 for id in ids {
                     r.deliver(Event::CdpResult {
                         id,
-                        tab: 1,
+                        tab: tab_page(1),
                         ok: true,
                         result: eval_result(serde_json::json!({ "ok": false, "error": "ERR_SSL_PROTOCOL_ERROR" })),
                     });
@@ -3668,10 +3670,10 @@ fn depth_shared_goto_verify_already_loading_timeout_override_and_pending_url_par
     // 4. `goto chrome://crash` where `Loading(false)` lands right before `Crashed` during
     // `GotoVerify` fails with TAB_CRASHED in BOTH apps (never ok:true with old page's title).
     let live_cr_rx = send_live(&mut rt, IpcRequest::Goto { tab: Some(live_tab), url: "chrome://crash".into(), timeout_ms: 1000 });
-    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: true, back: false, forward: false, secure: false });
-    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: false, back: false, forward: false, secure: false });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(live_tab), loading: true, back: false, forward: false, secure: false });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(live_tab), loading: false, back: false, forward: false, secure: false });
     settle(&mut rt);
-    live_replay.borrow_mut().deliver(Event::Crashed(live_tab));
+    live_replay.borrow_mut().deliver(Event::Crashed(tab_page(live_tab)));
     settle(&mut rt);
     assert_eq!(live_cr_rx.try_recv().expect("live chrome://crash fails with TAB_CRASHED").error.as_deref(), Some(lointain_core::page_op::TAB_CRASHED));
 
@@ -3683,10 +3685,10 @@ fn depth_shared_goto_verify_already_loading_timeout_override_and_pending_url_par
             cr_step += 1;
             if cr_step == 1 {
                 let mut r = r_cr.borrow_mut();
-                r.deliver(Event::Loading { tab: 1, loading: true, back: false, forward: false, secure: false });
-                r.deliver(Event::Loading { tab: 1, loading: false, back: false, forward: false, secure: false });
+                r.deliver(Event::Loading { tab: tab_page(1), loading: true, back: false, forward: false, secure: false });
+                r.deliver(Event::Loading { tab: tab_page(1), loading: false, back: false, forward: false, secure: false });
             } else if cr_step == 2 {
-                r_cr.borrow_mut().deliver(Event::Crashed(1));
+                r_cr.borrow_mut().deliver(Event::Crashed(tab_page(1)));
             }
         },
         IpcRequest::Goto { tab: Some(1), url: "chrome://crash".into(), timeout_ms: 1000 },
@@ -3695,9 +3697,9 @@ fn depth_shared_goto_verify_already_loading_timeout_override_and_pending_url_par
 
     // Recover tabs before testing invalid selector and post-timeout committed URL.
     let live_rec = send_live(&mut rt, IpcRequest::Goto { tab: Some(live_tab), url: "https://committed.example/".into(), timeout_ms: 1000 });
-    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: true, back: false, forward: false, secure: true });
-    live_replay.borrow_mut().deliver(Event::Url(live_tab, "https://committed.example/".into()));
-    live_replay.borrow_mut().deliver(Event::Loading { tab: live_tab, loading: false, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(live_tab), loading: true, back: false, forward: false, secure: true });
+    live_replay.borrow_mut().deliver(Event::Url(tab_page(live_tab), "https://committed.example/".into()));
+    live_replay.borrow_mut().deliver(Event::Loading { tab: tab_page(live_tab), loading: false, back: false, forward: false, secure: true });
     deliver_goto_verify_ok(&mut rt, &live_replay, live_tab);
     assert!(live_rec.try_recv().unwrap().ok);
     assert!(headless_goto_ok(&mut world, h_engine.as_mut(), &h_replay, Some(1), "https://committed.example/", "Committed").ok);

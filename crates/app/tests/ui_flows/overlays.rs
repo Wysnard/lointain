@@ -58,7 +58,7 @@ fn scenario_10_multi_overlay_teardown_race() {
     // is dismissed, Event::LinkPreview opens cleanly and survives rapid Cmd+T/Esc/Cmd+W/Shift+Cmd+T.
     let active = rt.state.b.current().active.unwrap();
     rt.state.on_engine(
-        Event::LinkPreview { from: active.0, url: "https://example.com/late-refused".into(), private: false },
+        Event::LinkPreview { from: active.into(), url: "https://example.com/late-refused".into(), private: false },
         &mut tx,
     );
     rt.frame(1.0 / 60.0);
@@ -67,7 +67,7 @@ fn scenario_10_multi_overlay_teardown_race() {
     press(&mut rt, Key::Escape);
     assert!(rt.state.confirm.is_none());
     rt.state.on_engine(
-        Event::LinkPreview { from: active.0, url: "https://example.com/article".into(), private: false },
+        Event::LinkPreview { from: active.into(), url: "https://example.com/article".into(), private: false },
         &mut tx,
     );
     rt.frame(1.0 / 60.0);
@@ -124,12 +124,12 @@ fn scenario_10_multi_overlay_teardown_race() {
     // Answer AskBusy for tab_b if asked, and confirm tab_b moves to sp2
     let tab_b_req = {
         r2.borrow().sent.iter().rev().find_map(|c| match c {
-            Command::AskBusy { tab: k, req } if *k == tab_b.0 => Some(*req),
+            Command::AskBusy { tab: k, req } if *k == tab_b.into() => Some(*req),
             _ => None,
         })
     };
     if let Some(req) = tab_b_req {
-        r2.borrow_mut().deliver(Event::Busy { tab: tab_b.0, req, busy: false });
+        r2.borrow_mut().deliver(Event::Busy { tab: tab_b.into(), req, busy: false });
         for _ in 0..4 {
             rt2.frame(1.0 / 60.0);
         }

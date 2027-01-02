@@ -23,7 +23,7 @@ use lointain_core::commands::Action;
 use lointain_core::url;
 use lointain_ui::behaviour::{Hit, Item as ListItem, List, ListKeys, is_chord};
 use lointain_engine::seam::Host;
-use lointain_engine::{Command, NavHistoryEntry};
+use lointain_engine::{Command, NavHistoryEntry, PageKey};
 use rune::{Cursor, El, Key, KeyEvent, Pixels, ScrollSpec, Transition, Tx, col, el, row, text};
 
 use crate::look::{Edges, Look};
@@ -370,8 +370,8 @@ impl State {
     }
 
     /// Applies Chromium's `Event::NavHistory` response with strict stale guards.
-    pub fn on_nav_history_event(&mut self, tab: u64, req: u64, current_index: usize, entries: Vec<NavHistoryEntry>) -> bool {
-        let id = TabId(tab);
+    pub fn on_nav_history_event(&mut self, page: PageKey, req: u64, current_index: usize, entries: Vec<NavHistoryEntry>) -> bool {
+        let Some(id) = page.tab() else { return false };
         let Some((open_tab, open_req, open_dir)) = self.nav_history.open.as_ref().map(|m| (m.tab, m.req, m.dir)) else {
             return false;
         };
@@ -436,7 +436,7 @@ pub fn open(s: &mut State, dir: NavDirection, anchor: [f32; 4], strip: bool, key
         popover_hovered: false,
         arrow_hovered: if keyboard_driven { None } else { Some(dir) },
     });
-    s.engine.send(Command::NavHistory { tab: tab.0, req });
+    s.engine.send(Command::NavHistory { tab: tab.into(), req });
     s.sync_nav_history_host();
     tx.animated();
 }
@@ -559,7 +559,7 @@ pub fn select_entry(s: &mut State, index: usize, tx: &mut Tx) {
     }
     s.hover_preview.on_tab_navigated(tab);
     s.dismiss_for_teardown(crate::surfaces::Teardown::PagePopovers);
-    s.engine.send(Command::NavHistoryJump { tab: tab.0, entry_id });
+    s.engine.send(Command::NavHistoryJump { tab: tab.into(), entry_id });
     tx.animated();
 }
 

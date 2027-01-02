@@ -5,7 +5,7 @@ use super::*;
 
 /// Mutes (`true`) or unmutes (`false`) `key`'s Chromium page via `CefBrowserHost::SetAudioMuted`.
 /// If the browser is still starting, the state is remembered and applied in `on_after_created`.
-pub fn set_audio_muted(key: TabKey, muted: bool) {
+pub fn set_audio_muted(key: PageKey, muted: bool) {
     page::update(key, |p| p.muted = muted);
     with_browser(key, |b| {
         if let Some(h) = b.host() {
@@ -21,7 +21,7 @@ pub fn set_audio_muted(key: TabKey, muted: bool) {
 /// ensuring at most one observer exists per tab (preventing duplicate `CdpResult`s and leaked
 /// internal `SITE_CDP_BASE` responses). Returns `true` if the observer was newly attached.
 pub(crate) fn ensure_devtools_observer(shared: &SharedKey, host: &BrowserHost) -> bool {
-    let key = key_of(shared);
+    let key = shared.get();
     if page::existing(key, |p| p.observer.is_some()) == Some(true) {
         return false;
     }
@@ -33,7 +33,7 @@ pub(crate) fn ensure_devtools_observer(shared: &SharedKey, host: &BrowserHost) -
 /// Attaches the DevTools observer and subscribes to `Media.enable` and `WebAudio.enable` so
 /// Chromium pushes real audio-playback transitions without any polling.
 pub(crate) fn subscribe_audio_events(shared: &SharedKey, host: &BrowserHost) {
-    let key = key_of(shared);
+    let key = shared.get();
     if ensure_devtools_observer(shared, host) {
         for method in ["Media.enable", "WebAudio.enable"] {
             let id = next_site_cdp_id();
@@ -48,14 +48,14 @@ pub(crate) fn subscribe_audio_events(shared: &SharedKey, host: &BrowserHost) {
 
 /// Clears tracked audio state for `key` (navigation, crash, or close). When `emit_stop` is true
 /// and the tab was previously reported as playing, emits `Event::Audio { tab: key, playing: false }`.
-pub(crate) fn clear_tab_audio(key: TabKey, emit_stop: bool) {
+pub(crate) fn clear_tab_audio(key: PageKey, emit_stop: bool) {
     let was_playing = page::existing(key, |p| std::mem::take(&mut p.audio).emitted_playing) == Some(true);
     if emit_stop && was_playing {
         emit(Event::Audio { tab: key, playing: false });
     }
 }
 
-pub(crate) fn on_audio_cdp_event(key: TabKey, method: &str, params_json: &str) -> Option<bool> {
+pub(crate) fn on_audio_cdp_event(key: PageKey, method: &str, params_json: &str) -> Option<bool> {
     let changed = page::update(key, |p| p.audio.handle_event(method, params_json)).flatten();
     if let Some(playing) = changed && debug() {
         eprintln!("[audio] tab={key} playing={playing} ({method})");

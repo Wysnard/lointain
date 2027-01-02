@@ -7,24 +7,24 @@ use super::*;
 pub(crate) const SITE_CDP_BASE: i32 = 1_000_000_000;
 
 pub(crate) enum SiteCdpOp {
-    Usage { tab: TabKey, origin: String, req: u64 },
-    ClearStorage { tab: TabKey, req: u64 },
+    Usage { tab: PageKey, origin: String, req: u64 },
+    ClearStorage { tab: PageKey, req: u64 },
     /// The page's answer to "is anything playing?" for [`ask_busy`].
-    Busy { tab: TabKey, req: u64 },
+    Busy { tab: PageKey, req: u64 },
     /// Fire-and-forget `Media.enable` / `WebAudio.enable` subscription acknowledgement.
-    AudioSubscribe { tab: TabKey },
+    AudioSubscribe { tab: PageKey },
     /// Fire-and-forget, to hear of a page's first paint ([`crate::loading`]).
-    FirstPaint { tab: TabKey },
+    FirstPaint { tab: PageKey },
     /// Fire-and-forget [`set_frozen`] acknowledgement.
-    Freeze { tab: TabKey },
+    Freeze { tab: PageKey },
     /// Per-tab `Page.getNavigationHistory` query for Back/Forward history popover.
-    NavHistory { tab: TabKey, req: u64 },
+    NavHistory { tab: PageKey, req: u64 },
     /// Fire-and-forget `Page.navigateToHistoryEntry` direct jump acknowledgement.
-    NavHistoryJump { tab: TabKey },
+    NavHistoryJump { tab: PageKey },
 }
 
 impl SiteCdpOp {
-    fn tab(&self) -> TabKey {
+    fn tab(&self) -> PageKey {
         match *self {
             SiteCdpOp::Usage { tab, .. }
             | SiteCdpOp::ClearStorage { tab, .. }
@@ -37,7 +37,7 @@ impl SiteCdpOp {
         }
     }
 
-    fn rekey(&mut self, from: TabKey, to: TabKey) {
+    fn rekey(&mut self, from: PageKey, to: PageKey) {
         let slot = match self {
             SiteCdpOp::Usage { tab, .. }
             | SiteCdpOp::ClearStorage { tab, .. }
@@ -55,7 +55,7 @@ impl SiteCdpOp {
 }
 
 struct PendingClearOp {
-    tab: TabKey,
+    tab: PageKey,
     origin: String,
     req: u64,
     cookies_done: bool,
@@ -206,7 +206,7 @@ pub(crate) fn parse_cdp_usage_bytes(json_text: &str) -> Option<u64> {
     usage.as_f64().filter(|f| f.is_finite() && *f >= 0.0).map(|f| f.round() as u64)
 }
 
-pub(crate) fn send_internal_site_cdp(key: TabKey, method: &str, params: serde_json::Value, op: SiteCdpOp) -> bool {
+pub(crate) fn send_internal_site_cdp(key: PageKey, method: &str, params: serde_json::Value, op: SiteCdpOp) -> bool {
     let id = next_site_cdp_id();
     let msg = serde_json::json!({
         "id": id,
@@ -294,7 +294,7 @@ pub(crate) fn handle_site_cdp_result(message_id: i32, ok: bool, text: &str) -> b
             }
             if let Some(Some(why)) = answer {
                 emit(Event::BusyReason { tab, req, why: why.into() });
-                if is_held_key(tab) && why != "playing" {
+                if tab.is_held() && why != "playing" {
                     freeze_later(tab);
                 }
             }
@@ -318,7 +318,7 @@ pub(crate) fn handle_site_cdp_result(message_id: i32, ok: bool, text: &str) -> b
 // Busy pages (asked before a tab goes to sleep)
 
 /// Running downloads, by id, and the tab each came from.
-pub(crate) static DOWNLOAD_TABS: LazyLock<Mutex<HashMap<u32, TabKey>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+pub(crate) static DOWNLOAD_TABS: LazyLock<Mutex<HashMap<u32, PageKey>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// What the page is asked: `'typing'` when the user has unsaved form edits (text inputs,
 /// textareas, `contenteditable` composers, toggled checkboxes/radios, or changed `<select>`
@@ -385,17 +385,17 @@ pub(crate) fn page_busy_reason(result_json: &str) -> Option<Option<&'static str>
 /// waits frozen (`hold_tab`), so it does nothing behind the person's back: it stops talking to its
 /// site, costs no processor time and asks for nothing. One with a download running is not frozen:
 /// the page may be making the file.
-pub(crate) fn set_frozen(key: TabKey, frozen: bool) {
+pub(crate) fn set_frozen(key: PageKey, frozen: bool) {
     send_internal_site_cdp(key, "Page.setWebLifecycleState", serde_json::json!({ "state": if frozen { "frozen" } else { "active" } }), SiteCdpOp::Freeze { tab: key });
 }
 
 thread_local! {
-    static FREEZE_DUE: RefCell<Vec<TabKey>> = const { RefCell::new(Vec::new()) };
+    static FREEZE_DUE: RefCell<Vec<PageKey>> = const { RefCell::new(Vec::new()) };
 }
 
 /// [`set_frozen`] on the next turn of the main loop: Chromium takes no new question from inside
 /// the answer to another. A page given back to its tab meanwhile has another key, and stays awake.
-fn freeze_later(key: TabKey) {
+fn freeze_later(key: PageKey) {
     FREEZE_DUE.with(|d| d.borrow_mut().push(key));
     extern "C" fn due(_: *mut c_void) {
         for key in FREEZE_DUE.with(|d| std::mem::take(&mut *d.borrow_mut())) {
@@ -410,21 +410,21 @@ fn freeze_later(key: TabKey) {
 
 /// Drops the questions `key`'s page has not answered, so they do not pile up behind a page that
 /// never answers. A late answer to one of them is then no busy answer at all.
-pub(crate) fn forget_busy_questions(key: TabKey) {
+pub(crate) fn forget_busy_questions(key: PageKey) {
     PENDING_SITE_CDP.lock().unwrap().retain(|_, op| !matches!(op, SiteCdpOp::Busy { tab, .. } if *tab == key));
 }
 
 /// Drops every in-flight per-tab site CDP operation and pending clear op when `key`'s page
 /// closes so neither `PENDING_SITE_CDP` nor `PENDING_CLEAR_OPS` leaks and a late response never
 /// lands on a new page reusing `key`.
-pub(crate) fn forget_site_cdp_for_tab(key: TabKey) {
+pub(crate) fn forget_site_cdp_for_tab(key: PageKey) {
     PENDING_SITE_CDP.lock().unwrap().retain(|_, op| op.tab() != key);
     PENDING_CLEAR_OPS.lock().unwrap().retain(|_, op| op.tab != key);
 }
 
 /// Moves every in-flight per-tab site CDP and clear operation from `from` to `to` when a page
 /// is promoted without reloading ([`promote_tab`]).
-pub(crate) fn rekey_site_cdp(from: TabKey, to: TabKey) {
+pub(crate) fn rekey_site_cdp(from: PageKey, to: PageKey) {
     for op in PENDING_SITE_CDP.lock().unwrap().values_mut() {
         op.rekey(from, to);
     }
@@ -447,7 +447,7 @@ pub(crate) fn rekey_site_cdp(from: TabKey, to: TabKey) {
 /// another site) is not seen, nor is sound made without a media element (Web Audio), nor an
 /// element inside a shadow root. A page that cannot run script now (a JavaScript dialog is
 /// open) does not answer, and the app leaves a tab that did not answer awake.
-pub fn ask_busy(key: TabKey, req: u64) {
+pub fn ask_busy(key: PageKey, req: u64) {
     if !has_tab(key) {
         // No page to keep: nothing is busy.
         emit(Event::Busy { tab: key, req, busy: false });
@@ -479,7 +479,7 @@ pub fn ask_busy(key: TabKey, req: u64) {
 }
 
 struct CookieCountGuard {
-    tab: TabKey,
+    tab: PageKey,
     origin: String,
     req: u64,
     armed: AtomicBool,
@@ -556,7 +556,7 @@ wrap_cookie_visitor! {
     }
 }
 
-fn tab_context_for_origin(key: TabKey, origin: &str) -> Result<(RequestContext, bool), String> {
+fn tab_context_for_origin(key: PageKey, origin: &str) -> Result<(RequestContext, bool), String> {
     let mut found: Result<(RequestContext, bool), String> = Err("Tab not ready in Chromium".into());
     with_browser(key, |b| {
         let Some(frame_url) = b.main_frame().map(|f| CefString::from(&f.url()).to_string()) else {
@@ -578,7 +578,7 @@ fn tab_context_for_origin(key: TabKey, origin: &str) -> Result<(RequestContext, 
 }
 
 /// Inspects real origin-bound permissions, cookie count, and origin storage usage for `key`.
-pub fn inspect_site(key: TabKey, origin: &str, url: &str, req: u64) {
+pub fn inspect_site(key: PageKey, origin: &str, url: &str, req: u64) {
     let Some(canon) = canonical_origin(origin) else {
         emit(Event::SitePermissions {
             tab: key,
@@ -636,7 +636,7 @@ pub fn inspect_site(key: TabKey, origin: &str, url: &str, req: u64) {
 }
 
 /// Applies one origin-bound permission setting to `key`'s RequestContext and reads back the truth.
-pub fn set_site_permission(key: TabKey, origin: &str, permission: SitePermission, setting: PermissionSetting, req: u64) {
+pub fn set_site_permission(key: PageKey, origin: &str, permission: SitePermission, setting: PermissionSetting, req: u64) {
     let Some(canon) = canonical_origin(origin) else {
         emit(Event::SitePermissions {
             tab: key,
@@ -678,7 +678,7 @@ pub fn set_site_permission(key: TabKey, origin: &str, permission: SitePermission
 }
 
 /// Resets Camera, Microphone, Location and Notifications for `origin` back to Chromium's default (Ask).
-pub fn reset_site_permissions(key: TabKey, origin: &str, req: u64) {
+pub fn reset_site_permissions(key: PageKey, origin: &str, req: u64) {
     let Some(canon) = canonical_origin(origin) else {
         emit(Event::SitePermissions {
             tab: key,
@@ -705,7 +705,7 @@ pub fn reset_site_permissions(key: TabKey, origin: &str, req: u64) {
 }
 
 /// Clears real cookies (host + domain matching `url`) and origin-bound storage in `key`'s RequestContext.
-pub fn clear_site_data(key: TabKey, origin: &str, url: &str, req: u64) {
+pub fn clear_site_data(key: PageKey, origin: &str, url: &str, req: u64) {
     let Some(canon) = canonical_origin(origin) else {
         emit(Event::SiteDataCleared {
             tab: key,
@@ -793,7 +793,7 @@ pub fn clear_site_data(key: TabKey, origin: &str, url: &str, req: u64) {
 
 /// Sends a Chrome DevTools Protocol method to `key`'s tab. The JSON result arrives as
 /// [`Event::CdpResult`] with the same `id`.
-pub fn send_cdp(id: u64, key: TabKey, method: &str, params_json: &str) {
+pub fn send_cdp(id: u64, key: PageKey, method: &str, params_json: &str) {
     let params: serde_json::Value = serde_json::from_str(params_json).unwrap_or_else(|_| serde_json::json!({}));
     let msg = serde_json::json!({
         "id": id as i32,
@@ -829,7 +829,7 @@ pub fn send_cdp(id: u64, key: TabKey, method: &str, params_json: &str) {
 
 /// What a [`cookies_elsewhere`] question has found so far; answers when the last jar is read.
 struct ElsewhereAnswer {
-    tab: TabKey,
+    tab: PageKey,
     req: u64,
     remaining: std::sync::atomic::AtomicUsize,
     found: Mutex<Vec<u64>>,
@@ -883,7 +883,7 @@ wrap_cookie_visitor! {
 /// Answers [`seam::Command::CookiesElsewhere`]: which of `jars` hold a cookie for `url`'s
 /// origin. Each live jar's cookie store is walked once; a jar not open this session counts as
 /// none. Nothing is read out, and nothing crosses from one jar to another.
-pub fn cookies_elsewhere(tab: TabKey, url: &str, jars: &[u64], req: u64) {
+pub fn cookies_elsewhere(tab: PageKey, url: &str, jars: &[u64], req: u64) {
     let Some(origin) = canonical_origin(url) else {
         emit(Event::CookiesElsewhere { tab, req, jars: vec![] });
         return;
@@ -942,7 +942,7 @@ wrap_cookie_visitor! {
 /// Answers [`seam::Command::HasSessionCookies`]: whether `jar` holds at least one `HttpOnly`
 /// cookie for `url`'s origin (`None` when the jar or cookie manager cannot be inspected).
 /// Nothing is read out; only presence is reported.
-pub fn has_session_cookies(_tab: TabKey, url: &str, jar: u64, req: u64) {
+pub fn has_session_cookies(_tab: PageKey, url: &str, jar: u64, req: u64) {
     let Some(origin) = canonical_origin(url) else {
         emit(Event::SessionCookies { req, origin: String::new(), has_httponly: None });
         return;
@@ -963,6 +963,8 @@ pub fn has_session_cookies(_tab: TabKey, url: &str, jar: u64, req: u64) {
 
 #[cfg(test)]
 mod tests {
+    use lointain_core::HeldPage;
+    use crate::tab_page as tab;
     use super::*;
 
     #[test]
@@ -991,9 +993,10 @@ mod tests {
     fn held_page_freeze_policy_skips_playing_normal_tabs_and_rekeys_clear_ops() {
         let _turn = crate::tests::KEYS.lock().unwrap_or_else(|e| e.into_inner());
         take_events();
-        let held_key: TabKey = HELD_BASE + 801;
-        let normal_key: TabKey = 801;
-        let promoted_key: TabKey = 802;
+        let held_key: PageKey = PageKey::Held(HeldPage(801));
+        let next_held: PageKey = PageKey::Held(HeldPage(802));
+        let normal_key: PageKey = tab(801);
+        let promoted_key: PageKey = tab(802);
 
         // 1. Held page answering "typing" schedules freeze; "playing" and normal tabs do not.
         FREEZE_DUE.with(|d| d.borrow_mut().clear());
@@ -1001,7 +1004,7 @@ mod tests {
         let id_playing = SITE_CDP_BASE + 920_002;
         let id_normal = SITE_CDP_BASE + 920_003;
         PENDING_SITE_CDP.lock().unwrap().insert(id_typing, SiteCdpOp::Busy { tab: held_key, req: 1 });
-        PENDING_SITE_CDP.lock().unwrap().insert(id_playing, SiteCdpOp::Busy { tab: held_key + 1, req: 2 });
+        PENDING_SITE_CDP.lock().unwrap().insert(id_playing, SiteCdpOp::Busy { tab: next_held, req: 2 });
         PENDING_SITE_CDP.lock().unwrap().insert(id_normal, SiteCdpOp::Busy { tab: normal_key, req: 3 });
 
         assert!(handle_site_cdp_result(id_typing, true, r#"{"result":{"type":"string","value":"typing"}}"#));
@@ -1013,8 +1016,8 @@ mod tests {
             vec![
                 Event::BusyReason { tab: held_key, req: 1, why: "typing".into() },
                 Event::Busy { tab: held_key, req: 1, busy: true },
-                Event::BusyReason { tab: held_key + 1, req: 2, why: "playing".into() },
-                Event::Busy { tab: held_key + 1, req: 2, busy: true },
+                Event::BusyReason { tab: next_held, req: 2, why: "playing".into() },
+                Event::Busy { tab: next_held, req: 2, busy: true },
                 Event::BusyReason { tab: normal_key, req: 3, why: "typing".into() },
                 Event::Busy { tab: normal_key, req: 3, busy: true },
             ],

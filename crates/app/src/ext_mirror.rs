@@ -4,7 +4,7 @@
 //!
 //! [`write_files`] keeps the files Chromium installs from, off the UI thread, as the extensions
 //! are read from disk. Then each open Space's profile gets Chromium's extension manager page,
-//! never shown (`engine::MIRROR`), one DevTools call on it, and the page closes: when its first
+//! never shown (`engine::PageKey::Mirror`), one DevTools call on it, and the page closes: when its first
 //! page opens, and again when the first Space's extensions change. [`Kept`] says on disk how each
 //! Space was last left. One that would let an extension run where it no longer may is held: its
 //! pages wait for the answer. Nothing here runs, or costs a frame, while every open Space matches.
@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use lointain_core::ext_manage::MANAGER_URL;
 use lointain_core::ext_mirror::{self as mirror, Mirrored};
-use lointain_engine::{Command, Event, MIRROR};
+use lointain_engine::{Command, Event, PageKey};
 use serde::{Deserialize, Serialize};
 
 use crate::extensions::{ProfileTables, is_chromium_ext_id};
@@ -317,7 +317,7 @@ pub fn poll(s: &mut State) {
         return;
     };
     s.ext_mirror.run = Some(Run { jar, want: s.ext_mirror.want.clone(), step: Step::Loading, since: Instant::now() });
-    s.engine.send(Command::CreateTab { tab: MIRROR, url: MANAGER_URL.into(), jar });
+    s.engine.send(Command::CreateTab { tab: PageKey::Mirror, url: MANAGER_URL.into(), jar });
 }
 
 /// Time until the current extension-mirror run times out or an open failed jar retries, if any.
@@ -345,7 +345,7 @@ fn step(s: &mut State, step: Step) {
 
 fn close(s: &mut State) {
     step(s, Step::Closing);
-    s.engine.send(Command::CloseTab(MIRROR));
+    s.engine.send(Command::CloseTab(PageKey::Mirror));
 }
 
 /// The Space under way could not be made to match: it is tried again later, and its pages open.
@@ -379,7 +379,7 @@ pub fn on_event(s: &mut State, e: &Event) -> bool {
             // Pages that wait are not kept for a download.
             let params = mirror::eval_params(&run.want, &own, !s.ext_mirror.held.contains(&jar));
             step(s, Step::Asked(id));
-            s.engine.send(Command::Cdp { id, tab: MIRROR, method: "Runtime.evaluate".into(), params });
+            s.engine.send(Command::Cdp { id, tab: PageKey::Mirror, method: "Runtime.evaluate".into(), params });
         }
         (Event::CdpResult { id, ok, result, .. }, Step::Asked(want)) if id == want => match mirror::answer(*ok, result) {
             Ok(a) => {

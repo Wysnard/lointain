@@ -20,7 +20,7 @@ use lointain_core::ext_manage::{ExtInfo, ExtOp, MANAGER_URL, Snapshot};
 use lointain_core::model::Browser;
 use lointain_core::url;
 use lointain_engine::seam::{Replay, Step};
-use lointain_engine::{Command, Event, MANAGER};
+use lointain_engine::{Command, Event, PageKey};
 use lointain_engine::seam::Host;
 use rune::{App, Env, Key, KeyEvent, Mods, Runtime};
 
@@ -56,7 +56,7 @@ fn calls(replay: &RefCell<Replay>) -> Vec<(u64, String)> {
     sent(replay)
         .into_iter()
         .filter_map(|c| match c {
-            Command::Cdp { id, tab, method, params } if tab == MANAGER && method == "Runtime.evaluate" => {
+            Command::Cdp { id, tab, method, params } if tab == PageKey::Manager && method == "Runtime.evaluate" => {
                 let p: serde_json::Value = serde_json::from_str(&params).unwrap();
                 assert_eq!(p["userGesture"], true, "every call carries the person's gesture");
                 Some((id, p["expression"].as_str().unwrap().to_string()))
@@ -79,7 +79,7 @@ fn answer(rt: &mut Runtime<State>, replay: &RefCell<Replay>, snap: &Snapshot, er
     }
     let result = serde_json::json!({ "result": { "type": "string", "value": v.to_string() } }).to_string();
     rt.update(move |s, tx| {
-        s.on_engine(Event::CdpResult { id, tab: MANAGER, ok: true, result }, tx);
+        s.on_engine(Event::CdpResult { id, tab: PageKey::Manager, ok: true, result }, tx);
     });
     rt.frame(1.0);
 }
@@ -159,7 +159,7 @@ fn every_manager_address_and_button_opens_settings_extensions_never_chromium() {
 
     // Chromium (an install's bubble) or an extension opening its manager.
     rt.update(|s, tx| {
-        s.on_engine(Event::OpenTab { from: lointain_engine::STRAY, url: format!("chrome://extensions/?id={}", "a".repeat(32)), foreground: true, private: false }, tx);
+        s.on_engine(Event::OpenTab { from: lointain_engine::PageKey::Stray, url: format!("chrome://extensions/?id={}", "a".repeat(32)), foreground: true, private: false }, tx);
     });
     rt.frame(1.0);
     in_settings(&rt, "Chromium opening chrome://extensions");
@@ -169,7 +169,7 @@ fn every_manager_address_and_button_opens_settings_extensions_never_chromium() {
     let tabs_before = rt.state.b.tabs.len();
     rt.update(|s, tx| {
         let page = s.b.current().active.unwrap();
-        s.on_engine(Event::Url(page.0, "chrome://extensions/".into()), tx);
+        s.on_engine(Event::Url(page.into(), "chrome://extensions/".into()), tx);
     });
     rt.frame(1.0);
     in_settings(&rt, "a page that landed on chrome://extensions");
@@ -194,10 +194,10 @@ fn the_manager_page_is_no_tab_and_its_events_change_nothing_on_screen() {
     rt.frame(0.0);
     rt.update(|s, tx| {
         for e in [
-            Event::Url(MANAGER, MANAGER_URL.into()),
-            Event::Title(MANAGER, "Extensions".into()),
-            Event::Favicon(MANAGER, "chrome://theme/x".into()),
-            Event::PageFocused(MANAGER),
+            Event::Url(PageKey::Manager, MANAGER_URL.into()),
+            Event::Title(PageKey::Manager, "Extensions".into()),
+            Event::Favicon(PageKey::Manager, "chrome://theme/x".into()),
+            Event::PageFocused(PageKey::Manager),
         ] {
             assert!(!s.on_engine(e, tx));
         }
@@ -216,15 +216,15 @@ fn turning_an_extension_off_asks_chromium_and_shows_its_read() {
     st.open_extensions_settings(None);
     // On screen with Chromium running: the hidden manager page is asked for, nothing shown.
     assert_eq!(st.ext_bridge.page, Page::Loading);
-    assert!(sent(&replay).contains(&Command::CreateTab { tab: MANAGER, url: MANAGER_URL.into(), jar: 0 }));
-    assert!(!sent(&replay).iter().any(|c| matches!(c, Command::FocusPage(MANAGER))), "the manager page never takes focus");
+    assert!(sent(&replay).contains(&Command::CreateTab { tab: PageKey::Manager, url: MANAGER_URL.into(), jar: 0 }));
+    assert!(!sent(&replay).iter().any(|c| matches!(c, Command::FocusPage(PageKey::Manager))), "the manager page never takes focus");
     let mut rt = Runtime::new(st, lointain::view::view, (1280.0, 900.0), Env::new(true, 1.0));
     rt.frame(0.0);
     assert!(texts(&rt).iter().any(|t| t.starts_with("Reading your extensions")), "{:?}", texts(&rt));
 
     // Loaded: the first read goes out.
     rt.update(|s, tx| {
-        s.on_engine(Event::Loading { tab: MANAGER, loading: false, back: false, forward: false, secure: false }, tx);
+        s.on_engine(Event::Loading { tab: PageKey::Manager, loading: false, back: false, forward: false, secure: false }, tx);
     });
     assert_eq!(rt.state.ext_bridge.page, Page::Ready);
     let (_, js) = calls(&replay).pop().unwrap();
@@ -299,7 +299,7 @@ fn a_refused_change_shows_chromiums_reason_and_keeps_its_state() {
     // An answer to an earlier question settles nothing.
     let (id, _) = calls(&replay).pop().unwrap();
     rt.update(move |s, tx| {
-        s.on_engine(Event::CdpResult { id: id + 1_000, tab: MANAGER, ok: false, result: "late".into() }, tx);
+        s.on_engine(Event::CdpResult { id: id + 1_000, tab: PageKey::Manager, ok: false, result: "late".into() }, tx);
     });
     assert_eq!(rt.state.ext_bridge.error, None);
     answer(&mut rt, &replay, &snap, Some("Cannot change host permissions: blocked by policy"));
@@ -313,7 +313,7 @@ fn a_refused_change_shows_chromiums_reason_and_keeps_its_state() {
 #[test]
 fn a_manager_page_that_closes_fails_what_waits_and_opens_again_next_time() {
     let (mut st, replay) = live();
-    let creates = |r: &RefCell<Replay>| sent(r).iter().filter(|c| matches!(c, Command::CreateTab { tab: MANAGER, .. })).count();
+    let creates = |r: &RefCell<Replay>| sent(r).iter().filter(|c| matches!(c, Command::CreateTab { tab: PageKey::Manager, .. })).count();
     let ublock = st.extensions[0].id.clone();
     // Two requests: the first opens the page, and both wait on it.
     let (tx, rx) = std::sync::mpsc::channel();
@@ -322,8 +322,8 @@ fn a_manager_page_that_closes_fails_what_waits_and_opens_again_next_time() {
     assert_eq!((st.ext_bridge.page, creates(&replay)), (Page::Loading, 1));
     let mut rt = Runtime::new(st, lointain::view::view, (1280.0, 800.0), Env::new(true, 1.0));
     rt.update(|s, tx| {
-        s.on_engine(Event::Loading { tab: MANAGER, loading: false, back: false, forward: false, secure: true }, tx);
-        s.on_engine(Event::Crashed(MANAGER), tx);
+        s.on_engine(Event::Loading { tab: PageKey::Manager, loading: false, back: false, forward: false, secure: true }, tx);
+        s.on_engine(Event::Crashed(PageKey::Manager), tx);
     });
     let r = rx.try_recv().expect("the CLI got an answer");
     assert!(!r.ok && r.error.unwrap().contains("stopped"), "the crash fails the change");
@@ -496,11 +496,11 @@ fn keep_it_closes_chromiums_question_and_a_silent_dialog_times_out() {
     answer(&mut rt, &replay, &snap, None);
     click(&mut rt, &format!("settings-ext-remove-{ublock}"));
     click(&mut rt, &format!("settings-ext-remove-keep-{ublock}"));
-    assert!(sent(&replay).contains(&Command::CloseTab(MANAGER)), "closing the page closes Chromium's dialog: a no");
+    assert!(sent(&replay).contains(&Command::CloseTab(PageKey::Manager)), "closing the page closes Chromium's dialog: a no");
     assert_eq!(rt.state.ext_manager.removing, None);
     // The page's close fails the call and puts the window back.
     rt.update(|s, tx| {
-        s.on_engine(Event::Closed(MANAGER), tx);
+        s.on_engine(Event::Closed(PageKey::Manager), tx);
     });
     assert!(matches!(hosts(&replay).last(), Some(Host::ManagerConsent(false))));
     assert_eq!(rt.state.ext_bridge.page, Page::Closed);

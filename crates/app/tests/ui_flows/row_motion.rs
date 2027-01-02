@@ -116,7 +116,7 @@ fn a_tab_that_opens_slides_down_from_behind_the_row_above_it() {
         watch(
             &mut rt,
             |s| {
-                let e = Event::OpenTab { from: loose[0].0, url: "https://behind.example/".into(), foreground, private: false };
+                let e = Event::OpenTab { from: loose[0].into(), url: "https://behind.example/".into(), foreground, private: false };
                 s.on_engine(e, &mut rune::Tx::default());
             },
             40,
@@ -398,7 +398,7 @@ fn the_downloads_panel_and_the_peeking_sidebar_slide_in_solid() {
     let ys = track(&mut rt, "downloads", 1, &|s| {
         let state = lointain_engine::DownloadState::Going;
         let (name, path) = ("map.pdf".into(), "/tmp/map.pdf".into());
-        let d = lointain_engine::Download { id: 1, tab: 0, name, path, received: 1, total: 9, speed: 1, state, url: "https://a.example/map.pdf".into(), private: false };
+        let d = lointain_engine::Download { id: 1, tab: None, name, path, received: 1, total: 9, speed: 1, state, url: "https://a.example/map.pdf".into(), private: false };
         s.on_engine(Event::Download(d), &mut rune::Tx::default());
     });
     let rest = *ys.last().expect("the panel is drawn");

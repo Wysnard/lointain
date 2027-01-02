@@ -13,10 +13,10 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/state/events.rs:326  edit: a shortcut pressed in the page is ignored. exit 101
-  killed    crates/app/src/state/events.rs:548  edit: a link from another app does not bring Lointain forward. exit 101
-  killed    crates/app/src/state/events.rs:244  edit: a named favicon is never fetched. exit 101
-  killed    crates/app/src/extensions.rs:437  edit: a second pick does not close the popup in Chromium. exit 101
-  killed    crates/app/src/state/actions.rs:344  edit: a deleted space's pages stay open in Chromium. exit 101
-  killed    crates/app/src/find.rs:96  edit: find closed from outside keeps the highlights. exit 101
-  killed    crates/app/src/state/events.rs:596  edit: a page that closed itself keeps its tab. exit 101
+  killed    crates/app/src/state/events.rs:328  edit: a shortcut pressed in the page is ignored. exit 101
+  killed    crates/app/src/state/events.rs:507  edit: a link from another app does not bring Lointain forward. exit 101
+  killed    crates/app/src/state/events.rs:212  edit: a named favicon is never fetched. exit 101
+  killed    crates/app/src/extensions.rs:681  edit: a second pick does not close the popup in Chromium. exit 101
+  killed    crates/app/src/state/actions.rs:350  edit: a deleted space's pages stay open in Chromium. exit 101
+  killed    crates/app/src/find.rs:82  edit: find closed from outside keeps the highlights. exit 101
+  killed    crates/app/src/state/events.rs:536  edit: a page that closed itself keeps its tab. exit 101

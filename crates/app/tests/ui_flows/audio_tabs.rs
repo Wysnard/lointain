@@ -89,7 +89,7 @@ fn background_tab_speaker_mutes_without_selecting_or_dragging_and_stays_stable_o
     assert!(rect_of(&rt, &format!("tab-audio-{}", silent.0)).is_none());
 
     // Deliver real Event::Audio from engine seam.
-    replay.borrow_mut().deliver(Event::Audio { tab: nts.0, playing: true });
+    replay.borrow_mut().deliver(Event::Audio { tab: nts.into(), playing: true });
     rt.frame(1.0 / 60.0);
 
     let key = format!("tab-audio-{}", nts.0);
@@ -131,7 +131,7 @@ fn background_tab_speaker_mutes_without_selecting_or_dragging_and_stays_stable_o
     assert_eq!(rt.state.b.current().active, Some(active), "muting background tab must not switch pages");
     assert!(rt.state.audio.effective_muted(&rt.state, nts));
     assert!(
-        replay.borrow().sent.contains(&Command::SetAudioMuted { tab: nts.0, muted: true }),
+        replay.borrow().sent.contains(&Command::SetAudioMuted { tab: nts.into(), muted: true }),
         "must send Command::SetAudioMuted(true)"
     );
     let muted_info = info_of(&rt, &key).expect("muted speaker button remains visible");
@@ -142,7 +142,7 @@ fn background_tab_speaker_mutes_without_selecting_or_dragging_and_stays_stable_o
     assert_eq!(rt.state.b.current().active, Some(active));
     assert!(!rt.state.audio.effective_muted(&rt.state, nts));
     assert!(
-        replay.borrow().sent.contains(&Command::SetAudioMuted { tab: nts.0, muted: false }),
+        replay.borrow().sent.contains(&Command::SetAudioMuted { tab: nts.into(), muted: false }),
         "must send Command::SetAudioMuted(false)"
     );
 }
@@ -157,8 +157,8 @@ fn pins_and_split_halves_use_favicon_slot_and_preserve_close() {
     rt.state.b.pin(pin_id).unwrap();
     rt.state.b.split(split_a, split_b, Side::Right).unwrap();
     rt.state.b.select_tab(active).unwrap();
-    replay.borrow_mut().deliver(Event::Audio { tab: pin_id.0, playing: true });
-    replay.borrow_mut().deliver(Event::Audio { tab: split_a.0, playing: true });
+    replay.borrow_mut().deliver(Event::Audio { tab: pin_id.into(), playing: true });
+    replay.borrow_mut().deliver(Event::Audio { tab: split_a.into(), playing: true });
     rt.frame(1.0 / 60.0);
 
     // Pin shows speaker in favicon slot and preserves close on hover.
@@ -194,8 +194,8 @@ fn right_click_menu_site_mute_and_unmute_clarity_and_mute_other_tabs() {
     let active = rt.state.b.current().active.unwrap();
     let sc = rt.state.b.current().tabs[3];
 
-    replay.borrow_mut().deliver(Event::Audio { tab: nts.0, playing: true });
-    replay.borrow_mut().deliver(Event::Audio { tab: sc.0, playing: true });
+    replay.borrow_mut().deliver(Event::Audio { tab: nts.into(), playing: true });
+    replay.borrow_mut().deliver(Event::Audio { tab: sc.into(), playing: true });
     rt.frame(1.0 / 60.0);
 
     // Right-click exact target `studio` (background tab).
@@ -261,22 +261,22 @@ fn duplicate_audio_events_cost_no_redraws_and_navigation_updates_site_mute() {
     let tab: TabId = rt.state.b.current().tabs[0];
 
     // First playing=true event triggers redraw.
-    replay.borrow_mut().deliver(Event::Audio { tab: tab.0, playing: true });
+    replay.borrow_mut().deliver(Event::Audio { tab: tab.into(), playing: true });
     rt.frame(1.0 / 60.0);
     assert!(rt.state.audio.is_playing(tab));
 
     // Duplicate playing=true event must cost zero redraws.
     let before = lointain::UI_PERF.with(|g| g.borrow().as_ref().map_or(0, |p| p.redraws));
-    replay.borrow_mut().deliver(Event::Audio { tab: tab.0, playing: true });
+    replay.borrow_mut().deliver(Event::Audio { tab: tab.into(), playing: true });
     rt.frame(1.0 / 60.0);
     let after = lointain::UI_PERF.with(|g| g.borrow().as_ref().map_or(0, |p| p.redraws));
     assert_eq!(after - before, 0, "duplicate Event::Audio must cost zero redraws");
 
     // Mute site `muted.example.com`, then navigate `tab` onto `muted.example.com`: auto-mutes!
     rt.state.audio.seed_site_muted("muted.example.com", false);
-    replay.borrow_mut().deliver(Event::Url(tab.0, "https://muted.example.com/track".into()));
+    replay.borrow_mut().deliver(Event::Url(tab.into(), "https://muted.example.com/track".into()));
     rt.frame(1.0 / 60.0);
     assert!(!rt.state.audio.is_playing(tab), "cross-host navigation clears stale playing state");
     assert!(rt.state.audio.effective_muted(&rt.state, tab));
-    assert!(replay.borrow().sent.contains(&Command::SetAudioMuted { tab: tab.0, muted: true }));
+    assert!(replay.borrow().sent.contains(&Command::SetAudioMuted { tab: tab.into(), muted: true }));
 }

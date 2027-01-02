@@ -277,7 +277,7 @@ fn real_thumbnail_capture_caching_invalidation_and_stale_async_rejection() {
         .sent
         .iter()
         .filter_map(|c| match c {
-            Command::Cdp { id, tab, method, .. } if method == "Page.captureScreenshot" => Some((*id, *tab)),
+            Command::Cdp { id, tab, method, .. } if method == "Page.captureScreenshot" => Some((*id, tab.tab().map_or(0, |t| t.0))),
             _ => None,
         })
         .collect();
@@ -293,7 +293,7 @@ fn real_thumbnail_capture_caching_invalidation_and_stale_async_rejection() {
     // Deliver real encoded PNG via Event::CdpResult -> off-thread decode -> cached & displayed.
     replay.borrow_mut().deliver(Event::CdpResult {
         id: cid1,
-        tab: bg.0,
+        tab: bg.into(),
         ok: true,
         result: sample_png_cdp_json(40, 120, 90),
     });
@@ -314,7 +314,7 @@ fn real_thumbnail_capture_caching_invalidation_and_stale_async_rejection() {
 
     // 3. Navigation invalidation: Event::Url bumps nav_gen and drops old cached thumbnail!
     let new_url = "https://github.com/anomalyco/rune/releases".to_string();
-    replay.borrow_mut().deliver(Event::Url(bg.0, new_url.clone()));
+    replay.borrow_mut().deliver(Event::Url(bg.into(), new_url.clone()));
     rt.frame(1.0 / 60.0);
     assert!(rt.state.hover_preview.cache.is_empty(), "navigation must invalidate cached thumbnail");
     assert!(!has_key(&rt, "hover-preview-shot"), "invalidated thumbnail must not stay on screen");
@@ -338,13 +338,13 @@ fn real_thumbnail_capture_caching_invalidation_and_stale_async_rejection() {
 
     // Navigate to third URL while cid2 is still in flight.
     let third_url = "https://github.com/anomalyco/rune/issues".to_string();
-    replay.borrow_mut().deliver(Event::Url(bg.0, third_url.clone()));
+    replay.borrow_mut().deliver(Event::Url(bg.into(), third_url.clone()));
     rt.frame(1.0 / 60.0);
 
     // Late CdpResult for cid2 arrives -> MUST be rejected and NEVER cached!
     replay.borrow_mut().deliver(Event::CdpResult {
         id: cid2,
-        tab: bg.0,
+        tab: bg.into(),
         ok: true,
         result: sample_png_cdp_json(200, 30, 30),
     });
@@ -726,7 +726,7 @@ fn sidebar_scroll_dismisses_preview_and_late_events_after_close_are_rejected() {
     rt.frame(1.0 / 60.0);
     replay.borrow_mut().deliver(Event::CdpResult {
         id: cid,
-        tab: bg.0,
+        tab: bg.into(),
         ok: true,
         result: sample_png_cdp_json(10, 20, 30),
     });

@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use lointain_core::{TabId, url};
-use lointain_engine::{Command, TabKey};
+use lointain_engine::{Command, PageKey};
 
 use crate::state::State;
 
@@ -222,7 +222,7 @@ impl State {
         let prev = self.audio.applied_muted.get(&id).copied().unwrap_or(false);
         if desired != prev {
             self.audio.applied_muted.insert(id, desired);
-            self.engine.send(Command::SetAudioMuted { tab: id.0, muted: desired });
+            self.engine.send(Command::SetAudioMuted { tab: id.into(), muted: desired });
         }
     }
 
@@ -297,11 +297,8 @@ impl State {
 
     /// Handles an [`lointain_engine::Event::Audio`] transition from Chromium. Returns `false` when
     /// the tab's playing state did not change (costing zero redraws).
-    pub fn on_audio_event(&mut self, tab: TabKey, playing: bool) -> bool {
-        let id = TabId(tab);
-        if !self.has_live_page(id) {
-            return false;
-        }
+    pub fn on_audio_event(&mut self, tab: PageKey, playing: bool) -> bool {
+        let Some(id) = tab.tab().filter(|id| self.has_live_page(*id)) else { return false };
         if playing {
             self.audio.playing.insert(id)
         } else {
@@ -368,7 +365,7 @@ mod tests {
         s.ensure_engine_tab(t3);
         assert!(s.audio.effective_muted(&s, t3));
         assert!(
-            replay.borrow().sent.contains(&Command::SetAudioMuted { tab: t3.0, muted: true }),
+            replay.borrow().sent.contains(&Command::SetAudioMuted { tab: t3.into(), muted: true }),
             "future tab on muted site must send SetAudioMuted(true)"
         );
 
@@ -377,7 +374,7 @@ mod tests {
         assert!(!s.audio.effective_muted(&s, t1));
         assert!(s.audio.effective_muted(&s, t2));
         assert!(
-            replay.borrow().sent.contains(&Command::SetAudioMuted { tab: t1.0, muted: false }),
+            replay.borrow().sent.contains(&Command::SetAudioMuted { tab: t1.into(), muted: false }),
             "unmuting a site-muted tab must send SetAudioMuted(false)"
         );
 
@@ -424,14 +421,14 @@ mod tests {
         for id in [a, b, silent] {
             s.pages.attach_live(id, s.b.tab_jar(id));
         }
-        s.on_audio_event(a.0, true);
-        s.on_audio_event(b.0, true);
+        s.on_audio_event(a.into(), true);
+        s.on_audio_event(b.into(), true);
 
         s.open_private();
         let psp = s.b.active_space;
         let priv_playing = s.b.new_tab(psp, "https://p.example.com/").unwrap();
         s.pages.attach_live(priv_playing, s.b.tab_jar(priv_playing));
-        s.on_audio_event(priv_playing.0, true);
+        s.on_audio_event(priv_playing.into(), true);
 
         // Mute other tabs from `a` (normal): mutes `b` only, not `a`, not `silent`, not `priv_playing`.
         assert_eq!(s.mute_other_tabs(a), 1);
@@ -450,7 +447,7 @@ mod tests {
         for id in [t1, t2] {
             s.pages.attach_live(id, s.b.tab_jar(id));
         }
-        s.on_audio_event(t1.0, true);
+        s.on_audio_event(t1.into(), true);
         assert!(s.toggle_tab_mute(t1));
 
         // Sleep t1: clears playing, keeps tab_muted.
@@ -463,6 +460,6 @@ mod tests {
         let before = replay.borrow().sent.len();
         s.ensure_engine_tab(t1);
         let sent_after = &replay.borrow().sent[before..];
-        assert!(sent_after.contains(&Command::SetAudioMuted { tab: t1.0, muted: true }));
+        assert!(sent_after.contains(&Command::SetAudioMuted { tab: t1.into(), muted: true }));
     }
 }
