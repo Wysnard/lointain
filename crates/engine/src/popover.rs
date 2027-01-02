@@ -14,7 +14,7 @@
 
 use std::cell::RefCell;
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
@@ -178,11 +178,15 @@ impl PopoverOver {
 pub(crate) struct PopoverMachine<W> {
     state: PopoverState<W>,
     next_tile: Option<PopoverTile>,
+    /// URL and mouse-down sequence number when an outside mouse-down dismissed the popup, so the
+    /// matching mouse-up on any toggle button for the same extension completes the close instead
+    /// of reopening it (with no timeout limit).
+    dismissed_by_press: Option<(String, u64)>,
 }
 
 impl<W> Default for PopoverMachine<W> {
     fn default() -> Self {
-        Self { state: PopoverState::Closed, next_tile: None }
+        Self { state: PopoverState::Closed, next_tile: None, dismissed_by_press: None }
     }
 }
 
@@ -241,6 +245,7 @@ impl<W> PopoverMachine<W> {
     }
 
     fn take_state(&mut self) -> (Option<W>, bool) {
+        self.dismissed_by_press = None;
         match std::mem::replace(&mut self.state, PopoverState::Closed) {
             PopoverState::Closed => (None, false),
             PopoverState::Opening { had_previous, .. } => (None, had_previous),
@@ -352,6 +357,39 @@ impl<W> PopoverMachine<W> {
     /// Explicitly closes any open or waiting popup. Returns `(handle_to_close, emit_closed)`.
     pub fn close(&mut self) -> (Option<W>, bool) {
         self.take_state()
+    }
+
+    /// Closes an open or waiting popup because of mouse-down `#press` outside the popup window,
+    /// remembering `(url, press)` so releasing that exact press on any button for the same
+    /// extension completes the toggle close instead of reopening it.
+    pub fn close_from_press(&mut self, press: u64) -> (Option<W>, bool) {
+        let url = match &self.state {
+            PopoverState::Open(p) => Some(p.url.clone()),
+            PopoverState::WaitingForJar { url, .. } => Some(url.clone()),
+            PopoverState::Closed | PopoverState::Opening { .. } => None,
+        };
+        let res = self.take_state();
+        if press > 0
+            && let Some(url) = url
+        {
+            self.dismissed_by_press = Some((url, press));
+        }
+        res
+    }
+
+    /// Consumes and returns true when mouse-down `#press` dismissed the popup for `url`.
+    pub fn take_dismissed_by_press(&mut self, url: &str, press: u64) -> bool {
+        if press > 0 && self.dismissed_by_press.as_ref().is_some_and(|(u, p)| *p == press && u == url) {
+            self.dismissed_by_press = None;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Clears any remembered mouse-down dismissal (e.g. on a fresh click elsewhere or key press).
+    pub fn clear_dismissed_by_press(&mut self) {
+        self.dismissed_by_press = None;
     }
 
     /// Closes the current waiting or open popup if it no longer fits `shown`.
@@ -542,6 +580,7 @@ thread_local! {
 
 static POP_STICKY: AtomicBool = AtomicBool::new(false);
 static POP_LEFT: AtomicBool = AtomicBool::new(false);
+static DISMISSING_PRESS: AtomicU64 = AtomicU64::new(0);
 static POP_LOOK: Mutex<PopoverLook> =
     Mutex::new(PopoverLook { radius: 12.0, edge: 0.0, edge_rgba: [0.0; 4], fade: 0.14 });
 
@@ -778,8 +817,24 @@ pub(crate) fn ns_window() -> Option<NsWindow> {
     MACHINE.with(|m| m.borrow().open_ref().and_then(|p| p.handle.ns.clone()))
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) fn set_dismissing_press(press: u64) {
+    DISMISSING_PRESS.store(press, Ordering::Relaxed);
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn clear_dismissed_by_press() {
+    DISMISSING_PRESS.store(0, Ordering::Relaxed);
+    MACHINE.with(|m| m.borrow_mut().clear_dismissed_by_press());
+}
+
+pub(crate) fn take_dismissed_by_press(url: &str, press: u64) -> bool {
+    MACHINE.with(|m| m.borrow_mut().take_dismissed_by_press(url, press))
+}
+
 pub(crate) extern "C" fn close_popover_now(_: *mut c_void) {
-    close_popover();
+    let press = DISMISSING_PRESS.swap(0, Ordering::Relaxed);
+    finish_close(MACHINE.with(|m| m.borrow_mut().close_from_press(press)));
 }
 
 pub(crate) extern "C" fn close_popover_soon(_: *mut c_void) {
@@ -1324,5 +1379,36 @@ mod tests {
         let (r1, a1) = compute_placement(m.open_ref().unwrap(), page, false, 0.14, 5.25);
         assert_eq!(a1, 1.0);
         assert_eq!(r1, [270., 154., 360., 240.]);
+    }
+
+    #[test]
+    fn close_from_press_matches_only_same_url_and_press_without_timeout() {
+        let mut m: PopoverMachine<u32> = PopoverMachine::default();
+        let url_a = "chrome-extension://a/pop.html";
+        let url_b = "chrome-extension://b/pop.html";
+        assert_eq!(
+            open_and_install(&mut m, PopoverOver::Page(tab(1)), 0, url_a, TileSource::Queued, 1, 10, 1.0),
+            None
+        );
+
+        // Press #7 closes popup A: same (url_a, 7) matches regardless of elapsed time.
+        assert_eq!(m.close_from_press(7), (Some(10), true));
+        assert!(!m.take_dismissed_by_press(url_b, 7), "different extension must still open");
+        assert!(!m.take_dismissed_by_press(url_a, 8), "next mouse press must reopen");
+        assert!(!m.take_dismissed_by_press(url_a, 0), "non-mouse release (0) must never match");
+
+        // Stale browser-gone callback after close_from_press must not wipe the record before mouse-up.
+        assert_eq!(m.on_browser_gone(Some(1)), (None, false));
+        assert!(m.take_dismissed_by_press(url_a, 7));
+        assert!(!m.take_dismissed_by_press(url_a, 7), "consumed once on release");
+
+        // Explicit non-press close or clear_dismissed_by_press clears the record.
+        assert_eq!(
+            open_and_install(&mut m, PopoverOver::Page(tab(1)), 0, url_a, TileSource::Queued, 2, 20, 2.0),
+            None
+        );
+        assert_eq!(m.close_from_press(9), (Some(20), true));
+        m.clear_dismissed_by_press();
+        assert!(!m.take_dismissed_by_press(url_a, 9));
     }
 }

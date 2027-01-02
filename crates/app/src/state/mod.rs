@@ -344,9 +344,6 @@ pub struct State {
     /// The Space and tab the open popup was opened from, when no page was on screen there
     /// (`extensions::close_left_popup`).
     pub(crate) popover_from: Option<(lointain_core::SpaceId, Option<TabId>)>,
-    /// Extension id and mouse-down sequence when a popup was closed by an outside click, so the
-    /// mouse-up on the same button toggles it closed instead of reopening it.
-    pub(crate) popover_closed_press: Option<(String, u64)>,
     /// Downloads this session, newest last, until dismissed.
     pub downloads: Vec<crate::downloads::Item>,
     /// Last CEF-confirmed download state per download id, so Paused / Resumed toasts only appear
@@ -631,7 +628,6 @@ impl State {
             keymap: Default::default(),
             popover: None,
             popover_from: None,
-            popover_closed_press: None,
             downloads: vec![],
             download_confirmed: HashMap::new(),
             download_pending: HashMap::new(),

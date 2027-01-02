@@ -210,7 +210,7 @@ pub const POKE_STEPS: &[(&str, &str, &str)] = &[
     ("popup", "", "Toggle first loaded extension popup"),
     ("popup-dock", "", "Open first docked extension popup"),
     ("popup-tile", "", "Open first docked extension popup"),
-    ("click-ext-btn", "", "Click first docked extension button in sidebar"),
+    ("click-ext-btn", "[=strip|settings]", "Click first extension button (dock, top strip, or Settings Open)"),
     ("open-ext", "", "Open first loaded extension"),
     ("probe", "", "Write test extension marker status to document.title"),
     ("title-from", "=JS", "Set document.title from JS expression"),
@@ -1061,15 +1061,28 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             }
         }
         "click-ext-btn" => {
-            if let Some(rect) = crate::extensions::dock_extensions(s)
-                .get(crate::extensions::dock_window(s).offset)
-                .and_then(|e| s.extension_buttons.get(&e.id).copied())
-            {
+            let key = match arg {
+                "" => crate::extensions::dock_extensions(s)
+                    .get(crate::extensions::dock_window(s).offset)
+                    .map(|e| e.id.clone()),
+                "strip" => s.extensions.iter().find(|e| e.page.is_some()).map(|e| format!("strip:{}", e.id)),
+                "settings" => s.extensions.iter().find(|e| e.page.is_some()).map(|e| format!("settings:{}", e.id)),
+                _ => {
+                    *outcome = StepOutcome::Err(format!("click-ext-btn {arg:?}: want empty, strip, or settings"));
+                    return;
+                }
+            };
+            if let Some(rect) = key.as_ref().and_then(|k| s.extension_buttons.get(k).copied()) {
                 let p = (f64::from(rect[0] + rect[2] * 0.5), f64::from(rect[1] + rect[3] * 0.5));
                 engine::ui_mouse(p, p, 0, false, false, 1);
                 tx.animated();
             } else {
-                *outcome = StepOutcome::Err("click-ext-btn: no docked extension button".into());
+                *outcome = StepOutcome::Err(format!(
+                    "click-ext-btn {arg:?}: button rect not drawn (want={key:?}, have={:?}, sidebar={}, section={:?})",
+                    s.extension_buttons.keys().collect::<Vec<_>>(),
+                    s.sidebar,
+                    s.settings.section
+                ));
             }
         }
         "popup" => {

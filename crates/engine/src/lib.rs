@@ -3197,22 +3197,40 @@ pub fn set_pages_ignore_mouse(ignore: bool) {
 static PRESSED_AT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
 /// Monotonic counter incremented on every mouse-down across the app's windows.
 static PRESS_COUNT: AtomicU64 = AtomicU64::new(0);
+/// Holds the `PRESS_COUNT` of the most recently released mouse button until the next mouse-down
+/// or key-down event (since winit dispatches `MouseInput::Released` on its runloop observer after
+/// `NSApplication::sendEvent:` returns).
+static RELEASE_PRESS: AtomicU64 = AtomicU64::new(0);
 
 /// Seconds since then (see [`seam::Engine::pressed_ago`]).
 pub fn pressed_ago() -> Option<f64> {
     PRESSED_AT.lock().unwrap().map(|t| t.elapsed().as_secs_f64())
 }
 
-/// Monotonic count of mouse-down events across the app's windows.
-pub fn press_count() -> u64 {
-    PRESS_COUNT.load(Ordering::Relaxed)
+/// Consumes and returns true when the mouse release currently being handled belongs to the exact
+/// mouse-down that dismissed `url`'s popup panel.
+pub fn take_popover_dismissed_by_release(url: &str) -> bool {
+    let release = RELEASE_PRESS.load(Ordering::Relaxed);
+    release > 0 && popover::take_dismissed_by_press(url, release)
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn mouse_up_in() {
+    RELEASE_PRESS.store(PRESS_COUNT.load(Ordering::Relaxed), Ordering::Relaxed);
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn key_down_in() {
+    RELEASE_PRESS.store(0, Ordering::Relaxed);
+    popover::clear_dismissed_by_press();
 }
 
 /// A mouse button went down in the window numbered `n` (from the app's `sendEvent:`, so it
 /// is a click, a person's or a test's). Clicking anywhere but the popup panel closes it, as
 /// clicking away from Chrome's popup does.
 pub(crate) fn mouse_down_in(n: isize) {
-    PRESS_COUNT.fetch_add(1, Ordering::Relaxed);
+    let _press = PRESS_COUNT.fetch_add(1, Ordering::Relaxed) + 1;
+    RELEASE_PRESS.store(0, Ordering::Relaxed);
     *PRESSED_AT.lock().unwrap() = Some(std::time::Instant::now());
     #[cfg(target_os = "macos")]
     {
@@ -3220,8 +3238,11 @@ pub(crate) fn mouse_down_in(n: isize) {
             if debug() {
                 eprintln!("[popover] click in window #{n}: closing");
             }
+            popover::set_dismissing_press(_press);
             // Not inside the event dispatch: the click goes on to its window first.
             mac::on_main_after(0, popover::close_popover_now);
+        } else {
+            popover::clear_dismissed_by_press();
         }
         if zoom_popover_open() {
             let on_page = TABS.with(|t| {
