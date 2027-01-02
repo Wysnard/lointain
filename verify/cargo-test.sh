@@ -14,6 +14,13 @@ case "$PWD" in
 *) exec cargo test "$@" ;;
 esac
 
+# A planted defect in lointain-core recompiles it, and at the opt-level 2 of Cargo.toml that takes
+# most of the run. Here, in a copy, it compiles at 0 (never 1: see Cargo.toml). Put in front of the
+# arguments once, so that every `cargo test "$@"` below builds the same way. A test with a time
+# budget (rank_perf) does not belong in a row that runs here.
+set -- --config profile.dev.package.lointain-core.opt-level=0 \
+  --config profile.test.package.lointain-core.opt-level=0 "$@"
+
 # The project: LOINTAIN_ROOT, else the working folder of the `100x` process that made the copy.
 root="${LOINTAIN_ROOT:-}"
 if [ -z "$root" ]; then

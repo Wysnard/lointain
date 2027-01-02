@@ -1626,7 +1626,8 @@ fn js_string(value: &str) -> String {
 }
 
 /// Wraps `body` in a JS function that first finds an `@e1` ref or CSS selector and scrolls it
-/// into view, returning `{ ok: false, error }` when nothing matches.
+/// into view, returning `{ ok: false, error }` when nothing matches. A script whose answer leads to a
+/// press says the `page` it ran on: Chromium reports a new address only later.
 fn target_js(target: &str, body: &str) -> String {
     let target_json = js_string(target);
     format!(
@@ -1640,7 +1641,7 @@ fn target_js(target: &str, body: &str) -> String {
   if (!el) {{
     try {{ el = document.querySelector(raw); }} catch (_) {{}}
   }}
-  if (!el) return {{ ok: false, error: 'element not found: ' + raw }};
+  if (!el) return {{ ok: false, error: 'element not found: ' + raw, page: location.href }};
   el.scrollIntoView({{ block: 'center', inline: 'center', behavior: 'instant' }});
 {body}
 }})()"#
@@ -1799,7 +1800,8 @@ const CLICK_JS: &str = r#"  if (el.disabled || box.disabled) return { ok: false,
     marked: el.getAttribute('aria-disabled') === 'true',
     tag: el.tagName.toLowerCase(),
     // Never a field's value: it may be a password. Only a button's, which is its words.
-    text: (el.innerText || (['submit', 'button', 'reset'].includes(el.type) ? el.value : '') || '').trim().slice(0, 80)
+    text: (el.innerText || (['submit', 'button', 'reset'].includes(el.type) ? el.value : '') || '').trim().slice(0, 80),
+    page: location.href
   };"#;
 
 /// Focuses an `@e1` ref or CSS selector, optionally clearing its value.
@@ -1824,7 +1826,7 @@ pub fn focus_target_js(target: &str, clear: bool) -> String {
   // An editable box has no value to empty: its words are selected, and the typing replaces them.
   if ({clear} && !('value' in el) && focused.isContentEditable) document.getSelection().selectAllChildren(focused);
   const r = el.getBoundingClientRect();
-  return {{ ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase() }};"#
+  return {{ ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase(), page: location.href }};"#
         ),
     )
 }
@@ -1835,7 +1837,8 @@ pub fn state_js(target: &str) -> String {
     let body = r#"  return {
     ok: true,
     value: box.isContentEditable ? box.innerText.trim() : box.type === 'password' ? null : 'value' in box ? String(box.value) : null,
-    checked: box.type === 'checkbox' || box.type === 'radio' ? box.checked : box.getAttribute('aria-checked') === 'true'
+    checked: box.type === 'checkbox' || box.type === 'radio' ? box.checked : box.getAttribute('aria-checked') === 'true',
+    page: location.href
   };"#;
     target_js(target, &[BOX_JS, body].concat())
 }

@@ -73,8 +73,8 @@
  },
  {
   "file": "crates/core/src/agent_policy.rs",
-  "find": "if current_url != pin.expected_url {\n                return ActionGuardDecision::FailClosed(CLICK_URL_MOVED);",
-  "replace": "if false && current_url != pin.expected_url {\n                return ActionGuardDecision::FailClosed(CLICK_URL_MOVED);",
+  "find": "if current_url != pin.expected_url || pin.left_approved_page(current_url, pending_url) {",
+  "replace": "if pin.left_approved_page(current_url, pending_url) {",
   "why": "BeforeClickDispatch allows same-origin URL drift before mouse dispatch"
  },
  {
@@ -85,8 +85,8 @@
  },
  {
   "file": "crates/core/src/agent_policy.rs",
-  "find": "        ActionGuardStage::BeforeSubmitEnter => {\n            if current_origin == pin.expected_origin {\n                return ActionGuardDecision::Proceed;\n            }\n            ActionGuardDecision::FailClosed(TYPE_SUBMIT_ORIGIN_MOVED)\n        }",
-  "replace": "        ActionGuardStage::BeforeSubmitEnter => {\n            let _ = current_origin;\n            ActionGuardDecision::Proceed\n        }",
+  "find": "            if current_origin != pin.expected_origin {\n                return ActionGuardDecision::FailClosed(TYPE_SUBMIT_ORIGIN_MOVED);",
+  "replace": "            if false && current_origin != pin.expected_origin {\n                return ActionGuardDecision::FailClosed(TYPE_SUBMIT_ORIGIN_MOVED);",
   "why": "G4 BeforeSubmitEnter sends Enter after cross-origin navigation"
  },
  {
@@ -154,5 +154,47 @@
   "find": "Some(was) if was == again.dest_host => {",
   "replace": "Some(was) if false && was == again.dest_host => {",
   "why": "a move from http to https on one host names it twice"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "                OriginDrift::Unchanged if pin.left_approved_page(current_url, pending_url) => ActionGuardDecision::FailClosed(TYPE_APPROVED_PAGE_MOVED),\n",
+  "replace": "",
+  "why": "an approved message is typed into another page of the same site"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "            if pin.left_approved_page(current_url, pending_url) {\n                return ActionGuardDecision::FailClosed(TYPE_SUBMIT",
+  "replace": "            if false && pin.left_approved_page(current_url, pending_url) {\n                return ActionGuardDecision::FailClosed(TYPE_SUBMIT",
+  "why": "Enter sends an approved message on another page of the same site"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "(current_url != self.expected_url || pending_url.is_some_and(|to| to != self.expected_url))",
+  "replace": "current_url != self.expected_url",
+  "why": "an approved press goes ahead while the tab is on its way to another page of the site"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "expected_url: url.to_string(), approved: false }",
+  "replace": "expected_url: url.to_string(), approved: true }",
+  "why": "typing nobody was asked about stops when a site changes its address"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "        return WeighDecision::Proceed { approved: true };",
+  "replace": "        return WeighDecision::Proceed { approved: false };",
+  "why": "a yes is forgotten once the press goes ahead"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "if !pin.approved || says.is_none_or(",
+  "replace": "if true || says.is_none_or(",
+  "why": "the page's own word for its address is not looked at"
+ },
+ {
+  "file": "crates/core/src/agent_policy.rs",
+  "find": "Some(before) => before.strip_suffix('#').unwrap_or(before),",
+  "replace": "Some(_) => url,",
+  "why": "an approved message is refused for ever on a link to highlighted text"
  }
 ]

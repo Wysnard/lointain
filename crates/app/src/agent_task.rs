@@ -70,14 +70,15 @@ struct Live {
     told: usize,
     /// It runs on the connected ChatGPT account (`chatgpt.rs`).
     on_plan: bool,
-    /// The step the person last said yes to, on which site, and until when that covers the press.
+    /// The step the person last said yes to, on which page, and until when that covers the press.
     granted: Option<Granted>,
 }
 
 /// A yes to the agent's own question: the press it covers.
 struct Granted {
     step: Risk,
-    host: String,
+    /// The address of the page the agent was on when it asked.
+    page: String,
     /// The amounts the question named.
     told: Vec<u64>,
     until_ms: u64,
@@ -310,18 +311,19 @@ pub fn heard(s: &State, fid: FolderId) -> bool {
 }
 
 /// The person answered the agent's own question: a yes to `step` covers the press that makes it, on
-/// the site the agent was on when it asked (`host`) and at the amounts the question named (`told`),
+/// the page the agent was on when it asked (its address, `page`) and at the amounts the question named (`told`),
 /// so they are asked once. Any other answer ends an older yes.
-pub fn grant(s: &mut State, fid: FolderId, step: Option<Risk>, told: Vec<u64>, host: Option<String>, now_ms: u64) {
+pub fn grant(s: &mut State, fid: FolderId, step: Option<Risk>, told: Vec<u64>, page: Option<String>, now_ms: u64) {
     if let Some(l) = s.tasks.live.get_mut(&fid) {
-        l.granted = step.zip(host).map(|(step, host)| Granted { step, host, told, until_ms: now_ms + GRANT_MS });
+        l.granted = step.zip(page).map(|(step, page)| Granted { step, page, told, until_ms: now_ms + GRANT_MS });
     }
 }
 
-/// Whether a yes covers a press of `fid`'s agent that does `step` on `host` now. It covers one.
-pub fn take_grant(s: &mut State, fid: FolderId, step: Risk, host: &str, target: &Target) -> bool {
+/// Whether a yes covers a press of `fid`'s agent that does `step` on the page at `page` now. It covers one: another page
+/// of the same site is another chat, another order.
+pub fn take_grant(s: &mut State, fid: FolderId, step: Risk, page: &str, target: &Target) -> bool {
     let now = s.agent_rows.now_ms;
-    s.tasks.live.get_mut(&fid).and_then(|l| l.granted.take()).is_some_and(|g| g.step == step && g.host == host && now < g.until_ms && target.agreed(&g.told))
+    s.tasks.live.get_mut(&fid).and_then(|l| l.granted.take()).is_some_and(|g| g.step == step && g.page == page && now < g.until_ms && target.agreed(&g.told))
 }
 
 pub(crate) fn refuse_long(s: &mut State) {

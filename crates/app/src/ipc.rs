@@ -933,7 +933,7 @@ fn step_page_active(
     now: Instant,
 ) -> (Option<ActiveOp>, Option<Duration>) {
     if let OpEvent::CdpResult { id, ok, result } = event
-        && let Some(stage) = op.action_guard_stage(id)
+        && let Some(stage) = op.action_guard_stage(id, ok)
         && let Some(guard) = action_guard.take()
     {
         let current_url = s.b.tab(TabId(op.tab())).map(|t| t.url.clone()).unwrap_or_default();
@@ -943,7 +943,7 @@ fn step_page_active(
         };
         let click_already_done = stage == page_op::ActionGuardStage::BeforeClickDispatch
             && page_op::click_resolve_already_done(ok, result);
-        match agent_policy::check_action_guard(
+        let decision = match agent_policy::check_action_guard(
             stage,
             &guard.pin,
             &current_url,
@@ -953,6 +953,10 @@ fn step_page_active(
             click_already_done,
             s.runs.egress(guard.fid),
         ) {
+            ActionGuardDecision::Proceed => agent_policy::check_answer_address(stage, &guard.pin, op.answer_address(ok, result).as_deref()),
+            no => no,
+        };
+        match decision {
             ActionGuardDecision::Cancelled => return (None, None),
             ActionGuardDecision::Proceed => {
                 action_guard = Some(guard);
@@ -1117,7 +1121,7 @@ fn weighed(
         type_context,
         yes.as_ref(),
         egress.as_ref(),
-        |risk, host, target| crate::agent_task::take_grant(s, fid, risk, host, target),
+        |risk, page, target| crate::agent_task::take_grant(s, fid, risk, page, target),
     );
     match decision {
         WeighDecision::Cancelled => None,
@@ -1149,8 +1153,13 @@ fn weighed(
                 reply,
             })
         }
-        WeighDecision::Proceed => {
-            let pin = origin_pin.unwrap_or_else(|| TypeOriginPin::from_url(&current_url));
+        WeighDecision::Proceed { approved } => {
+            let pin = match origin_pin {
+                // The page the person was shown, not the one the command came in on.
+                _ if approved => TypeOriginPin::approved(&current_url),
+                Some(pin) => pin,
+                None => TypeOriginPin::from_url(&current_url),
+            };
             let action_guard = Some(ActionGuard { fid, pin, req: req.clone(), caller });
             Some(press_op(s, *req, action_guard, reply))
         }

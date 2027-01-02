@@ -974,7 +974,7 @@ resolve_target_js("@e1")
   if (!el) {
     try { el = document.querySelector(raw); } catch (_) {}
   }
-  if (!el) return { ok: false, error: 'element not found: ' + raw };
+  if (!el) return { ok: false, error: 'element not found: ' + raw, page: location.href };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   // Itself, or, for a label and the words in one, the field the label is for. A field, button or
   // link inside a label is its own.
@@ -1061,7 +1061,8 @@ resolve_target_js("@e1")
     marked: el.getAttribute('aria-disabled') === 'true',
     tag: el.tagName.toLowerCase(),
     // Never a field's value: it may be a password. Only a button's, which is its words.
-    text: (el.innerText || (['submit', 'button', 'reset'].includes(el.type) ? el.value : '') || '').trim().slice(0, 80)
+    text: (el.innerText || (['submit', 'button', 'reset'].includes(el.type) ? el.value : '') || '').trim().slice(0, 80),
+    page: location.href
   };
 })()
 focus_target_js("@e1", false)
@@ -1075,7 +1076,7 @@ focus_target_js("@e1", false)
   if (!el) {
     try { el = document.querySelector(raw); } catch (_) {}
   }
-  if (!el) return { ok: false, error: 'element not found: ' + raw };
+  if (!el) return { ok: false, error: 'element not found: ' + raw, page: location.href };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   if (el.disabled || el.readOnly) return { ok: false, error: 'that field is read-only or disabled' };
   el.focus();
@@ -1094,7 +1095,7 @@ focus_target_js("@e1", false)
   // An editable box has no value to empty: its words are selected, and the typing replaces them.
   if (false && !('value' in el) && focused.isContentEditable) document.getSelection().selectAllChildren(focused);
   const r = el.getBoundingClientRect();
-  return { ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase() };
+  return { ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase(), page: location.href };
 })()
 focus_target_js("@e1", true)
 (() => {
@@ -1107,7 +1108,7 @@ focus_target_js("@e1", true)
   if (!el) {
     try { el = document.querySelector(raw); } catch (_) {}
   }
-  if (!el) return { ok: false, error: 'element not found: ' + raw };
+  if (!el) return { ok: false, error: 'element not found: ' + raw, page: location.href };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   if (el.disabled || el.readOnly) return { ok: false, error: 'that field is read-only or disabled' };
   el.focus();
@@ -1126,7 +1127,7 @@ focus_target_js("@e1", true)
   // An editable box has no value to empty: its words are selected, and the typing replaces them.
   if (true && !('value' in el) && focused.isContentEditable) document.getSelection().selectAllChildren(focused);
   const r = el.getBoundingClientRect();
-  return { ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase() };
+  return { ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase(), page: location.href };
 })()
 resolve_target_js("e12")
 (() => {
@@ -1139,7 +1140,7 @@ resolve_target_js("e12")
   if (!el) {
     try { el = document.querySelector(raw); } catch (_) {}
   }
-  if (!el) return { ok: false, error: 'element not found: ' + raw };
+  if (!el) return { ok: false, error: 'element not found: ' + raw, page: location.href };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   // Itself, or, for a label and the words in one, the field the label is for. A field, button or
   // link inside a label is its own.
@@ -1226,7 +1227,8 @@ resolve_target_js("e12")
     marked: el.getAttribute('aria-disabled') === 'true',
     tag: el.tagName.toLowerCase(),
     // Never a field's value: it may be a password. Only a button's, which is its words.
-    text: (el.innerText || (['submit', 'button', 'reset'].includes(el.type) ? el.value : '') || '').trim().slice(0, 80)
+    text: (el.innerText || (['submit', 'button', 'reset'].includes(el.type) ? el.value : '') || '').trim().slice(0, 80),
+    page: location.href
   };
 })()
 focus_target_js("e12", false)
@@ -1240,7 +1242,7 @@ focus_target_js("e12", false)
   if (!el) {
     try { el = document.querySelector(raw); } catch (_) {}
   }
-  if (!el) return { ok: false, error: 'element not found: ' + raw };
+  if (!el) return { ok: false, error: 'element not found: ' + raw, page: location.href };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   if (el.disabled || el.readOnly) return { ok: false, error: 'that field is read-only or disabled' };
   el.focus();
@@ -1259,7 +1261,7 @@ focus_target_js("e12", false)
   // An editable box has no value to empty: its words are selected, and the typing replaces them.
   if (false && !('value' in el) && focused.isContentEditable) document.getSelection().selectAllChildren(focused);
   const r = el.getBoundingClientRect();
-  return { ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase() };
+  return { ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase(), page: location.href };
 })()
 focus_target_js("e12", true)
 (() => {
@@ -1272,7 +1274,7 @@ focus_target_js("e12", true)
   if (!el) {
     try { el = document.querySelector(raw); } catch (_) {}
   }
-  if (!el) return { ok: false, error: 'element not found: ' + raw };
+  if (!el) return { ok: false, error: 'element not found: ' + raw, page: location.href };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   if (el.disabled || el.readOnly) return { ok: false, error: 'that field is read-only or disabled' };
   el.focus();
@@ -1291,7 +1293,7 @@ focus_target_js("e12", true)
   // An editable box has no value to empty: its words are selected, and the typing replaces them.
   if (true && !('value' in el) && focused.isContentEditable) document.getSelection().selectAllChildren(focused);
   const r = el.getBoundingClientRect();
-  return { ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase() };
+  return { ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase(), page: location.href };
 })()
 resolve_target_js("#q \"x\"")
 (() => {
@@ -1304,7 +1306,7 @@ resolve_target_js("#q \"x\"")
   if (!el) {
     try { el = document.querySelector(raw); } catch (_) {}
   }
-  if (!el) return { ok: false, error: 'element not found: ' + raw };
+  if (!el) return { ok: false, error: 'element not found: ' + raw, page: location.href };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   // Itself, or, for a label and the words in one, the field the label is for. A field, button or
   // link inside a label is its own.
@@ -1391,7 +1393,8 @@ resolve_target_js("#q \"x\"")
     marked: el.getAttribute('aria-disabled') === 'true',
     tag: el.tagName.toLowerCase(),
     // Never a field's value: it may be a password. Only a button's, which is its words.
-    text: (el.innerText || (['submit', 'button', 'reset'].includes(el.type) ? el.value : '') || '').trim().slice(0, 80)
+    text: (el.innerText || (['submit', 'button', 'reset'].includes(el.type) ? el.value : '') || '').trim().slice(0, 80),
+    page: location.href
   };
 })()
 focus_target_js("#q \"x\"", false)
@@ -1405,7 +1408,7 @@ focus_target_js("#q \"x\"", false)
   if (!el) {
     try { el = document.querySelector(raw); } catch (_) {}
   }
-  if (!el) return { ok: false, error: 'element not found: ' + raw };
+  if (!el) return { ok: false, error: 'element not found: ' + raw, page: location.href };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   if (el.disabled || el.readOnly) return { ok: false, error: 'that field is read-only or disabled' };
   el.focus();
@@ -1424,7 +1427,7 @@ focus_target_js("#q \"x\"", false)
   // An editable box has no value to empty: its words are selected, and the typing replaces them.
   if (false && !('value' in el) && focused.isContentEditable) document.getSelection().selectAllChildren(focused);
   const r = el.getBoundingClientRect();
-  return { ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase() };
+  return { ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase(), page: location.href };
 })()
 focus_target_js("#q \"x\"", true)
 (() => {
@@ -1437,7 +1440,7 @@ focus_target_js("#q \"x\"", true)
   if (!el) {
     try { el = document.querySelector(raw); } catch (_) {}
   }
-  if (!el) return { ok: false, error: 'element not found: ' + raw };
+  if (!el) return { ok: false, error: 'element not found: ' + raw, page: location.href };
   el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   if (el.disabled || el.readOnly) return { ok: false, error: 'that field is read-only or disabled' };
   el.focus();
@@ -1456,7 +1459,7 @@ focus_target_js("#q \"x\"", true)
   // An editable box has no value to empty: its words are selected, and the typing replaces them.
   if (true && !('value' in el) && focused.isContentEditable) document.getSelection().selectAllChildren(focused);
   const r = el.getBoundingClientRect();
-  return { ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase() };
+  return { ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase(), page: location.href };
 })()
 text_js(None)
 (() => {
