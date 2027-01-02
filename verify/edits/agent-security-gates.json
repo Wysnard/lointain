@@ -25,20 +25,20 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "if let Some(egress) = agent_policy::check_type_egress(s.runs.egress(fid), &page_url, &text) {",
-  "replace": "if false && let Some(egress) = agent_policy::check_type_egress(s.runs.egress(fid), &page_url, &text) {",
+  "find": "let egress = agent_policy::check_type_egress(s.runs.egress(fid), &page_url, &text);",
+  "replace": "let egress = agent_policy::check_type_egress(s.runs.egress(fid), &page_url, &text).filter(|_| false);",
   "why": "agent Type bypasses cross-origin egress check before weighing/typing"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "off the desk.\n            gone if gone.caller_gone() => {}\n",
-  "replace": "off the desk.\n            gone if gone.caller_gone() && !matches!(gone, ActiveOp::HeldEgress { .. }) => {}\n",
+  "find": "if cmd.caller.load(Ordering::Acquire) {\n            return;",
+  "replace": "if cmd.caller.load(Ordering::Acquire) && !matches!(stage, Stage::HeldEgress { .. }) {\n            return;",
   "why": "caller disconnect fails to cancel HeldEgress and release Asked"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "off the desk.\n            gone if gone.caller_gone() => {}\n",
-  "replace": "off the desk.\n            gone if gone.caller_gone() && !matches!(gone, ActiveOp::Weigh { .. }) => {}\n",
+  "find": "if cmd.caller.load(Ordering::Acquire) {\n            return;",
+  "replace": "if cmd.caller.load(Ordering::Acquire) && !matches!(stage, Stage::Weigh { .. }) {\n            return;",
   "why": "G5 caller disconnect during ActiveOp::Weigh is ignored in tick_ops"
  },
  {
@@ -55,8 +55,8 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "let approval = s.runs.egress(fid).map(|g| LinkApproval::new(egress_key, g));",
-  "replace": "if let Some(g) = s.runs.egress_mut(fid) { g.confirm(&egress_key); }\n                            let approval = s.runs.egress(fid).map(|g| LinkApproval::new(egress_key, g));",
+  "find": "cmd.approval = s.runs.egress(cmd.fid).map(|g| LinkApproval::new(key, g));",
+  "replace": "if let Some(g) = s.runs.egress_mut(cmd.fid) {\n                g.confirm(&key);\n            }\n            cmd.approval = s.runs.egress(cmd.fid).map(|g| LinkApproval::new(key, g));",
   "why": "a link yes is left in the run's guard, where another click can spend it"
  },
  {
@@ -91,8 +91,8 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "next_ops.push(weigh_op(s, fid, req, origin_pin, approval, Some(what), true, caller, reply));",
-  "replace": "let _ = approval;\n                    next_ops.push(weigh_op(s, fid, req, origin_pin, None, Some(what), true, caller, reply));",
+  "find": "AgentCommand { agreed: true, ..cmd }, Some(what)",
+  "replace": "AgentCommand { agreed: true, approval: None, ..cmd }, Some(what)",
   "why": "the link yes is lost at the risk question, so a risky link asks for ever"
  },
  {
@@ -163,20 +163,20 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "            note_refused_press(s, fid, &req);\n            let _ = reply.send(IpcResponse::err(msg));",
-  "replace": "            let _ = reply.send(IpcResponse::err(msg));",
+  "find": "cmd.refuse_press(s, msg);\n            None",
+  "replace": "cmd.refuse(msg);\n            None",
   "why": "a click that finds nothing tells the agent so without counting as a read"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "                    note_agent_read_url(s, guard.fid, TabId(op.tab()), &token, &guard.pin.expected_url);\n",
-  "replace": "                    let _ = token;\n",
+  "find": "note_agent_read_url(s, guard.cmd.fid, TabId(op.tab()), &token, &guard.pin.expected_url);",
+  "replace": "let _ = token;",
   "why": "a press refused after the page moved does not count the page the element was found on"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "                note_refused_press(s, guard.fid, &guard.req);\n",
-  "replace": "",
+  "find": "guard.cmd.refuse_press(s, msg);",
+  "replace": "guard.cmd.refuse(msg);",
   "why": "a press refused after the page moved does not count the page the tab shows now"
  },
  {
@@ -199,14 +199,14 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "            if caller.as_ref().is_some_and(|gone| gone.load(Ordering::Acquire)) {",
-  "replace": "            if action_guard.as_ref().is_some_and(|g| g.caller.load(Ordering::Acquire)) {",
+  "find": "if !caller.as_ref().is_some_and(|gone| gone.load(Ordering::Acquire)) {",
+  "replace": "if !action_guard.as_ref().is_some_and(|g| g.cmd.caller.load(Ordering::Acquire)) {",
   "why": "a goto whose caller left keeps the tab until it times out"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "            if page_gone(&req, event).is_some() =>",
-  "replace": "            if false && page_gone(&req, event).is_some() =>",
+  "find": "if let Some(why) = page_gone(&cmd.req, event) =>",
+  "replace": "if let Some(why) = page_gone(&cmd.req, event).filter(|_| false) =>",
   "why": "a press waits for an answer, or a yes, on a page that crashed"
  },
  {
@@ -241,32 +241,32 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "ActiveOp::Weigh { fid: on, agreed: true, req, reply, .. } if on == fid =>",
-  "replace": "ActiveOp::Weigh { fid: on, agreed: true, req, reply, .. } if on == fid && false =>",
+  "find": "Stage::Weigh { .. } => cmd.agreed,",
+  "replace": "Stage::Weigh { .. } => false,",
   "why": "\"stop\" typed after a yes does not stop a press being weighed"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "g.spoken |= g.agreed;",
+  "find": "g.spoken |= g.cmd.agreed;",
   "replace": "g.spoken |= g.pin.approved;",
   "why": "\"stop\" stops only a yes to the press, not one to where its words or link go"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "g.spoken |= g.agreed;",
+  "find": "g.spoken |= g.cmd.agreed;",
   "replace": "g.spoken = true;",
   "why": "words added while the agent works stop a press nobody was asked about"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "        ActiveOp::Held { answer, fid: on, what, origin_pin, asked, req, caller, deadline, reply, .. } if on == fid => match unless_yes(answer) {\n            // An earlier yes, to where the words go: it was asked before the press was.\n            Some(_) if let IpcRequest::Type { tab: Some(id), text, .. } = &*req\n                && let Some(url) = s.b.tab(TabId(*id)).map(|t| t.url.clone())\n                && agent_policy::check_type_egress(s.runs.egress(fid), &url, text).is_some() =>\n            {\n                note_refused_press(s, fid, &req);\n                reply_spoken(s, fid, not_done, &reply);\n            }\n            // One to where the link leads is asked for again.\n            Some(answer) => next_ops.push(ActiveOp::Held { answer, fid, what, origin_pin, approval: None,",
-  "replace": "        ActiveOp::Held { answer, fid: on, what, origin_pin, asked, req, caller, deadline, reply, approval } if on == fid => match unless_yes(answer) {\n            // An earlier yes, to where the words go: it was asked before the press was.\n            Some(_) if let IpcRequest::Type { tab: Some(id), text, .. } = &*req\n                && let Some(url) = s.b.tab(TabId(*id)).map(|t| t.url.clone())\n                && agent_policy::check_type_egress(s.runs.egress(fid), &url, text).is_some() =>\n            {\n                note_refused_press(s, fid, &req);\n                reply_spoken(s, fid, not_done, &reply);\n            }\n            // One to where the link leads is asked for again.\n            Some(answer) => next_ops.push(ActiveOp::Held { answer, fid, what, origin_pin, approval,",
+  "find": "                cmd.approval = None;\n                next_ops",
+  "replace": "                next_ops",
   "why": "a yes to a link outlives words typed while the press is asked about"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "Ok(resp) if is_yes(&resp) => None,",
-  "replace": "Ok(resp) if false && is_yes(&resp) => None,",
+  "find": "    let yes = is_yes(&resp);\n    let (tell",
+  "replace": "    let yes = false && is_yes(&resp);\n    let (tell",
   "why": "a yes and \"stop\" in one frame: the press is made"
  },
  {
@@ -277,62 +277,74 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "None, approval, None, true, caller, reply));",
-  "replace": "None, approval, None, false, caller, reply));",
+  "find": "cmd.agreed = true;",
+  "replace": "cmd.agreed = !matches!(&*cmd.req, IpcRequest::Click { .. });",
   "why": "\"stop\" does not stop a link the person let out"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "Box::new(req), origin_pin, None, None, true, caller, reply));",
-  "replace": "Box::new(req), origin_pin, None, None, false, caller, reply));",
+  "find": "cmd.agreed = true;",
+  "replace": "cmd.agreed = !matches!(&*cmd.req, IpcRequest::Type { .. });",
   "why": "\"stop\" does not stop a message the person let out to another site"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "        gone if gone.caller_gone() => {}\n        ActiveOp::Weigh { fid: on,",
-  "replace": "        ActiveOp::Weigh { fid: on,",
+  "find": "        gone if gone.caller_gone() => {}\n",
+  "replace": "",
   "why": "words typed as the agent hangs up are lost"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "&& agent_policy::check_type_egress(s.runs.egress(fid), &url, text).is_some() =>",
-  "replace": "&& false && agent_policy::check_type_egress(s.runs.egress(fid), &url, text).is_some() =>",
+  "find": " || types_elsewhere(s, &cmd)",
+  "replace": "",
   "why": "a yes to where the words go outlives words typed while the press is asked about"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "        ActiveOp::Weigh { fid: on, agreed: true, req, reply, .. } if on == fid => {\n",
-  "replace": "        ActiveOp::Weigh { fid: on, agreed: true, req, reply, .. } if on != fid || on == fid => {\n",
+  "find": "ActiveOp::Agent { mut cmd, mut stage, deadline } if cmd.fid == fid =>",
+  "replace": "ActiveOp::Agent { mut cmd, mut stage, deadline } if cmd.fid == fid || matches!(stage, Stage::Weigh { .. }) =>",
   "why": "words to one agent stop another's press as it is weighed"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "caller, reply } if g.fid == fid =>",
-  "replace": "caller, reply } if g.fid == fid || g.fid != fid =>",
+  "find": "if g.cmd.fid == fid =>",
+  "replace": "if g.cmd.fid == fid || g.cmd.fid != fid =>",
   "why": "words to one agent stop another's press under way"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "deadline, reply, .. } if on == fid => match unless_yes(answer) {",
-  "replace": "deadline, reply, .. } if on == fid || on != fid => match unless_yes(answer) {",
+  "find": "ActiveOp::Agent { mut cmd, mut stage, deadline } if cmd.fid == fid =>",
+  "replace": "ActiveOp::Agent { mut cmd, mut stage, deadline } if cmd.fid == fid || matches!(stage, Stage::Held { .. }) =>",
   "why": "words to one agent end a yes given to another's press"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "deadline, reply } if on == fid => match unless_yes(answer) {",
-  "replace": "deadline, reply } if on == fid || on != fid => match unless_yes(answer) {",
+  "find": "ActiveOp::Agent { mut cmd, mut stage, deadline } if cmd.fid == fid =>",
+  "replace": "ActiveOp::Agent { mut cmd, mut stage, deadline } if cmd.fid == fid || matches!(stage, Stage::HeldEgress { .. }) =>",
   "why": "words to one agent end a yes to what another's sends"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "        ActiveOp::Weigh { fid: on, agreed: true, req, reply, .. } if on == fid => {\n            note_refused_press(s, fid, &req);\n",
-  "replace": "        ActiveOp::Weigh { fid: on, agreed: true, req, reply, .. } if on == fid => {\n",
+  "find": "            if stage.looked_at(&cmd.req) {\n                note_refused_press(s, fid, &cmd.req);\n            }\n",
+  "replace": "",
   "why": "a press stopped by words does not count as a read"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "let _serving = Serving::start(tag);\n                    // G1: Reject dangerous explicit schemes before `resolve_url`.\n                    let nav_url = match agent_policy::resolve_agent_url_normalized(&url, &s.config().search.url) {",
-  "replace": "let _serving = Serving::start(tag);\n                    // G1: Reject dangerous explicit schemes before `resolve_url`.\n                    let nav_url = match Ok::<String, &str>(resolve_url(&url, &s.config().search.url)) {",
+  "find": "let _serving = Serving::start(tag);\n                    // Reject dangerous explicit schemes before `resolve_url`.\n                    let nav_url = match agent_policy::resolve_agent_url_normalized(&url, &s.config().search.url) {",
+  "replace": "let _serving = Serving::start(tag);\n                    // Reject dangerous explicit schemes before `resolve_url`.\n                    let nav_url = match Ok::<String, &str>(resolve_url(&url, &s.config().search.url)) {",
   "why": "goto takes an agent to any address"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "!matches!(self, Stage::HeldEgress { .. }) || matches!(req, IpcRequest::Click { .. })",
+  "replace": "!matches!(self, Stage::HeldEgress { .. })",
+  "why": "a link the person did not let out does not count as a read"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "OriginDrift::Unchanged => {}\n            OriginDrift::Rehold { hold, new_pin } => return",
+  "replace": "OriginDrift::Unchanged | OriginDrift::Rehold { .. } if true => {}\n            OriginDrift::Unchanged => {}\n            OriginDrift::Rehold { hold, new_pin } => return",
+  "why": "text let out to one site is typed into another the tab went to meanwhile"
  }
 ]

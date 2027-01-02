@@ -13,43 +13,43 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/core/src/agent_policy.rs:133  edit: allows_envelope admits non-AsAgent IPC requests in release builds. exit 101
-  killed    crates/core/src/agent_policy.rs:141  edit: unwrap_agent_request drops caller timeout override. exit 101
-  killed    crates/core/src/agent_policy.rs:191  edit: authorize bypasses tab scope check for agent tokens. exit 101
-  killed    crates/core/src/agent_policy.rs:203  edit: G3 bar-task raw Press refusal is bypassed. exit 101
-  killed    crates/core/src/agent_policy.rs:211  edit: check_tab_limit off-by-one allows 101 tabs in a run. exit 101
-  killed    crates/core/src/agent_policy.rs:298  edit: G1 non-http authority schemes (chrome://, file://, ftp://) slip past has_forbidden_agent_scheme. exit 101
-  killed    crates/core/src/agent_policy.rs:306  edit: G1 non-blank about: schemes (about:srcdoc) slip past has_forbidden_agent_scheme. exit 101
-  killed    crates/core/src/agent_policy.rs:308  edit: G1 non-authority dangerous schemes (javascript:, data:, blob:) slip past has_forbidden_agent_scheme. exit 101
-  killed    crates/core/src/agent_policy.rs:249  edit: G2 raw IPC Eval is excluded from is_agent_read egress tainting. exit 101
-  killed    crates/core/src/agent_policy.rs:359  edit: G2 PageRequest::Eval is excluded from is_page_request_read completion re-tainting. exit 101
-  killed    crates/core/src/agent_policy.rs:385  edit: should_retaint_on_read_complete never triggers on mid-read origin navigation. exit 101
-  killed    crates/core/src/agent_policy.rs:397  edit: M4 unread pre-existing tab URLs are not redacted to origin. exit 101
-  killed    crates/core/src/agent_policy.rs:582  edit: BeforeClickDispatch allows same-origin URL drift before mouse dispatch. exit 101
-  killed    crates/core/src/agent_policy.rs:579  edit: BeforeClickDispatch allows cross-origin drift before mouse dispatch. exit 101
-  killed    crates/core/src/agent_policy.rs:596  edit: G4 BeforeSubmitEnter sends Enter after cross-origin navigation. exit 101
-  killed    crates/core/src/agent_policy.rs:680  edit: G5 decide_weigh ignores disconnected caller and still proceeds. exit 101
-  killed    crates/core/src/agent_policy.rs:736  edit: risky-to-harmless target mutation after approval proceeds instead of failing closed. exit 101
-  killed    crates/core/src/agent_policy.rs:524  edit: a link yes survives a newly sensitive read. exit 101
-  killed    crates/core/src/agent_policy.rs:525  edit: a link yes is never honoured, so a risky link asks for ever. exit 101
-  killed    crates/core/src/agent_policy.rs:204  edit: a bar task runs its own script past every gate. exit 101
-  killed    crates/core/src/agent_policy.rs:371  edit: a typed field's value reaches the agent without counting as a read. exit 101
-  killed    crates/core/src/agent_policy.rs:458  edit: a navigation already under way to another origin is ignored. exit 101
-  killed    crates/core/src/agent_policy.rs:731  edit: a link hold drops a typing's origin pin. exit 101
-  killed    crates/core/src/agent_policy.rs:746  edit: a long host is cut from the right in the press question, hiding who owns the site. exit 101
-  killed    crates/core/src/agent_policy.rs:373  edit: a scroll to a selector tells what is on the page without counting as a read. exit 101
-  killed    crates/core/src/agent_policy.rs:487  edit: a move from http to https on one host names it twice. exit 101
-  killed    crates/core/src/agent_policy.rs:589  edit: an approved message is typed into another page of the same site. exit 101
-  killed    crates/core/src/agent_policy.rs:599  edit: Enter sends an approved message on another page of the same site. exit 101
-  killed    crates/core/src/agent_policy.rs:440  edit: an approved press goes ahead while the tab is on its way to another page of the site. exit 101
-  killed    crates/core/src/agent_policy.rs:634  edit: the page's own word for its address is not looked at. exit 101
-  killed    crates/core/src/agent_policy.rs:611  edit: an approved message is refused for ever on a link to highlighted text. exit 101
-  killed    crates/core/src/agent_policy.rs:232  edit: a scroll moves the button from under the mouse of a click under way. exit 101
-  killed    crates/core/src/agent_policy.rs:685  edit: a press weighed as harmless lands on the next page of the site, still on its way. exit 101
-  killed    crates/core/src/agent_policy.rs:242  edit: a snapshot renumbers the elements under an approved press. exit 101
-  killed    crates/core/src/agent_policy.rs:234  edit: a picture of the whole page lays it out anew under a click. exit 101
-  killed    crates/core/src/agent_policy.rs:428  edit: typing nobody was asked about stops when a site changes its address. exit 101
-  killed    crates/core/src/agent_policy.rs:743  edit: a yes is forgotten once the press goes ahead. exit 101
-  killed    crates/core/src/agent_policy.rs:705  edit: no press is ever made on a page whose address ends in .pdf. exit 101
-  killed    crates/core/src/agent_policy.rs:705  edit: what another page said of a press counts for the one that came after it. exit 101
-  killed    crates/core/src/agent_policy.rs:434  edit: the page's scripts are told another spelling of its address than its own. exit 101
+  killed    crates/core/src/agent_policy.rs:111  edit: allows_envelope admits non-AsAgent IPC requests in release builds. exit 101
+  killed    crates/core/src/agent_policy.rs:119  edit: unwrap_agent_request drops caller timeout override. exit 101
+  killed    crates/core/src/agent_policy.rs:169  edit: authorize bypasses tab scope check for agent tokens. exit 101
+  killed    crates/core/src/agent_policy.rs:180  edit: G3 bar-task raw Press refusal is bypassed. exit 101
+  killed    crates/core/src/agent_policy.rs:188  edit: check_tab_limit off-by-one allows 101 tabs in a run. exit 101
+  killed    crates/core/src/agent_policy.rs:275  edit: G1 non-http authority schemes (chrome://, file://, ftp://) slip past has_forbidden_agent_scheme. exit 101
+  killed    crates/core/src/agent_policy.rs:283  edit: G1 non-blank about: schemes (about:srcdoc) slip past has_forbidden_agent_scheme. exit 101
+  killed    crates/core/src/agent_policy.rs:285  edit: G1 non-authority dangerous schemes (javascript:, data:, blob:) slip past has_forbidden_agent_scheme. exit 101
+  killed    crates/core/src/agent_policy.rs:226  edit: G2 raw IPC Eval is excluded from is_agent_read egress tainting. exit 101
+  killed    crates/core/src/agent_policy.rs:335  edit: G2 PageRequest::Eval is excluded from is_page_request_read completion re-tainting. exit 101
+  killed    crates/core/src/agent_policy.rs:361  edit: should_retaint_on_read_complete never triggers on mid-read origin navigation. exit 101
+  killed    crates/core/src/agent_policy.rs:373  edit: M4 unread pre-existing tab URLs are not redacted to origin. exit 101
+  killed    crates/core/src/agent_policy.rs:558  edit: BeforeClickDispatch allows same-origin URL drift before mouse dispatch. exit 101
+  killed    crates/core/src/agent_policy.rs:555  edit: BeforeClickDispatch allows cross-origin drift before mouse dispatch. exit 101
+  killed    crates/core/src/agent_policy.rs:572  edit: G4 BeforeSubmitEnter sends Enter after cross-origin navigation. exit 101
+  killed    crates/core/src/agent_policy.rs:656  edit: G5 decide_weigh ignores disconnected caller and still proceeds. exit 101
+  killed    crates/core/src/agent_policy.rs:712  edit: risky-to-harmless target mutation after approval proceeds instead of failing closed. exit 101
+  killed    crates/core/src/agent_policy.rs:500  edit: a link yes survives a newly sensitive read. exit 101
+  killed    crates/core/src/agent_policy.rs:501  edit: a link yes is never honoured, so a risky link asks for ever. exit 101
+  killed    crates/core/src/agent_policy.rs:181  edit: a bar task runs its own script past every gate. exit 101
+  killed    crates/core/src/agent_policy.rs:347  edit: a typed field's value reaches the agent without counting as a read. exit 101
+  killed    crates/core/src/agent_policy.rs:434  edit: a navigation already under way to another origin is ignored. exit 101
+  killed    crates/core/src/agent_policy.rs:707  edit: a link hold drops a typing's origin pin. exit 101
+  killed    crates/core/src/agent_policy.rs:722  edit: a long host is cut from the right in the press question, hiding who owns the site. exit 101
+  killed    crates/core/src/agent_policy.rs:349  edit: a scroll to a selector tells what is on the page without counting as a read. exit 101
+  killed    crates/core/src/agent_policy.rs:463  edit: a move from http to https on one host names it twice. exit 101
+  killed    crates/core/src/agent_policy.rs:565  edit: an approved message is typed into another page of the same site. exit 101
+  killed    crates/core/src/agent_policy.rs:575  edit: Enter sends an approved message on another page of the same site. exit 101
+  killed    crates/core/src/agent_policy.rs:416  edit: an approved press goes ahead while the tab is on its way to another page of the site. exit 101
+  killed    crates/core/src/agent_policy.rs:610  edit: the page's own word for its address is not looked at. exit 101
+  killed    crates/core/src/agent_policy.rs:587  edit: an approved message is refused for ever on a link to highlighted text. exit 101
+  killed    crates/core/src/agent_policy.rs:209  edit: a scroll moves the button from under the mouse of a click under way. exit 101
+  killed    crates/core/src/agent_policy.rs:661  edit: a press weighed as harmless lands on the next page of the site, still on its way. exit 101
+  killed    crates/core/src/agent_policy.rs:219  edit: a snapshot renumbers the elements under an approved press. exit 101
+  killed    crates/core/src/agent_policy.rs:211  edit: a picture of the whole page lays it out anew under a click. exit 101
+  killed    crates/core/src/agent_policy.rs:404  edit: typing nobody was asked about stops when a site changes its address. exit 101
+  killed    crates/core/src/agent_policy.rs:719  edit: a yes is forgotten once the press goes ahead. exit 101
+  killed    crates/core/src/agent_policy.rs:681  edit: no press is ever made on a page whose address ends in .pdf. exit 101
+  killed    crates/core/src/agent_policy.rs:681  edit: what another page said of a press counts for the one that came after it. exit 101
+  killed    crates/core/src/agent_policy.rs:410  edit: the page's scripts are told another spelling of its address than its own. exit 101

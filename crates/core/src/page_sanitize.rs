@@ -291,7 +291,7 @@ mod tests {
             prop_assert_eq!(inline_again, inline);
             prop_assert_eq!(inline_stats.total(), 0);
 
-            // Nonce format & fixed-point neutralization (G6): even split/nested nonces cannot reassemble.
+            // Nonce format & fixed-point neutralization: even split/nested nonces cannot reassemble.
             let nonce = format_nonce(bytes);
             prop_assert_eq!(nonce.len(), 16);
             prop_assert!(nonce.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
@@ -303,7 +303,7 @@ mod tests {
 
     #[test]
     fn nested_split_nonces_and_extended_invisible_chars_are_stripped_while_keeping_fe0f_and_braille() {
-        // G6 closed: fixed-point loop prevents nested/split nonces (arbitrary nesting depth) from reassembling.
+        // The fixed-point loop prevents nested/split nonces (arbitrary nesting depth) from reassembling.
         let nonce = "deadbeef01234567";
         let nested1 = format!("{}{nonce}{}", &nonce[..8], &nonce[8..]);
         assert!(!neutralize_nonce(&nested1, nonce).contains(nonce));
@@ -313,7 +313,7 @@ mod tests {
         assert!(!clean2.contains(nonce));
         assert_eq!(clean2, "before--after");
 
-        // G7 closed: unlisted fillers, variation selectors (excluding U+FE0F), and Cf format controls are stripped.
+        // Unlisted fillers, variation selectors (excluding U+FE0F), and Cf format controls are stripped.
         for ch in [
             '\u{3164}',
             '\u{ffa0}',
@@ -329,8 +329,8 @@ mod tests {
         ] {
             let s = format!("a{ch}b");
             let (clean, stats) = sanitize_text(&s);
-            assert_eq!(clean, "ab", "G7: U+{:04X} must be stripped", ch as u32);
-            assert_eq!(stats.invisible, 1, "G7: U+{:04X} counted as invisible", ch as u32);
+            assert_eq!(clean, "ab", "U+{:04X} must be stripped", ch as u32);
+            assert_eq!(stats.invisible, 1, "U+{:04X} counted as invisible", ch as u32);
             assert_eq!(stats.total(), 1);
         }
 

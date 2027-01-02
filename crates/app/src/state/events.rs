@@ -1,4 +1,5 @@
 use super::*;
+use lointain_core::page_op::OpEvent;
 
 impl State {
     // ---- engine events ----------------------------------------------------------------------
@@ -152,7 +153,7 @@ impl State {
                 if let Some(t) = self.b.tab_mut(id) {
                     t.loading = loading;
                 }
-                crate::ipc::on_loading(self, id, loading);
+                crate::ipc::on_page_event(self, OpEvent::Loading { tab: id.0, loading });
                 if unchanged {
                     return false;
                 }
@@ -422,7 +423,7 @@ impl State {
                     }
                     self.pages.set_recovery(id, next);
                 }
-                crate::ipc::on_crashed(self, id);
+                crate::ipc::on_page_event(self, OpEvent::Crashed { tab: id.0 });
             }
             E::CrashedDetail { tab, status, code, error } => {
                 let Some(id) = self.live_page(tab) else { return false };
@@ -475,7 +476,7 @@ impl State {
                     next.details_open = prev.details_open;
                 }
                 self.pages.set_recovery(id, next);
-                crate::ipc::on_load_failed(self, id, &err_label);
+                crate::ipc::on_page_event(self, OpEvent::LoadFailed { tab: id.0, url: &err_label });
                 self.dirty = true;
             }
             E::LoadFailedDetail { tab, url, code, error } => {
@@ -483,7 +484,7 @@ impl State {
                 if self.is_stale_load_failure(id, &url) {
                     return false;
                 }
-                crate::ipc::on_load_failed_detail(self, id, &url, code, &error);
+                crate::ipc::on_page_event(self, OpEvent::LoadFailedDetail { tab: id.0, url: &url, error: &error });
                 if let Some(rec) = self.pages.recovery_mut(id) {
                     return rec.apply_load_detail(&url, code, &error);
                 }
