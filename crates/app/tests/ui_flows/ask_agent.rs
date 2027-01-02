@@ -350,8 +350,8 @@ fn a_page_takes_the_keys_from_the_card_by_a_press_and_never_by_loading() {
     option_return(&mut rt);
     type_text(&mut rt, "with");
     let focused = |rt: &mut Runtime<State>, pressed_ago| {
-        replay.borrow_mut().world = World { key_page: Some(page.0), pressed_ago, ..World::default() };
-        replay.borrow_mut().deliver(Event::PageFocused(page.0));
+        replay.borrow_mut().world = World { key_page: Some(page.into()), pressed_ago, ..World::default() };
+        replay.borrow_mut().deliver(Event::PageFocused(page.into()));
         frames(rt, 3);
     };
     focused(&mut rt, None);
@@ -378,7 +378,7 @@ fn a_page_takes_the_keys_from_the_card_by_a_press_and_never_by_loading() {
     // From the card, they go back to it.
     option_return(&mut rt);
     press(&mut rt, Key::Escape);
-    assert_eq!(replay.borrow().sent.last(), Some(&Command::FocusPage(page.0)));
+    assert_eq!(replay.borrow().sent.last(), Some(&Command::FocusPage(page.into())));
 }
 
 /// The bar opens over the card and leaves it as it was.
@@ -632,7 +632,7 @@ fn a_press_on_it_is_let_finish_before_the_keys_go_back() {
         rt.state.engine = engine;
         // As live: its keys are its own window's.
         rt.state.bar_inline = false;
-        let asked = || replay.borrow().sent.iter().filter(|c| **c == Command::FocusPage(page.0)).count();
+        let asked = || replay.borrow().sent.iter().filter(|c| **c == Command::FocusPage(page.into())).count();
         replay.borrow_mut().world = World { button_held: true, ..World::default() };
         rt.update(|s, tx| lointain::agent_pill::on_focus(s, true, tx));
         frames(&mut rt, 60);

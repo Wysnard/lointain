@@ -1,14 +1,14 @@
 # made by 100x verify mutate
 # command: cargo test -q -p lointain-engine --lib -- the_app_class_answers only_a_closed_tab
-# defect: crates/engine/src/handlers.rs:118 edit: an open tab's page is left without asking
+# defect: crates/engine/src/handlers.rs:128 edit: an open tab's page is left without asking
 # exit: 101
-# digest: dff650275f2ef4c8
-FAIL  leave-site-dialogs. a planted defect made the check fail at crates/engine/src/handlers.rs:118: edit: an open tab's page is left without asking (exit 101)
+# digest: 73e820e2d3f11e90
+FAIL  leave-site-dialogs. a planted defect made the check fail at crates/engine/src/handlers.rs:128: edit: an open tab's page is left without asking (exit 101)
 warning: unused variable: `page_kept`
-   --> crates/engine/src/handlers.rs:117:30
+   --> crates/engine/src/handlers.rs:123:31
     |
-117 | fn leaving_page(key: TabKey, page_kept: bool) -> bool {
-    |                              ^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_page_kept`
+123 | fn leaving_page(key: PageKey, page_kept: bool) -> bool {
+    |                               ^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_page_kept`
     |
     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
 
@@ -20,7 +20,7 @@ failures:
 
 ---- handlers::unload_tests::only_a_closed_tab_s_leave_site_is_answered_without_asking stdout ----
 
-thread 'handlers::unload_tests::only_a_closed_tab_s_leave_site_is_answered_without_asking' (4566532) panicked at crates/engine/src/handlers.rs:128:9:
+thread 'handlers::unload_tests::only_a_closed_tab_s_leave_site_is_answered_without_asking' (59638334) panicked at crates/engine/src/handlers.rs:140:9:
 an open tab's page asks the person
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -28,6 +28,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     handlers::unload_tests::only_a_closed_tab_s_leave_site_is_answered_without_asking
 
-test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 100 filtered out; finished in 0.23s
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 121 filtered out; finished in 0.01s
 
 error: test failed, to rerun pass `-p lointain-engine --lib`

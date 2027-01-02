@@ -32,7 +32,7 @@ pub(crate) fn ask(s: &mut State) {
     let id = crate::ipc::next_cdp_id();
     s.page_ground.asked = Some((id, t));
     let params = serde_json::json!({ "expression": COLOUR_JS, "returnByValue": true }).to_string();
-    s.engine.send(Command::Cdp { id, tab: t.0, method: "Runtime.evaluate".into(), params });
+    s.engine.send(Command::Cdp { id, tab: t.into(), method: "Runtime.evaluate".into(), params });
 }
 
 /// The page's answer. None when it is not one to this; true when it is to be drawn now.
@@ -87,7 +87,7 @@ mod tests {
         s.sidebar = false;
         s.step_sidebar(1.0, false);
         assert!(view(&s, &l, place).is_some(), "painted before the page has answered");
-        let id = replay.borrow().sent.iter().find_map(|c| if let Command::Cdp { id, tab, .. } = c { (*tab == a.0).then_some(*id) } else { None }).expect("the page is asked");
+        let id = replay.borrow().sent.iter().find_map(|c| if let Command::Cdp { id, tab, .. } = c { (*tab == a.into()).then_some(*id) } else { None }).expect("the page is asked");
         assert_eq!(on_cdp_result(&mut s, id + 1, true, "{}"), None, "another's answer");
         assert_eq!(on_cdp_result(&mut s, id, true, r#"{"result":{"value":[13,17,23]}}"#), Some(true));
         assert_eq!(s.page_ground.known.as_ref().unwrap().2, Color::srgb(0x0D1117));

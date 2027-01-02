@@ -1487,7 +1487,7 @@ mod agent_place_tests {
         let mut tx = rune::Tx::default();
 
         // 1. First delivery writes to disk and redraws.
-        assert!(s.on_engine(lointain_engine::Event::FaviconRgba(t1.0, 4, 4, rgba1.clone()), &mut tx));
+        assert!(s.on_engine(lointain_engine::Event::FaviconRgba(t1.into(), 4, 4, rgba1.clone()), &mut tx));
         s.saver.as_ref().unwrap().flush();
         let icon_path = dir.join("favicons/icons.example.rgba");
         assert!(icon_path.exists(), "first favicon must be written");
@@ -1496,15 +1496,15 @@ mod agent_place_tests {
         std::fs::remove_file(&icon_path).unwrap();
 
         // 2. Identical delivery on same tab: skips disk write AND skips redraw (returns false).
-        assert!(!s.on_engine(lointain_engine::Event::FaviconRgba(t1.0, 4, 4, rgba1.clone()), &mut tx));
+        assert!(!s.on_engine(lointain_engine::Event::FaviconRgba(t1.into(), 4, 4, rgba1.clone()), &mut tx));
         // 3. Identical delivery on a second tab of the same host: still skips disk write, but returns true so tab 2 draws it.
-        assert!(s.on_engine(lointain_engine::Event::FaviconRgba(t2.0, 4, 4, rgba1.clone()), &mut tx));
+        assert!(s.on_engine(lointain_engine::Event::FaviconRgba(t2.into(), 4, 4, rgba1.clone()), &mut tx));
         s.saver.as_ref().unwrap().flush();
         assert!(!icon_path.exists(), "unchanged favicon must not rewrite disk");
         assert!(s.favicons.contains_key(&t2));
 
         // 4. Changed pixels for the same host: writes updated icon to disk.
-        assert!(s.on_engine(lointain_engine::Event::FaviconRgba(t1.0, 4, 4, rgba2.clone()), &mut tx));
+        assert!(s.on_engine(lointain_engine::Event::FaviconRgba(t1.into(), 4, 4, rgba2.clone()), &mut tx));
         s.saver.as_ref().unwrap().flush();
         assert!(icon_path.exists(), "changed favicon must be written");
         assert_eq!(load_icons(&dir)["icons.example"].to_rgba().unwrap().2, rgba2);

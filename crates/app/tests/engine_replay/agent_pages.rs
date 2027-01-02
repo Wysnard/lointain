@@ -6,6 +6,8 @@
 //! person's yes, since what the page says of its button decides (`ipc.rs`, `Weigh` and `Held`;
 //! which words count: `lointain_core::agent_risk`).
 
+use lointain_core::HeldPage;
+use lointain_engine::tab_page;
 use std::cell::RefCell;
 
 use lointain::ipc;
@@ -33,7 +35,7 @@ fn as_run(rt: &mut Runtime<State>, token: &RunToken, cmd: FolderCmd) -> serde_js
 /// The list the engine was last given.
 fn told(replay: &RefCell<Replay>) -> Vec<u64> {
     let r = replay.borrow();
-    r.host.iter().rev().find_map(|h| if let Host::RunTabs(t) = h { Some(t.clone()) } else { None }).unwrap_or_default()
+    r.host.iter().rev().find_map(|h| if let Host::RunTabs(t) = h { Some(t.iter().filter_map(|k| k.tab()).map(|id| id.0).collect()) } else { None }).unwrap_or_default()
 }
 
 #[test]
@@ -54,8 +56,18 @@ fn a_run_s_pages_and_the_ones_they_open_save_nothing_until_the_person_looks_afte
     let opened = as_run(&mut rt, &token, FolderCmd::Open { url: "https://ferries.example/".into() })["id"].as_u64().unwrap();
     assert_eq!(told(&replay), [opened], "before its page loads");
 
+    // The number of the engine's extension manager page, asked for as a tab: an agent is refused,
+    // and for anyone else the model holds no such tab. Neither reaches the engine.
+    let read = IpcRequest::Text { tab: Some(18_446_744_073_709_551_611), selector: None };
+    let before = replay.borrow().sent.len();
+    let resp = ask(&mut rt, IpcRequest::AsAgent { token: token.clone(), req: Box::new(read.clone()) });
+    assert_eq!(resp.error.as_deref(), Some(lointain_core::agent_run::REFUSED));
+    let resp = ask(&mut rt, read);
+    assert_eq!(resp.error.as_deref(), Some("tab 18446744073709551611 not found"));
+    assert_eq!(replay.borrow().sent.len(), before);
+
     // Its page opens a tab: the run's too.
-    replay.borrow_mut().deliver(Event::OpenTab { from: opened, url: "https://ferries.example/sunday".into(), foreground: true, private: false });
+    replay.borrow_mut().deliver(Event::OpenTab { from: tab_page(opened), url: "https://ferries.example/sunday".into(), foreground: true, private: false });
     settle(&mut rt);
     let listed = told(&replay);
     assert_eq!(listed.len(), 2, "{listed:?}");
@@ -63,8 +75,8 @@ fn a_run_s_pages_and_the_ones_they_open_save_nothing_until_the_person_looks_afte
     assert_eq!(rt.state.b.current().active, Some(mine), "the person keeps their tab");
 
     // A refused download is the run's to hear of, once; one of the person's tabs is not.
-    replay.borrow_mut().deliver(Event::DownloadRefused { tab: opened });
-    replay.borrow_mut().deliver(Event::DownloadRefused { tab: mine.0 });
+    replay.borrow_mut().deliver(Event::DownloadRefused { tab: tab_page(opened) });
+    replay.borrow_mut().deliver(Event::DownloadRefused { tab: mine.into() });
     settle(&mut rt);
     let refused = |v: &serde_json::Value| v["tabs"].as_array().unwrap().iter().filter(|t| t["download_refused"] == true).map(|t| t["id"].as_u64().unwrap()).collect::<Vec<_>>();
     assert_eq!(refused(&as_run(&mut rt, &token, FolderCmd::Tabs)), [opened]);
@@ -139,7 +151,7 @@ impl Task {
     fn page_says(&mut self, value: serde_json::Value) {
         let id = self.scripts().last().expect("a script").0;
         let result = serde_json::json!({ "result": { "type": "object", "value": value } }).to_string();
-        self.replay.borrow_mut().deliver(Event::CdpResult { id, tab: self.tab, ok: true, result });
+        self.replay.borrow_mut().deliver(Event::CdpResult { id, tab: tab_page(self.tab), ok: true, result });
         settle(&mut self.rt);
     }
 
@@ -420,7 +432,7 @@ impl Task {
             .iter()
             .rev()
             .find_map(|c| match c {
-                Command::HasSessionCookies { tab: t, url, req, .. } if *t == tab => Some((*req, url.clone())),
+                Command::HasSessionCookies { tab: t, url, req, .. } if *t == tab_page(tab) => Some((*req, url.clone())),
                 _ => None,
             })
             .expect("HasSessionCookies command sent");
@@ -569,7 +581,7 @@ fn weighing_errors_and_parse_failures_fail_closed_never_pressing() {
     let mut t = task();
     let rx = t.press();
     let id = t.scripts().last().unwrap().0;
-    t.replay.borrow_mut().deliver(Event::CdpResult { id, tab: t.tab, ok: false, result: "target crashed".into() });
+    t.replay.borrow_mut().deliver(Event::CdpResult { id, tab: tab_page(t.tab), ok: false, result: "target crashed".into() });
     settle(&mut t.rt);
     assert!(!t.pressed(), "must never fail open on CDP error");
     let resp = rx.try_recv().unwrap();
@@ -605,7 +617,7 @@ fn weighing_errors_and_parse_failures_fail_closed_never_pressing() {
     let reverify_id = t.scripts().last().unwrap().0;
     t.replay.borrow_mut().deliver(Event::CdpResult {
         id: reverify_id,
-        tab: t.tab,
+        tab: tab_page(t.tab),
         ok: true,
         result: serde_json::json!({ "exceptionDetails": { "text": "ReferenceError: boom" } }).to_string(),
     });
@@ -619,7 +631,7 @@ fn weighing_errors_and_parse_failures_fail_closed_never_pressing() {
 /// undoing the close promotes the held page back and re-syncs `Host::RunTabs` on the next poll.
 #[test]
 fn closing_and_undoing_an_agent_run_tab_resyncs_run_tabs() {
-    use lointain_engine::HELD_BASE;
+    use lointain_engine::PageKey;
     let (mut rt, replay) = app(vec![lointain_engine::seam::Step::Got(Event::Ready)]);
     settle(&mut rt);
 
@@ -639,9 +651,9 @@ fn closing_and_undoing_an_agent_run_tab_resyncs_run_tabs() {
     rt.update(|s, _| s.close(TabId(agent_tab)));
     settle(&mut rt);
     let sent = replay.borrow().sent[sent_before..].to_vec();
-    assert!(sent.contains(&Command::HoldTab { tab: agent_tab, hold: HELD_BASE + 1, req: 1 }), "closed live run tab is held: {sent:?}");
-    replay.borrow_mut().deliver(Event::BusyReason { tab: HELD_BASE + 1, req: 1, why: "typing".into() });
-    replay.borrow_mut().deliver(Event::Busy { tab: HELD_BASE + 1, req: 1, busy: true });
+    assert!(sent.contains(&Command::HoldTab { tab: tab_page(agent_tab), hold: PageKey::Held(HeldPage(1)), req: 1 }), "closed live run tab is held: {sent:?}");
+    replay.borrow_mut().deliver(Event::BusyReason { tab: PageKey::Held(HeldPage(1)), req: 1, why: "typing".into() });
+    replay.borrow_mut().deliver(Event::Busy { tab: PageKey::Held(HeldPage(1)), req: 1, busy: true });
     settle(&mut rt);
     assert_eq!(told(&replay), Vec::<u64>::new(), "held run tab leaves Host::RunTabs");
 
@@ -651,6 +663,6 @@ fn closing_and_undoing_an_agent_run_tab_resyncs_run_tabs() {
     rt.update(|s, _| s.undo_move());
     settle(&mut rt);
     let sent = replay.borrow().sent[sent_before..].to_vec();
-    assert!(sent.contains(&Command::PromoteTab { from: HELD_BASE + 1, to: agent_tab }), "Undo promotes held run page back: {sent:?}");
+    assert!(sent.contains(&Command::PromoteTab { from: PageKey::Held(HeldPage(1)), to: tab_page(agent_tab) }), "Undo promotes held run page back: {sent:?}");
     assert_eq!(told(&replay), [agent_tab], "Undo restores tab into Host::RunTabs while run is active");
 }

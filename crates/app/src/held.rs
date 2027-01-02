@@ -23,8 +23,8 @@
 //! camera, the microphone and the connection from one page and leave the rest of it alive. Nor is
 //! a page that only plays sound or video kept, and text inside another site's frame is not seen.
 
-use lointain_core::{ArchiveId, JarId, Tab, TabId};
-use lointain_engine::{Command, Event, HELD_BASE, TabKey};
+use lointain_core::{ArchiveId, HeldPage, JarId, Tab, TabId};
+use lointain_engine::{Command, Event, PageKey};
 
 use crate::page_lifecycle::RestoredPage;
 use crate::state::{Nav, State};
@@ -43,8 +43,7 @@ const ANSWER_GRACE: f64 = 5.0;
 
 /// One closed tab's page, waiting for its tab to come back.
 pub struct Held {
-    /// The page's key at Chromium.
-    key: TabKey,
+    key: HeldPage,
     /// The tab it was closed from, and its place among the pages closed with it: a folder or a
     /// Space comes back with new tab ids, in the same order.
     pub tab: TabId,
@@ -76,7 +75,7 @@ pub struct Held {
 }
 
 impl Held {
-    pub(crate) fn key(&self) -> TabKey {
+    pub(crate) fn key(&self) -> HeldPage {
         self.key
     }
 
@@ -89,7 +88,7 @@ impl Held {
 impl From<Held> for RestoredPage {
     fn from(h: Held) -> Self {
         Self {
-            from: h.key,
+            from: h.key.into(),
             page: crate::pages::LivePage::restored(h.jar, h.nav, h.secure, h.zoom),
             url: h.url,
             title: h.title,
@@ -172,7 +171,7 @@ impl HeldPages {
         }
     }
 
-    fn take(&mut self, key: Option<TabKey>) -> Option<Held> {
+    fn take(&mut self, key: Option<HeldPage>) -> Option<Held> {
         let i = self.pages.iter().position(|h| Some(h.key) == key)?;
         Some(self.pages.remove(i))
     }
@@ -180,7 +179,7 @@ impl HeldPages {
 
 /// The page an event is about, when it says something a kept page's record follows (or must keep
 /// away from the tabs).
-fn page_of(e: &Event) -> Option<TabKey> {
+fn page_of(e: &Event) -> Option<PageKey> {
     use Event as E;
     match e {
         E::Url(k, _) | E::Title(k, _) | E::Favicon(k, _) | E::FaviconRgba(k, ..) | E::PageFocused(k) => Some(*k),
@@ -197,12 +196,12 @@ impl State {
     /// says whether it holds anything. `slot`: its place among the pages closed together. Returns
     /// the kept page's key, for whatever can bring the tab back. Call before what the app knows of
     /// the tab is forgotten.
-    pub(crate) fn hold_or_close(&mut self, before: &Tab, slot: usize) -> Option<TabKey> {
+    pub(crate) fn hold_or_close(&mut self, before: &Tab, slot: usize) -> Option<HeldPage> {
         let page = self.detach_for_hold(before)?;
         let id = before.id;
         self.held.seq += 1;
-        let key = HELD_BASE + self.held.seq;
-        self.engine.send(Command::HoldTab { tab: id.0, hold: key, req: self.held.seq });
+        let key = HeldPage(self.held.seq);
+        self.engine.send(Command::HoldTab { tab: id.into(), hold: key.into(), req: self.held.seq });
         self.held.pages.push(Held {
             key,
             tab: id,
@@ -230,7 +229,7 @@ impl State {
     /// Lets a kept page go, and what named it know: a link still in the sidebar has nothing left
     /// to bring back.
     fn let_held_go(&mut self, h: Held) {
-        self.engine.send(Command::CloseTab(h.key));
+        self.engine.send(Command::CloseTab(h.key.into()));
         self.closed.retain_mut(|c| {
             if c.page == Some(h.key) {
                 c.page = None;
@@ -259,7 +258,7 @@ impl State {
     }
 
     /// Lets one kept page go.
-    pub(crate) fn release_held_page(&mut self, key: Option<TabKey>) {
+    pub(crate) fn release_held_page(&mut self, key: Option<HeldPage>) {
         self.release_held_if(|h| Some(h.key) == key);
     }
 
@@ -293,7 +292,7 @@ impl State {
         let undo = self.toast.offers_undo() && self.can_undo_move();
         let offer = self.held.offer;
         let age = |h: &Held| clock - h.since.unwrap_or(clock);
-        let mut go: Vec<TabKey> = vec![];
+        let mut go: Vec<HeldPage> = vec![];
         let mut kept = 0;
         for h in self.held.pages.iter().rev() {
             if undo && h.offer == offer {
@@ -371,12 +370,12 @@ impl State {
     }
 
     /// The kept page `key` is the one the tab about to reopen takes over.
-    pub(crate) fn reopen_with(&mut self, key: Option<TabKey>) {
+    pub(crate) fn reopen_with(&mut self, key: Option<HeldPage>) {
         self.held.reopening = self.held.take(key);
     }
 
     /// Gives kept link `id`, still in the sidebar, its page `key` back.
-    pub(crate) fn give_link_its_page(&mut self, id: TabId, key: Option<TabKey>) {
+    pub(crate) fn give_link_its_page(&mut self, id: TabId, key: Option<HeldPage>) {
         let Some(h) = self.held.take(key) else { return };
         self.set_newer_page_aside(id);
         let _ = self.b.restore_kept_tab_open(id, h.url.clone(), h.title.clone());
@@ -411,7 +410,7 @@ impl State {
 
     /// News of a kept page. True when `e` was one's: no tab of the sidebar is concerned.
     pub(crate) fn on_held_event(&mut self, e: &Event) -> bool {
-        let Some(key) = page_of(e).filter(|k| lointain_engine::is_held_key(*k)) else { return false };
+        let Some(PageKey::Held(key)) = page_of(e) else { return false };
         // A page let go already still reports its end.
         let Some(i) = self.held.pages.iter().position(|h| h.key == key) else { return true };
         let h = &mut self.held.pages[i];

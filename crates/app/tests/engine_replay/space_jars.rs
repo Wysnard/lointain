@@ -1,3 +1,6 @@
+use lointain_core::TabId;
+use lointain_engine::PageKey;
+use lointain_engine::tab_page;
 use super::*;
 
 // ---- each space's cookie jar (jars.rs) -----------------------------------------------------
@@ -14,7 +17,7 @@ fn in_work(s: &mut State) {
 
 /// Work's page on screen, made at Ready in Work's jar (1).
 fn started_in_work() -> Vec<Step> {
-    vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None)), Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 1 })]
+    vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None)), Step::Sent(Command::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 1 })]
 }
 
 /// "Reset this Space's logins and site data" from the bar asks first. Reset gives Work a new,
@@ -25,12 +28,12 @@ fn resetting_a_space_reopens_its_page_in_a_fresh_jar() {
     let home = format!("http://{HOME}");
     let steps = with(started_in_work(), &[
         Command::ClosePopover,
-        Command::FocusPage(3),
+        Command::FocusPage(tab_page(3)),
         // The confirmation takes the keys from the page.
         Command::FocusUi,
-        Command::CloseTab(3),
-        Command::CreateTab { tab: 3, url: home.clone(), jar: 2 },
-        Command::FocusPage(3),
+        Command::CloseTab(tab_page(3)),
+        Command::CreateTab { tab: tab_page(3), url: home.clone(), jar: 2 },
+        Command::FocusPage(tab_page(3)),
         Command::DropJar(1),
     ]);
     let (mut rt, replay) = app_with(steps, World::default(), in_work);
@@ -43,7 +46,7 @@ fn resetting_a_space_reopens_its_page_in_a_fresh_jar() {
     click_label(&mut rt, "Reset Work");
     settle(&mut rt);
     // The page made again is a new, hidden window: it is put on screen, though its place is the same.
-    let shown: Vec<Host> = replay.borrow().host[hosts..].iter().filter(|h| matches!(h, Host::Show(Some(3), ..))).cloned().collect();
+    let shown: Vec<Host> = replay.borrow().host[hosts..].iter().filter(|h| matches!(h, Host::Show(Some(PageKey::Tab(TabId(3))), ..))).cloned().collect();
     assert_eq!(shown.len(), 1, "the new page is shown: {:?}", &replay.borrow().host[hosts..]);
     assert_eq!(rt.state.b.current().jar, lointain_core::JarId(2));
     assert_eq!(rt.state.b.spaces[0].jar, lointain_core::JarId::ORIGINAL, "Personal keeps its logins");
@@ -56,7 +59,7 @@ fn resetting_a_space_reopens_its_page_in_a_fresh_jar() {
 /// passwords and autofill go at the next start (`wipe_original`), and the dialog says so.
 #[test]
 fn resetting_the_original_profiles_space_empties_it_in_place() {
-    let steps = with(started(3, HOME), &[Command::ClosePopover, Command::FocusPage(3), Command::FocusUi, Command::DropJar(0), Command::Reload(3)]);
+    let steps = with(started(3, HOME), &[Command::ClosePopover, Command::FocusPage(tab_page(3)), Command::FocusUi, Command::DropJar(0), Command::Reload(tab_page(3))]);
     let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME]));
     settle(&mut rt);
     run_from_bar(&mut rt, "reset this space");
@@ -77,7 +80,7 @@ fn resetting_the_original_profiles_space_empties_it_in_place() {
 /// Cancel signs nothing out: no jar changes and Chromium hears only the keys going back.
 #[test]
 fn cancelling_the_sign_out_changes_nothing() {
-    let steps = with(started(3, HOME), &[Command::ClosePopover, Command::FocusPage(3), Command::FocusUi, Command::FocusPage(3)]);
+    let steps = with(started(3, HOME), &[Command::ClosePopover, Command::FocusPage(tab_page(3)), Command::FocusUi, Command::FocusPage(tab_page(3))]);
     let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME]));
     settle(&mut rt);
     run_from_bar(&mut rt, "reset this space");
@@ -113,17 +116,17 @@ fn deleting_an_archived_space_drops_its_jar() {
 /// as a tab in Work it keeps its live page.
 #[test]
 fn a_link_preview_opens_in_its_spaces_jar() {
-    let key = lointain_engine::LINK_PREVIEW_BASE;
+    let key = lointain_engine::PageKey::Preview(0);
     let next = format!("http://{NEXT}");
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
         // Work's page on screen, in Work's jar.
-        Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 1 }),
+        Step::Sent(Command::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 1 }),
         Step::Sent(Command::CreateTab { tab: key, url: next.clone(), jar: 1 }),
         Step::Sent(Command::FocusPage(key)),
-        Step::Sent(Command::PromoteTab { from: key, to: 4 }),
-        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::PromoteTab { from: key, to: tab_page(4) }),
+        Step::Sent(Command::FocusPage(tab_page(4))),
     ];
     let in_work = |s: &mut State| {
         let work = s.b.spaces[1].id;
@@ -132,7 +135,7 @@ fn a_link_preview_opens_in_its_spaces_jar() {
     };
     let (mut rt, replay) = app_with(steps, World::default(), in_work);
     settle(&mut rt);
-    deliver(&mut rt, &replay, Event::LinkPreview { from: 3, url: next, private: false });
+    deliver(&mut rt, &replay, Event::LinkPreview { from: tab_page(3), url: next, private: false });
     deliver(&mut rt, &replay, Event::Loading { tab: key, loading: false, back: false, forward: false, secure: true });
     assert_eq!(rt.state.link_preview.as_ref().map(|p| p.jar), Some(1));
     rt.update(|s, tx| {
@@ -148,22 +151,22 @@ fn a_link_preview_opens_in_its_spaces_jar() {
 /// promoted live: its page closes and the tab opens its address in the space's own jar.
 #[test]
 fn a_preview_promoted_into_another_jar_opens_afresh() {
-    let key = lointain_engine::LINK_PREVIEW_BASE;
+    let key = lointain_engine::PageKey::Preview(0);
     let next = format!("http://{NEXT}");
     let steps = with(started_in_work(), &[
         Command::CreateTab { tab: key, url: next.clone(), jar: 1 },
         Command::FocusPage(key),
-        Command::CloseTab(3),
-        Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 2 },
-        Command::FocusPage(3),
+        Command::CloseTab(tab_page(3)),
+        Command::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 2 },
+        Command::FocusPage(tab_page(3)),
         Command::DropJar(1),
         Command::CloseTab(key),
-        Command::CreateTab { tab: 4, url: next.clone(), jar: 2 },
-        Command::FocusPage(4),
+        Command::CreateTab { tab: tab_page(4), url: next.clone(), jar: 2 },
+        Command::FocusPage(tab_page(4)),
     ]);
     let (mut rt, replay) = app_with(steps, World::default(), in_work);
     settle(&mut rt);
-    deliver(&mut rt, &replay, Event::LinkPreview { from: 3, url: next, private: false });
+    deliver(&mut rt, &replay, Event::LinkPreview { from: tab_page(3), url: next, private: false });
     let work = rt.state.b.active_space;
     rt.update(move |s, _| {
         s.clear_space_logins(work);
@@ -184,17 +187,17 @@ fn a_folder_moved_to_another_space_shows_its_pages_in_that_spaces_jar() {
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
         // Personal's page on screen: tab 4, in the folder.
-        Step::Sent(Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }),
+        Step::Sent(Command::CreateTab { tab: tab_page(4), url: format!("http://{NEXT}"), jar: 0 }),
         // The folder leaves: its page from Personal's jar goes at once, and Personal shows tab 3.
         // It asks the page first: not busy, so it moves at once.
-        Step::Sent(Command::AskBusy { tab: 4, req: lointain::jars::MOVE_REQ_BASE + 1 }),
-        Step::Got(Event::Busy { tab: 4, req: lointain::jars::MOVE_REQ_BASE + 1, busy: false }),
-        Step::Sent(Command::CloseTab(4)),
-        Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
-        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::AskBusy { tab: tab_page(4), req: lointain::jars::MOVE_REQ_BASE + 1 }),
+        Step::Got(Event::Busy { tab: tab_page(4), req: lointain::jars::MOVE_REQ_BASE + 1, busy: false }),
+        Step::Sent(Command::CloseTab(tab_page(4))),
+        Step::Sent(Command::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }),
+        Step::Sent(Command::FocusPage(tab_page(3))),
         // Work shows tab 4: its page opens in Work's jar.
-        Step::Sent(Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 1 }),
-        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::CreateTab { tab: tab_page(4), url: format!("http://{NEXT}"), jar: 1 }),
+        Step::Sent(Command::FocusPage(tab_page(4))),
     ];
     let foldered = |s: &mut State| {
         session(&[HOME, NEXT])(s);
@@ -224,15 +227,15 @@ fn a_folder_moved_to_another_space_shows_its_pages_in_that_spaces_jar() {
 fn a_busy_page_asks_before_a_move_reloads_it() {
     let req = lointain::jars::MOVE_REQ_BASE + 1;
     for confirm in [false, true] {
-        let mut steps = with(started(5, THIRD), &[Command::ClosePopover, Command::FocusPage(5), Command::AskBusy { tab: 5, req }]);
-        steps.push(Step::Got(Event::BusyReason { tab: 5, req, why: "playing".into() }));
-        steps.push(Step::Got(Event::Busy { tab: 5, req, busy: true }));
+        let mut steps = with(started(5, THIRD), &[Command::ClosePopover, Command::FocusPage(tab_page(5)), Command::AskBusy { tab: tab_page(5), req }]);
+        steps.push(Step::Got(Event::BusyReason { tab: tab_page(5), req, why: "playing".into() }));
+        steps.push(Step::Got(Event::Busy { tab: tab_page(5), req, busy: true }));
         // The question takes the keys; Cancel gives them back to the page.
         steps.push(Step::Sent(Command::FocusUi));
         let steps = if confirm {
-            with(steps, &[Command::CloseTab(5), Command::CreateTab { tab: 4, url: format!("http://{NEXT}"), jar: 0 }, Command::FocusPage(4)])
+            with(steps, &[Command::CloseTab(tab_page(5)), Command::CreateTab { tab: tab_page(4), url: format!("http://{NEXT}"), jar: 0 }, Command::FocusPage(tab_page(4))])
         } else {
-            with(steps, &[Command::FocusPage(5)])
+            with(steps, &[Command::FocusPage(tab_page(5))])
         };
         let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
         settle(&mut rt);
@@ -261,7 +264,7 @@ fn a_busy_page_asks_before_a_move_reloads_it() {
 #[test]
 fn a_page_that_does_not_answer_is_asked_about() {
     let req = lointain::jars::MOVE_REQ_BASE + 1;
-    let steps = with(started(5, THIRD), &[Command::ClosePopover, Command::FocusPage(5), Command::AskBusy { tab: 5, req }, Command::FocusUi]);
+    let steps = with(started(5, THIRD), &[Command::ClosePopover, Command::FocusPage(tab_page(5)), Command::AskBusy { tab: tab_page(5), req }, Command::FocusUi]);
     let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
     settle(&mut rt);
     run_from_bar(&mut rt, "move tab to work");
@@ -283,13 +286,13 @@ fn a_sign_in_page_says_where_you_are_signed_in() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 3, url: login.clone(), jar: 1 }),
-        Step::Sent(Command::CookiesElsewhere { tab: 3, url: login.clone(), jars: vec![0], req }),
-        Step::Got(Event::CookiesElsewhere { tab: 3, req, jars: vec![0] }),
+        Step::Sent(Command::CreateTab { tab: tab_page(3), url: login.clone(), jar: 1 }),
+        Step::Sent(Command::CookiesElsewhere { tab: tab_page(3), url: login.clone(), jars: vec![0], req }),
+        Step::Got(Event::CookiesElsewhere { tab: tab_page(3), req, jars: vec![0] }),
         // "Open there": Personal, a new tab in its jar.
         Step::Sent(Command::FocusUi),
-        Step::Sent(Command::CreateTab { tab: 4, url: login.clone(), jar: 0 }),
-        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::CreateTab { tab: tab_page(4), url: login.clone(), jar: 0 }),
+        Step::Sent(Command::FocusPage(tab_page(4))),
     ];
     let in_work_login = |s: &mut State| {
         let work = s.b.spaces[1].id;
@@ -298,14 +301,14 @@ fn a_sign_in_page_says_where_you_are_signed_in() {
     };
     let (mut rt, replay) = app_with(steps, World::default(), in_work_login);
     settle(&mut rt);
-    deliver(&mut rt, &replay, Event::Loaded(3));
+    deliver(&mut rt, &replay, Event::Loaded(tab_page(3)));
     assert!(texts_in(&rt, "notice").iter().any(|t| t == "You may be signed in to github.com in Personal"), "{:?}", texts_in(&rt, "notice"));
     click_key(&mut rt, "toast-action");
     settle(&mut rt);
     assert_eq!(rt.state.b.current().name, "Personal");
     assert_eq!(rt.state.b.tab(TabId(4)).map(|t| t.url.as_str()), Some("https://github.com/login"));
     // A page that loads again does not ask twice.
-    deliver(&mut rt, &replay, Event::Loaded(3));
+    deliver(&mut rt, &replay, Event::Loaded(tab_page(3)));
     played_to_the_end(&replay, "sign-in-hint");
 }
 
@@ -314,7 +317,7 @@ fn a_sign_in_page_says_where_you_are_signed_in() {
 fn only_a_normal_sign_in_page_asks_about_other_spaces() {
     let (mut rt, replay) = app_with(started(3, HOME), World::default(), session(&[HOME]));
     settle(&mut rt);
-    deliver(&mut rt, &replay, Event::Loaded(3));
+    deliver(&mut rt, &replay, Event::Loaded(tab_page(3)));
     rt.update(|s, _| {
         let (p, _) = s.b.open_private("Private");
         let t = s.b.new_tab(p, "https://github.com/login").unwrap();
@@ -333,8 +336,8 @@ fn no_note_without_cookies_elsewhere_or_for_a_stale_answer() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 3, url: login.clone(), jar: 1 }),
-        Step::Sent(Command::CookiesElsewhere { tab: 3, url: login.clone(), jars: vec![0], req }),
+        Step::Sent(Command::CreateTab { tab: tab_page(3), url: login.clone(), jar: 1 }),
+        Step::Sent(Command::CookiesElsewhere { tab: tab_page(3), url: login.clone(), jars: vec![0], req }),
     ];
     let in_work_login = |s: &mut State| {
         let work = s.b.spaces[1].id;
@@ -343,10 +346,10 @@ fn no_note_without_cookies_elsewhere_or_for_a_stale_answer() {
     };
     let (mut rt, replay) = app_with(steps, World::default(), in_work_login);
     settle(&mut rt);
-    deliver(&mut rt, &replay, Event::Loaded(3));
-    deliver(&mut rt, &replay, Event::CookiesElsewhere { tab: 3, req: req + 7, jars: vec![0] });
+    deliver(&mut rt, &replay, Event::Loaded(tab_page(3)));
+    deliver(&mut rt, &replay, Event::CookiesElsewhere { tab: tab_page(3), req: req + 7, jars: vec![0] });
     assert!(texts_in(&rt, "notice").is_empty(), "a stale answer shows nothing: {:?}", texts_in(&rt, "notice"));
-    deliver(&mut rt, &replay, Event::CookiesElsewhere { tab: 3, req, jars: vec![] });
+    deliver(&mut rt, &replay, Event::CookiesElsewhere { tab: tab_page(3), req, jars: vec![] });
     assert!(texts_in(&rt, "notice").is_empty(), "no cookies elsewhere, no note: {:?}", texts_in(&rt, "notice"));
     played_to_the_end(&replay, "no-hint-elsewhere");
 }
@@ -357,7 +360,7 @@ fn no_note_without_cookies_elsewhere_or_for_a_stale_answer() {
 fn every_move_entry_point_asks_the_page_first() {
     let req = lointain::jars::MOVE_REQ_BASE + 1;
     for way in ["tab menu", "selection", "folder menu"] {
-        let steps = with(started(5, THIRD), &[Command::AskBusy { tab: 5, req }]);
+        let steps = with(started(5, THIRD), &[Command::AskBusy { tab: tab_page(5), req }]);
         let tweak = move |s: &mut State| {
             three_tabs()(s);
             if way == "folder menu" {
@@ -382,9 +385,9 @@ fn every_move_entry_point_asks_the_page_first() {
             }
         });
         settle(&mut rt);
-        assert!(replay.borrow().sent.contains(&Command::AskBusy { tab: 5, req }), "{way}: asks the page");
+        assert!(replay.borrow().sent.contains(&Command::AskBusy { tab: tab_page(5), req }), "{way}: asks the page");
         assert_ne!(rt.state.b.tab(TabId(5)).unwrap().space, work, "{way}: waits for the answer");
-        deliver(&mut rt, &replay, Event::Busy { tab: 5, req, busy: false });
+        deliver(&mut rt, &replay, Event::Busy { tab: tab_page(5), req, busy: false });
         assert_eq!(rt.state.b.tab(TabId(5)).unwrap().space, work, "{way}: not busy, so it moves");
     }
 }
@@ -394,7 +397,7 @@ fn every_move_entry_point_asks_the_page_first() {
 #[test]
 fn the_wait_for_a_silent_page_arms_a_wake() {
     let req = lointain::jars::MOVE_REQ_BASE + 1;
-    let steps = with(started(5, THIRD), &[Command::AskBusy { tab: 5, req }]);
+    let steps = with(started(5, THIRD), &[Command::AskBusy { tab: tab_page(5), req }]);
     let (mut rt, _replay) = app_with(steps, World::default(), three_tabs());
     settle(&mut rt);
     for _ in 0..600 {
@@ -416,7 +419,7 @@ fn the_wait_for_a_silent_page_arms_a_wake() {
 fn a_waiting_move_lets_go_of_what_is_gone_and_does_not_block_others() {
     let req = lointain::jars::MOVE_REQ_BASE + 1;
     for what in ["tab closed", "space archived", "second move"] {
-        let steps = with(started(5, THIRD), &[Command::AskBusy { tab: 5, req }]);
+        let steps = with(started(5, THIRD), &[Command::AskBusy { tab: tab_page(5), req }]);
         let (mut rt, replay) = app_with(steps, World::default(), three_tabs());
         settle(&mut rt);
         let work = rt.state.b.spaces[1].id;
@@ -431,11 +434,11 @@ fn a_waiting_move_lets_go_of_what_is_gone_and_does_not_block_others() {
                 rt.update(move |s, _| s.drop_tab(TabId(4), lointain::drag::Spot::Space(work)));
                 settle(&mut rt);
                 assert_ne!(rt.state.b.tab(TabId(4)).unwrap().space, work, "it does not overtake the first");
-                deliver(&mut rt, &replay, Event::Busy { tab: 5, req, busy: false });
+                deliver(&mut rt, &replay, Event::Busy { tab: tab_page(5), req, busy: false });
                 assert_eq!(rt.state.b.tab(TabId(5)).unwrap().space, work, "the first moves");
                 // Tab 4 is Personal's page on screen now: its turn comes, and it is asked first.
                 assert!(rt.state.queued_moves.is_empty() && rt.state.pending_move.as_ref().is_some_and(|p| p.req == req + 1));
-                deliver(&mut rt, &replay, Event::Busy { tab: 4, req: req + 1, busy: false });
+                deliver(&mut rt, &replay, Event::Busy { tab: tab_page(4), req: req + 1, busy: false });
                 assert_eq!(rt.state.b.tab(TabId(4)).unwrap().space, work, "then the second, not lost");
                 continue;
             }
@@ -453,9 +456,9 @@ fn a_waiting_move_lets_go_of_what_is_gone_and_does_not_block_others() {
 #[test]
 fn enter_on_the_busy_question_cancels() {
     let req = lointain::jars::MOVE_REQ_BASE + 1;
-    let mut steps = with(started(5, THIRD), &[Command::ClosePopover, Command::FocusPage(5), Command::AskBusy { tab: 5, req }]);
-    steps.push(Step::Got(Event::BusyReason { tab: 5, req, why: "typing".into() }));
-    steps.push(Step::Got(Event::Busy { tab: 5, req, busy: true }));
+    let mut steps = with(started(5, THIRD), &[Command::ClosePopover, Command::FocusPage(tab_page(5)), Command::AskBusy { tab: tab_page(5), req }]);
+    steps.push(Step::Got(Event::BusyReason { tab: tab_page(5), req, why: "typing".into() }));
+    steps.push(Step::Got(Event::Busy { tab: tab_page(5), req, busy: true }));
     let (mut rt, _replay) = app_with(steps, World::default(), three_tabs());
     settle(&mut rt);
     run_from_bar(&mut rt, "move tab to work");
@@ -484,19 +487,19 @@ fn a_sign_in_page_out_of_view_is_asked_again() {
         s.pages.attach_live(TabId(other), s.b.tab_jar(TabId(other)));
     });
     // The page on screen first: the later question must not replace its own.
-    replay.borrow_mut().deliver(Event::Loaded(active));
-    replay.borrow_mut().deliver(Event::Loaded(other));
+    replay.borrow_mut().deliver(Event::Loaded(tab_page(active)));
+    replay.borrow_mut().deliver(Event::Loaded(tab_page(other)));
     settle(&mut rt);
-    let asked = |replay: &RefCell<Replay>, tab: u64| replay.borrow().sent.iter().filter_map(|c| if let Command::CookiesElsewhere { tab: t, req, .. } = c { (*t == tab).then_some(*req) } else { None }).collect::<Vec<_>>();
+    let asked = |replay: &RefCell<Replay>, tab: u64| replay.borrow().sent.iter().filter_map(|c| if let Command::CookiesElsewhere { tab: t, req, .. } = c { (*t == tab_page(tab)).then_some(*req) } else { None }).collect::<Vec<_>>();
     let (q_other, q_active) = (asked(&replay, other), asked(&replay, active));
     assert_eq!((q_other.len(), q_active.len()), (1, 1), "both asked");
-    deliver(&mut rt, &replay, Event::CookiesElsewhere { tab: other, req: q_other[0], jars: vec![0] });
+    deliver(&mut rt, &replay, Event::CookiesElsewhere { tab: tab_page(other), req: q_other[0], jars: vec![0] });
     assert!(texts_in(&rt, "notice").is_empty(), "out of view: no note");
-    deliver(&mut rt, &replay, Event::CookiesElsewhere { tab: active, req: q_active[0], jars: vec![0] });
+    deliver(&mut rt, &replay, Event::CookiesElsewhere { tab: tab_page(active), req: q_active[0], jars: vec![0] });
     assert!(texts_in(&rt, "notice").iter().any(|t| t.starts_with("You may be signed in to")), "the page on screen keeps its own question: {:?}", texts_in(&rt, "notice"));
     rt.update(move |s, _| s.select(TabId(other)));
     settle(&mut rt);
-    deliver(&mut rt, &replay, Event::Loaded(other));
+    deliver(&mut rt, &replay, Event::Loaded(tab_page(other)));
     assert_eq!(asked(&replay, other).len(), 2, "asked again at its next load, on screen");
 }
 
@@ -523,7 +526,7 @@ fn a_move_made_while_another_waits_runs_after_it() {
         // Tab 4's page is open too (in Personal's jar), so its move asks first as well.
         s.pages.attach_live(TabId(4), Some(lointain_core::JarId::ORIGINAL));
     };
-    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::AskBusy { tab: 5, req }]), World::default(), both_open);
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::AskBusy { tab: tab_page(5), req }]), World::default(), both_open);
     settle(&mut rt);
     let work = rt.state.b.spaces[1].id;
     rt.update(move |s, _| s.drop_tab(TabId(5), lointain::drag::Spot::Space(work)));
@@ -532,11 +535,11 @@ fn a_move_made_while_another_waits_runs_after_it() {
     settle(&mut rt);
     assert_eq!(rt.state.queued_moves.len(), 1, "the second move waits its turn");
     assert_ne!(rt.state.b.tab(TabId(4)).unwrap().space, work);
-    deliver(&mut rt, &replay, Event::Busy { tab: 5, req, busy: false });
+    deliver(&mut rt, &replay, Event::Busy { tab: tab_page(5), req, busy: false });
     assert_eq!(rt.state.b.tab(TabId(5)).unwrap().space, work, "the first moves");
-    let asked = replay.borrow().sent.iter().any(|c| matches!(c, Command::AskBusy { tab: 4, req: r } if *r == req + 1));
+    let asked = replay.borrow().sent.iter().any(|c| matches!(c, Command::AskBusy { tab: PageKey::Tab(TabId(4)), req: r } if *r == req + 1));
     assert!(asked, "then the second asks its page: {:?}", replay.borrow().sent);
-    deliver(&mut rt, &replay, Event::Busy { tab: 4, req: req + 1, busy: false });
+    deliver(&mut rt, &replay, Event::Busy { tab: tab_page(4), req: req + 1, busy: false });
     assert_eq!(rt.state.b.tab(TabId(4)).unwrap().space, work, "and moves");
     assert!(rt.state.queued_moves.is_empty() && rt.state.pending_move.is_none());
 }
@@ -572,7 +575,7 @@ fn every_save_keeps_jars_json_up_to_date() {
 #[test]
 fn a_held_move_replays_what_was_asked_and_the_queue_drains_after_a_confirm() {
     let req = lointain::jars::MOVE_REQ_BASE + 1;
-    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::AskBusy { tab: 5, req }]), World::default(), three_tabs());
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::AskBusy { tab: tab_page(5), req }]), World::default(), three_tabs());
     settle(&mut rt);
     let (personal, work) = (rt.state.b.spaces[0].id, rt.state.b.spaces[1].id);
     // Tabs 4 and 5 selected and moved to Work: tab 5's page is asked about.
@@ -592,7 +595,7 @@ fn a_held_move_replays_what_was_asked_and_the_queue_drains_after_a_confirm() {
     });
     let space_of = |rt: &rune::Runtime<State>, t: u64| rt.state.b.tab(TabId(t)).unwrap().space;
     assert_eq!(space_of(&rt, 3), personal, "tab 3 waits its turn");
-    deliver(&mut rt, &replay, Event::Busy { tab: 5, req, busy: false });
+    deliver(&mut rt, &replay, Event::Busy { tab: tab_page(5), req, busy: false });
     assert_eq!((space_of(&rt, 4), space_of(&rt, 5)), (work, work), "the tabs selected when asked moved");
     assert_eq!(space_of(&rt, 3), personal, "tab 3 still waits: a confirmation is open");
     rt.update(|s, tx| {
@@ -606,7 +609,7 @@ fn a_held_move_replays_what_was_asked_and_the_queue_drains_after_a_confirm() {
         .as_ref()
         .map(|p| p.req)
         .expect("tab 3 must become pending_move and ask busy after confirmation closes");
-    deliver(&mut rt, &replay, Event::Busy { tab: 3, req: r, busy: false });
+    deliver(&mut rt, &replay, Event::Busy { tab: tab_page(3), req: r, busy: false });
     assert_eq!(space_of(&rt, 3), work, "the confirmation closed: the queue drains");
     assert!(rt.state.queued_moves.is_empty());
 }
@@ -616,7 +619,7 @@ fn a_held_move_replays_what_was_asked_and_the_queue_drains_after_a_confirm() {
 #[test]
 fn a_held_drop_lands_in_the_space_it_was_made_in() {
     let req = lointain::jars::MOVE_REQ_BASE + 1;
-    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::AskBusy { tab: 5, req }]), World::default(), three_tabs());
+    let (mut rt, replay) = app_with(with(started(5, THIRD), &[Command::AskBusy { tab: tab_page(5), req }]), World::default(), three_tabs());
     settle(&mut rt);
     let work = rt.state.b.spaces[1].id;
     // Work on screen, tab 5 (Personal) dropped into Work's list.
@@ -631,7 +634,7 @@ fn a_held_drop_lands_in_the_space_it_was_made_in() {
     rt.update(move |s, _| {
         let _ = s.b.switch_space(personal);
     });
-    deliver(&mut rt, &replay, Event::Busy { tab: 5, req, busy: false });
+    deliver(&mut rt, &replay, Event::Busy { tab: tab_page(5), req, busy: false });
     assert_eq!(rt.state.b.tab(TabId(5)).unwrap().space, work, "it lands in Work, where it was dropped");
 }
 
@@ -663,8 +666,8 @@ fn unused_logins_can_be_forgotten_from_the_bar() {
 #[test]
 fn a_move_made_while_the_busy_question_is_open_waits_behind_it() {
     let req = lointain::jars::MOVE_REQ_BASE + 1;
-    let mut steps = with(started(5, THIRD), &[Command::AskBusy { tab: 5, req }]);
-    steps.push(Step::Got(Event::Busy { tab: 5, req, busy: true }));
+    let mut steps = with(started(5, THIRD), &[Command::AskBusy { tab: tab_page(5), req }]);
+    steps.push(Step::Got(Event::Busy { tab: tab_page(5), req, busy: true }));
     let (mut rt, _replay) = app_with(steps, World::default(), three_tabs());
     settle(&mut rt);
     let work = rt.state.b.spaces[1].id;
@@ -688,7 +691,7 @@ fn a_move_made_while_the_busy_question_is_open_waits_behind_it() {
         .map(|p| p.req)
         .expect("tab 4 must become pending_move and ask busy after held move completes");
     // Tab 4 became Personal's page on screen: its own turn asks it first.
-    deliver(&mut rt, &_replay, Event::Busy { tab: 4, req: r, busy: false });
+    deliver(&mut rt, &_replay, Event::Busy { tab: tab_page(4), req: r, busy: false });
     assert_eq!(rt.state.b.tab(TabId(4)).unwrap().space, work, "then the one made meanwhile");
 }
 
@@ -697,12 +700,12 @@ fn a_move_made_while_the_busy_question_is_open_waits_behind_it() {
 /// closes the preview page and creates a fresh tab in Work's jar instead of promoting across jars.
 #[test]
 fn quick_preview_promoted_into_space_with_different_jar_closes_preview_and_opens_afresh() {
-    let key = lointain_engine::LINK_PREVIEW_BASE;
+    let key = lointain_engine::PageKey::Preview(0);
     let ext_url = format!("http://{NEXT}");
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }),
+        Step::Sent(Command::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }),
         // External URL opens while Personal (jar 0) is active.
         Step::Sent(Command::CreateTab { tab: key, url: ext_url.clone(), jar: 0 }),
         Step::Sent(Command::FocusPage(key)),
@@ -711,8 +714,8 @@ fn quick_preview_promoted_into_space_with_different_jar_closes_preview_and_opens
         Step::Sent(Command::FocusUi),
         // Promoting into Work (jar 1 != preview jar 0) closes preview and creates fresh in jar 1.
         Step::Sent(Command::CloseTab(key)),
-        Step::Sent(Command::CreateTab { tab: 4, url: ext_url.clone(), jar: 1 }),
-        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::CreateTab { tab: tab_page(4), url: ext_url.clone(), jar: 1 }),
+        Step::Sent(Command::FocusPage(tab_page(4))),
         Step::Sent(Command::Activate),
     ];
     let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME]));
@@ -769,8 +772,8 @@ fn rehome_pages_recreates_only_in_view_and_split_pages_while_background_tabs_sta
     assert_eq!(
         def_sent,
         vec![
-            Command::CloseTab(defensive.0),
-            Command::CreateTab { tab: defensive.0, url: "https://defensive.example/".into(), jar: work_jar.0 },
+            Command::CloseTab(defensive.into()),
+            Command::CreateTab { tab: defensive.into(), url: "https://defensive.example/".into(), jar: work_jar.0 },
         ],
         "ensure_engine_tab must close stale-jar page and recreate in tab's jar"
     );
@@ -784,16 +787,16 @@ fn rehome_pages_recreates_only_in_view_and_split_pages_while_background_tabs_sta
 
     // All three stale jar-0 pages were closed.
     for id in [a, b, bg] {
-        assert!(sent.contains(&Command::CloseTab(id.0)), "stale page {id:?} must close: {sent:?}");
+        assert!(sent.contains(&Command::CloseTab(id.into())), "stale page {id:?} must close: {sent:?}");
     }
     // Active tab `a` and split partner `b` were recreated immediately in Work's jar 1.
     for (id, url) in [(a, "https://a.example/"), (b, "https://b.example/")] {
-        assert!(sent.contains(&Command::CreateTab { tab: id.0, url: url.into(), jar: work_jar.0 }), "in-view {id:?} recreated: {sent:?}");
+        assert!(sent.contains(&Command::CreateTab { tab: id.into(), url: url.into(), jar: work_jar.0 }), "in-view {id:?} recreated: {sent:?}");
         assert!(rt.state.pages.is_live(id));
         assert_eq!(rt.state.pages.jar(id), Some(Some(work_jar)));
     }
     // Background tab `bg` was NOT recreated eagerly — it stays asleep until selected.
-    assert!(!sent.iter().any(|c| matches!(c, Command::CreateTab { tab, .. } if *tab == bg.0)), "background tab stays asleep: {sent:?}");
+    assert!(!sent.iter().any(|c| matches!(c, Command::CreateTab { tab, .. } if *tab == bg.into())), "background tab stays asleep: {sent:?}");
     assert!(!rt.state.pages.is_live(bg) && rt.state.pages.jar(bg).is_none());
 }
 
@@ -801,11 +804,11 @@ fn rehome_pages_recreates_only_in_view_and_split_pages_while_background_tabs_sta
 /// `Command::DropJar`, leaving another Space's live and held pages completely untouched.
 #[test]
 fn dropping_one_spaces_jar_spares_other_spaces_live_and_held_pages() {
-    use lointain_engine::HELD_BASE;
+    use lointain_engine::PageKey;
     let (mut rt, replay) = app_with(vec![Step::Got(Event::Ready)], World::default(), |_| {});
     settle(&mut rt);
 
-    // Personal (jar 0): 1 live tab + 1 held page (HELD_BASE + 1).
+    // Personal (jar 0): 1 live tab + 1 held page (PageKey::Held(HeldPage(1))).
     let p_live = rt.state.open_new_tab("https://personal-live.example/").unwrap();
     let p_held = rt.state.open_new_tab("https://personal-held.example/").unwrap();
     settle(&mut rt);
@@ -815,7 +818,7 @@ fn dropping_one_spaces_jar_spares_other_spaces_live_and_held_pages() {
         deliver(&mut rt, &replay, e);
     }
 
-    // Work (jar 1): 1 live tab + 1 held page (HELD_BASE + 2).
+    // Work (jar 1): 1 live tab + 1 held page (PageKey::Held(HeldPage(2))).
     let work = rt.state.b.spaces[1].id;
     let work_jar = rt.state.b.space_jar(work).unwrap();
     rt.state.switch_space(work);
@@ -838,10 +841,10 @@ fn dropping_one_spaces_jar_spares_other_spaces_live_and_held_pages() {
 
     let pos = |cmd: &Command| sent.iter().position(|c| c == cmd).unwrap_or_else(|| panic!("{cmd:?} missing in {sent:?}"));
     let drop_idx = pos(&Command::DropJar(work_jar.0));
-    assert!(pos(&Command::CloseTab(w_live.0)) < drop_idx, "Work live tab closes before DropJar: {sent:?}");
-    assert!(pos(&Command::CloseTab(HELD_BASE + 2)) < drop_idx, "Work held page closes before DropJar: {sent:?}");
-    assert!(!sent.contains(&Command::CloseTab(p_live.0)), "Personal live tab spared: {sent:?}");
-    assert!(!sent.contains(&Command::CloseTab(HELD_BASE + 1)), "Personal held page spared: {sent:?}");
+    assert!(pos(&Command::CloseTab(w_live.into())) < drop_idx, "Work live tab closes before DropJar: {sent:?}");
+    assert!(pos(&Command::CloseTab(PageKey::Held(HeldPage(2)))) < drop_idx, "Work held page closes before DropJar: {sent:?}");
+    assert!(!sent.contains(&Command::CloseTab(p_live.into())), "Personal live tab spared: {sent:?}");
+    assert!(!sent.contains(&Command::CloseTab(PageKey::Held(HeldPage(1)))), "Personal held page spared: {sent:?}");
     assert!(rt.state.pages.is_live(p_live), "Personal live tab stays created");
     assert_eq!(rt.state.held.tabs(), vec![p_held], "Personal held page stays held");
 }
@@ -876,7 +879,7 @@ fn moving_searched_tab_to_another_jar_clears_stale_find_count_and_searches_activ
         .iter()
         .rev()
         .find_map(|c| match c {
-            Command::AskBusy { tab, req } if *tab == moved_delayed.0 => Some(*req),
+            Command::AskBusy { tab, req } if *tab == moved_delayed.into() => Some(*req),
             _ => None,
         })
         .expect("AskBusy sent for delayed move");
@@ -886,12 +889,12 @@ fn moving_searched_tab_to_another_jar_clears_stale_find_count_and_searches_activ
         s.bar.query = rune::TextEdit::new("needle");
     });
     settle(&mut rt);
-    deliver(&mut rt, &replay, Event::Found { tab: moved_delayed.0, count: 5, active: 3, last: true });
+    deliver(&mut rt, &replay, Event::Found { tab: moved_delayed.into(), count: 5, active: 3, last: true });
     assert_eq!(rt.state.find.tab, Some(moved_delayed));
     assert_eq!(rt.state.find.found, Some(lointain::find::Found { count: 5, active: 3 }));
 
     let from = replay.borrow().sent.len();
-    deliver(&mut rt, &replay, Event::Busy { tab: moved_delayed.0, req, busy: false });
+    deliver(&mut rt, &replay, Event::Busy { tab: moved_delayed.into(), req, busy: false });
     let sent = replay.borrow().sent[from..].to_vec();
     let now_active = rt.state.b.current().active.expect("neighbor active after move");
     assert_ne!(now_active, moved_delayed);
@@ -899,7 +902,7 @@ fn moving_searched_tab_to_another_jar_clears_stale_find_count_and_searches_activ
     assert_eq!(rt.state.find.found, None, "stale match count from moved tab must clear immediately");
     assert_eq!(rt.state.find.tab, Some(now_active), "Find must bind to the newly active tab");
     assert!(
-        sent.contains(&Command::Find { tab: now_active.0, text: "needle".into(), forward: true, next: false }),
+        sent.contains(&Command::Find { tab: now_active.into(), text: "needle".into(), forward: true, next: false }),
         "Find must immediately search the newly active tab after rehome_pages: {sent:?}"
     );
 
@@ -907,7 +910,7 @@ fn moving_searched_tab_to_another_jar_clears_stale_find_count_and_searches_activ
     //    directly into Work; Find clears stale count and searches `stay`.
     rt.state.select(moved_direct);
     settle(&mut rt);
-    deliver(&mut rt, &replay, Event::Found { tab: moved_direct.0, count: 4, active: 2, last: true });
+    deliver(&mut rt, &replay, Event::Found { tab: moved_direct.into(), count: 4, active: 2, last: true });
     assert_eq!(rt.state.find.tab, Some(moved_direct));
     assert_eq!(rt.state.find.found, Some(lointain::find::Found { count: 4, active: 2 }));
 
@@ -922,7 +925,7 @@ fn moving_searched_tab_to_another_jar_clears_stale_find_count_and_searches_activ
     assert_eq!(rt.state.find.found, None, "stale match count from directly moved tab must clear");
     assert_eq!(rt.state.find.tab, Some(stay));
     assert!(
-        sent.contains(&Command::Find { tab: stay.0, text: "needle".into(), forward: true, next: false }),
+        sent.contains(&Command::Find { tab: stay.into(), text: "needle".into(), forward: true, next: false }),
         "Find must search the remaining active tab after direct cross-jar move: {sent:?}"
     );
 
@@ -932,7 +935,7 @@ fn moving_searched_tab_to_another_jar_clears_stale_find_count_and_searches_activ
     rt.state.switch_space(work);
     let work_tab = rt.state.open_new_tab("https://work-reset.example/").unwrap();
     settle(&mut rt);
-    deliver(&mut rt, &replay, Event::Found { tab: work_tab.0, count: 6, active: 1, last: true });
+    deliver(&mut rt, &replay, Event::Found { tab: work_tab.into(), count: 6, active: 1, last: true });
     assert_eq!(rt.state.find.tab, Some(work_tab));
     assert_eq!(rt.state.find.found, Some(lointain::find::Found { count: 6, active: 1 }));
 
@@ -944,7 +947,7 @@ fn moving_searched_tab_to_another_jar_clears_stale_find_count_and_searches_activ
     assert_eq!(rt.state.find.found, None, "stale match count must clear when active tab rehomes in place");
     assert_eq!(rt.state.find.tab, Some(work_tab));
     assert!(
-        sent.contains(&Command::Find { tab: work_tab.0, text: "needle".into(), forward: true, next: false }),
+        sent.contains(&Command::Find { tab: work_tab.into(), text: "needle".into(), forward: true, next: false }),
         "Find must re-search the newly created page after clear_space_logins rehome: {sent:?}"
     );
 
@@ -954,18 +957,18 @@ fn moving_searched_tab_to_another_jar_clears_stale_find_count_and_searches_activ
     let work_stay = rt.state.open_new_tab("https://work-stay.example/").unwrap();
     rt.state.select(work_tab);
     settle(&mut rt);
-    deliver(&mut rt, &replay, Event::Found { tab: work_tab.0, count: 9, active: 4, last: true });
+    deliver(&mut rt, &replay, Event::Found { tab: work_tab.into(), count: 9, active: 4, last: true });
     assert_eq!(rt.state.find.tab, Some(work_tab));
     assert_eq!(rt.state.find.found, Some(lointain::find::Found { count: 9, active: 4 }));
 
     let from = replay.borrow().sent.len();
-    deliver(&mut rt, &replay, Event::Closed(work_tab.0));
+    deliver(&mut rt, &replay, Event::Closed(work_tab.into()));
     let sent = replay.borrow().sent[from..].to_vec();
     assert_eq!(rt.state.b.current().active, Some(work_stay));
     assert_eq!(rt.state.find.found, None, "Event::Closed via forget_tab must clear stale find.found");
     assert_eq!(rt.state.find.tab, Some(work_stay), "Find must bind to surviving neighbor tab");
     assert!(
-        sent.contains(&Command::Find { tab: work_stay.0, text: "needle".into(), forward: true, next: false }),
+        sent.contains(&Command::Find { tab: work_stay.into(), text: "needle".into(), forward: true, next: false }),
         "Event::Closed while Find is open must immediately search surviving neighbor tab: {sent:?}"
     );
 }
@@ -983,10 +986,10 @@ fn rehome_pages_detaches_stale_popovers_on_visible_rehomed_tab() {
     let bg = rt.state.open_new_tab("https://work-bg.example/").unwrap();
     let vis = rt.state.open_new_tab("https://work-vis.example/").unwrap();
     settle(&mut rt);
-    deliver(&mut rt, &replay, Event::Loading { tab: bg.0, loading: false, back: false, forward: false, secure: true });
-    deliver(&mut rt, &replay, Event::Loaded(bg.0));
-    deliver(&mut rt, &replay, Event::Loading { tab: vis.0, loading: false, back: true, forward: false, secure: true });
-    deliver(&mut rt, &replay, Event::Zoom { tab: vis.0, percent: 125, can_in: true, can_out: true });
+    deliver(&mut rt, &replay, Event::Loading { tab: bg.into(), loading: false, back: false, forward: false, secure: true });
+    deliver(&mut rt, &replay, Event::Loaded(bg.into()));
+    deliver(&mut rt, &replay, Event::Loading { tab: vis.into(), loading: false, back: true, forward: false, secure: true });
+    deliver(&mut rt, &replay, Event::Zoom { tab: vis.into(), percent: 125, can_in: true, can_out: true });
 
     // Start sleeping `bg` so it waits in `sleep.snapping`, and open all popovers on visible `vis`.
     let now = rt.clock();

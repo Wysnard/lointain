@@ -526,7 +526,7 @@ fn deleting_a_space_by_dialog_or_ipc_cleans_all_per_tab_state() {
             .sent
             .iter()
             .filter_map(|c| match c {
-                Command::CloseTab(k) => Some(*k),
+                Command::CloseTab(k) => Some(k.tab().map_or(0, |t| t.0)),
                 _ => None,
             })
             .collect();

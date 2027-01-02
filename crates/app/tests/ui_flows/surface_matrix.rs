@@ -344,7 +344,7 @@ impl Surface {
                 rt.state.pages.set_nav(active_tab, lointain::state::Nav { back: true, ..rt.state.pages.nav(active_tab).unwrap_or_default() });
                 nav_history::open(&mut rt.state, NavDirection::Back, [162.0, 5.0, 28.0, 28.0], false, false, &mut tx);
                 if let Some(open_req) = rt.state.nav_history.open.as_ref().map(|m| m.req) {
-                    rt.state.on_nav_history_event(active_tab.0, open_req, 1, nav_entries());
+                    rt.state.on_nav_history_event(active_tab.into(), open_req, 1, nav_entries());
                 }
             }
             Surface::LinkPreview => {
@@ -521,11 +521,11 @@ fn open_via_real_ui(rt: &mut rune::Runtime<State>, replay: &Rc<RefCell<Replay>>,
             rt.frame(1.0 / 60.0);
             rt.frame(0.40);
             let req = rt.state.nav_history.open.as_ref().expect("nav_history must arm from clean window").req;
-            replay.borrow_mut().deliver(Event::NavHistory { tab: active.0, req, current_index: 1, entries: nav_entries() });
+            replay.borrow_mut().deliver(Event::NavHistory { tab: active.into(), req, current_index: 1, entries: nav_entries() });
             rt.frame(1.0 / 60.0);
         }
         Surface::LinkPreview => {
-            replay.borrow_mut().deliver(Event::LinkPreview { from: active.0, url: "https://example.org/p".into(), private: false });
+            replay.borrow_mut().deliver(Event::LinkPreview { from: active.into(), url: "https://example.org/p".into(), private: false });
             rt.frame(1.0 / 60.0);
         }
         Surface::SidebarKeys => send_key(rt, Key::Command('s'), Mods { cmd: true, alt: true, ..Mods::default() }),
@@ -588,7 +588,7 @@ fn fire_route(
             // Seed a cross-jar move so Chromium's `Event::Busy { busy: true }` opens `MoveBusy` confirm.
             rt.state.move_tab_to_space_by_id(active, sp2);
             let req = rt.state.pending_move.as_ref().expect("cross-jar move arms pending_move").req;
-            replay.borrow_mut().deliver(Event::Busy { tab: active.0, req, busy: true });
+            replay.borrow_mut().deliver(Event::Busy { tab: active.into(), req, busy: true });
             rt.frame(1.0 / 60.0);
         }
         "win:Ctrl+Tab" => {
@@ -614,7 +614,7 @@ fn fire_route(
             rt.frame(1.0 / 60.0);
         }
         "cef:ZoomMenu" => {
-            replay.borrow_mut().deliver(Event::ZoomMenu { tab: active.0 });
+            replay.borrow_mut().deliver(Event::ZoomMenu { tab: active.into() });
             rt.frame(1.0 / 60.0);
         }
         "win:HoverBack350ms" => {
@@ -622,7 +622,7 @@ fn fire_route(
             rt.frame(1.0 / 60.0);
             rt.frame(0.40);
             if let Some(req) = rt.state.nav_history.open.as_ref().map(|m| m.req) {
-                replay.borrow_mut().deliver(Event::NavHistory { tab: active.0, req, current_index: 1, entries: nav_entries() });
+                replay.borrow_mut().deliver(Event::NavHistory { tab: active.into(), req, current_index: 1, entries: nav_entries() });
                 rt.frame(1.0 / 60.0);
             }
         }
@@ -631,12 +631,12 @@ fn fire_route(
             rt.frame(1.0 / 60.0);
             send_win_key(rt, Key::Down, m(Mods::default()), in_bar_window);
             if let Some(req) = rt.state.nav_history.open.as_ref().map(|m| m.req) {
-                replay.borrow_mut().deliver(Event::NavHistory { tab: active.0, req, current_index: 1, entries: nav_entries() });
+                replay.borrow_mut().deliver(Event::NavHistory { tab: active.into(), req, current_index: 1, entries: nav_entries() });
                 rt.frame(1.0 / 60.0);
             }
         }
         "cef:LinkPreview" => {
-            replay.borrow_mut().deliver(Event::LinkPreview { from: active.0, url: "https://example.org/p2".into(), private: false });
+            replay.borrow_mut().deliver(Event::LinkPreview { from: active.into(), url: "https://example.org/p2".into(), private: false });
             rt.frame(1.0 / 60.0);
         }
         "win:Opt+Cmd+S" => send_win_key(rt, Key::Command('s'), m(Mods { cmd: true, alt: true, ..Mods::default() }), in_bar_window),
@@ -733,7 +733,7 @@ fn pending_only_states_interaction_with_visible_overlays() {
     send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
     assert!(rt.state.site_info.is_none());
     replay.borrow_mut().deliver(Event::SitePermissions {
-        tab: active.0,
+        tab: active.into(),
         origin,
         req: stale_req,
         permissions: None,
@@ -749,7 +749,7 @@ fn pending_only_states_interaction_with_visible_overlays() {
     let move_req = rt.state.pending_move.as_ref().expect("pending_move armed").req;
     send_key(&mut rt, Key::Command('t'), Mods { cmd: true, ..Mods::default() });
     assert!(rt.state.bar.open && rt.state.confirm.is_none());
-    replay.borrow_mut().deliver(Event::Busy { tab: active.0, req: move_req, busy: true });
+    replay.borrow_mut().deliver(Event::Busy { tab: active.into(), req: move_req, busy: true });
     rt.frame(1.0 / 60.0);
     assert!(rt.state.confirm.is_some() && !rt.state.bar.open);
 }
@@ -788,7 +788,7 @@ fn verify_row(a: Surface) {
                     "{label}: replacing page_menu must send PageMenuCancel {{ req: 1 }}"
                 ),
                 Surface::Find => assert!(
-                    r.sent.iter().any(|c| matches!(c, Command::StopFinding(t) if *t == active_tab.0)),
+                    r.sent.iter().any(|c| matches!(c, Command::StopFinding(t) if *t == active_tab.into())),
                     "{label}: replacing find must send StopFinding"
                 ),
                 Surface::LinkPreview => {
@@ -988,7 +988,7 @@ fn real_shortcut_transitions_and_scene_helper_contrasts() {
         assert!(rt.state.bar.open && rt.state.bar.mode == BarMode::Find);
         send_win_key(&mut rt, Key::Command('s'), Mods { cmd: true, alt: true, ..Mods::default() }, true);
         assert!(!rt.state.bar.open && rt.state.sidebar_keys.is_on());
-        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::StopFinding(t) if *t == active_tab.0)));
+        assert!(replay.borrow().sent.iter().any(|c| matches!(c, Command::StopFinding(t) if *t == active_tab.into())));
     }
 
     // 2. `bar` blocks real `⌘=` (both `bar::on_key` and page `Event::Shortcut("page.zoom_in")`)
@@ -1023,7 +1023,7 @@ fn real_shortcut_transitions_and_scene_helper_contrasts() {
 fn deterministic_real_ui_surface_sequence_preserves_invariants_and_idle_redraws() {
     let (mut rt, replay, rects) = setup_real_ui();
     let mut opened_page_menus: Vec<u64> = Vec::new();
-    let mut opened_preview_keys: Vec<u64> = Vec::new();
+    let mut opened_preview_keys: Vec<lointain_engine::PageKey> = Vec::new();
     let mut reached: BTreeSet<Surface> = BTreeSet::new();
     let mut next_req: u64 = 100;
 
@@ -1068,7 +1068,7 @@ fn deterministic_real_ui_surface_sequence_preserves_invariants_and_idle_redraws(
             }
             10 => {
                 replay.borrow_mut().deliver(Event::LinkPreview {
-                    from: active_tab.0,
+                    from: active_tab.into(),
                     url: format!("https://preview.example/{step}"),
                     private: false,
                 });
@@ -1089,7 +1089,7 @@ fn deterministic_real_ui_surface_sequence_preserves_invariants_and_idle_redraws(
                 rt.frame(0.40);
                 if let Some(req) = rt.state.nav_history.open.as_ref().map(|m| m.req) {
                     replay.borrow_mut().deliver(Event::NavHistory {
-                        tab: active_tab.0,
+                        tab: active_tab.into(),
                         req,
                         current_index: 1,
                         entries: nav_entries(),
@@ -1121,7 +1121,7 @@ fn deterministic_real_ui_surface_sequence_preserves_invariants_and_idle_redraws(
                 // Trigger `MoveBusy` confirmation via cross-jar move + `Event::Busy { busy: true }`.
                 rt.state.move_tab_to_space_by_id(active_tab, sp2);
                 if let Some(req) = rt.state.pending_move.as_ref().map(|p| p.req) {
-                    replay.borrow_mut().deliver(Event::Busy { tab: active_tab.0, req, busy: true });
+                    replay.borrow_mut().deliver(Event::Busy { tab: active_tab.into(), req, busy: true });
                     rt.frame(1.0 / 60.0);
                 }
             }

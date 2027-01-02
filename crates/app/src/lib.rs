@@ -649,7 +649,7 @@ fn poll_inner(s: &mut State, clock: f64, tx: &mut Tx, kinds: &mut Vec<&'static s
     }
     for e in s.engine.take_events() {
         kinds.push(event_kind(&e));
-        let stray_close = matches!(&e, lointain_engine::Event::Closed(k) if s.b.tab(lointain_core::TabId(*k)).is_none());
+        let stray_close = matches!(&e, lointain_engine::Event::Closed(k) if k.tab().is_none_or(|id| s.b.tab(id).is_none()));
         if !stray_close
             && let Some(word) = report::word(&e)
         {
@@ -1060,7 +1060,7 @@ fn sync_pinned_tabs(s: &mut State) {
     let mut same = true;
     for sp in &s.b.spaces {
         for id in &sp.pinned {
-            if s.pinned_tabs_sent.get(count) != Some(&id.0) {
+            if s.pinned_tabs_sent.get(count) != Some(&(*id).into()) {
                 same = false;
                 break;
             }
@@ -1073,12 +1073,12 @@ fn sync_pinned_tabs(s: &mut State) {
     if same && count == s.pinned_tabs_sent.len() {
         return;
     }
-    let next: Vec<lointain_engine::TabKey> = s.b.spaces.iter().flat_map(|sp| sp.pinned.iter().map(|id| id.0)).collect();
+    let next: Vec<lointain_engine::PageKey> = s.b.spaces.iter().flat_map(|sp| sp.pinned.iter().map(|&id| id.into())).collect();
     s.pinned_tabs_sent = next.clone();
     s.engine.host(Host::PinnedTabs(next));
 }
 
-fn clear_preview_cef(engine: &mut dyn lointain_engine::Engine, slot: &mut Option<(u32, lointain_engine::TabKey, [f64; 4])>) {
+fn clear_preview_cef(engine: &mut dyn lointain_engine::Engine, slot: &mut Option<(u32, lointain_engine::PageKey, [f64; 4])>) {
     if let Some((host_window, _, _)) = slot.take() {
         engine.host(Host::ShowPreview {
             host_window,
@@ -1091,8 +1091,8 @@ fn clear_preview_cef(engine: &mut dyn lointain_engine::Engine, slot: &mut Option
 
 fn sync_preview_cef(
     engine: &mut dyn lointain_engine::Engine,
-    slot: &mut Option<(u32, lointain_engine::TabKey, [f64; 4])>,
-    target: (u32, lointain_engine::TabKey, [f64; 4]),
+    slot: &mut Option<(u32, lointain_engine::PageKey, [f64; 4])>,
+    target: (u32, lointain_engine::PageKey, [f64; 4]),
 ) {
     if *slot != Some(target) {
         *slot = Some(target);
@@ -1304,7 +1304,7 @@ fn place_page(s: &mut State) {
         }
         let switched_page = s.shown.as_ref().map(|p| (p.0, p.2.map(|x| x.0))) != Some((target.0, target.2.map(|x| x.0)));
         s.engine.host(Host::ParentFromKeyWindowOnce);
-        s.engine.host(Host::Show(target.0.map(|t| t.0), rect.map(|v| v as f64), partner.map(|(t, r)| (t.0, r.map(|v| v as f64)))));
+        s.engine.host(Host::Show(target.0.map(Into::into), rect.map(|v| v as f64), partner.map(|(t, r)| (t.into(), r.map(|v| v as f64)))));
         s.shown = Some(target);
         // Switching to a different page window re-adopts it above sibling child windows; mark the
         // floating overlays for re-raising on the same frame (without re-parenting on sidebar slide).
@@ -1917,6 +1917,7 @@ mod toast_overlay_tests {
 
 #[cfg(test)]
 mod overlay_caller_tests {
+    use lointain_engine::tab_page;
     use super::*;
 
     #[test]
@@ -2123,7 +2124,7 @@ mod overlay_caller_tests {
         let mut s = State::demo();
         s.engine = engine;
         let q_rect = [200.0, 120.0, 560.0, 680.0];
-        s.quick_cef_rect = Some((77, 9, [0.0, 40.0, 560.0, 640.0]));
+        s.quick_cef_rect = Some((77, tab_page(9), [0.0, 40.0, 560.0, 640.0]));
         s.overlays.set_rect(Overlay::Quick, Some(q_rect));
         s.hide_quick_window();
         assert!(s.quick_cef_rect.is_none(), "hide_quick_window clears quick_cef_rect");

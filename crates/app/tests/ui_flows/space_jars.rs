@@ -2,6 +2,7 @@
 //! jar, and a deleted Space's jar is never handed out again. The jars' flows against Chromium are in
 //! `engine_replay/space_jars.rs`.
 
+use lointain_core::HeldPage;
 use crate::common::*;
 use lointain_core::commands::Action;
 use lointain_engine::Event;
@@ -40,12 +41,12 @@ fn scenario_03_space_cookie_jar_move_and_undo() {
     // Answer the AskBusy question (not busy) so the real move completes
     let ask_req = {
         replay.borrow().sent.iter().rev().find_map(|c| match c {
-            Command::AskBusy { tab: k, req } if *k == tab.0 => Some(*req),
+            Command::AskBusy { tab: k, req } if *k == tab.into() => Some(*req),
             _ => None,
         })
     };
     if let Some(req) = ask_req {
-        replay.borrow_mut().deliver(Event::Busy { tab: tab.0, req, busy: false });
+        replay.borrow_mut().deliver(Event::Busy { tab: tab.into(), req, busy: false });
         for _ in 0..4 {
             rt.frame(1.0 / 60.0);
         }
@@ -63,7 +64,7 @@ fn scenario_03_space_cookie_jar_move_and_undo() {
     {
         let sent = &replay.borrow().sent;
         assert!(
-            sent.iter().any(|c| matches!(c, Command::CreateTab { tab: k, jar, .. } if *k == tab.0 && *jar == jar2.0)),
+            sent.iter().any(|c| matches!(c, Command::CreateTab { tab: k, jar, .. } if *k == tab.into() && *jar == jar2.0)),
             "rehome_pages + select must recreate the page in Space 2's jar ({:?}), sent: {:?}",
             jar2,
             sent
@@ -88,7 +89,7 @@ fn scenario_03_space_cookie_jar_move_and_undo() {
     {
         let new_cmds = &replay.borrow().sent[sent_before_reopen..];
         assert!(
-            new_cmds.contains(&Command::PromoteTab { from: lointain_engine::HELD_BASE + 1, to: reopened.0 })
+            new_cmds.contains(&Command::PromoteTab { from: lointain_engine::PageKey::Held(HeldPage(1)), to: reopened.into() })
                 && rt.state.pages.jar(reopened) == Some(Some(expected_jar)),
             "reopened tab must take its own page back, in its Space's jar ({:?}), got: {:?}",
             expected_jar,

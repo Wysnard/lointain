@@ -2,6 +2,7 @@
 //! lookups, key and pointer drivers, and the headless runtime. A file whose helper differs (other
 //! frames, another panic message) keeps its own.
 
+use lointain_core::HeldPage;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -10,6 +11,7 @@ use std::time::{Duration, Instant};
 use lointain::state::State;
 use lointain::{INITIAL, SCENES, spec};
 use lointain_core::config::Config;
+use lointain_engine::tab_page;
 use lointain_engine::seam::Replay;
 use lointain_engine::{Command, Event};
 use rune::{App, ElementInfo, Env, Key, KeyEvent, Mods, Runtime, Tx};
@@ -135,7 +137,7 @@ pub fn wait_for(timeout: Duration, mut f: impl FnMut() -> bool) -> bool {
 
 /// What closing `tab` sends when it has a page: its page waits, hidden, the `n`th to do so.
 pub fn hold(tab: u64, n: u64) -> Command {
-    Command::HoldTab { tab, hold: lointain_engine::HELD_BASE + n, req: n }
+    Command::HoldTab { tab: tab_page(tab), hold: lointain_engine::PageKey::Held(HeldPage(n)), req: n }
 }
 
 pub fn cmd(c: char) -> KeyEvent {
@@ -335,7 +337,7 @@ pub fn type_text_at(rt: &mut Runtime<State>, s: &str, t: &mut f64) {
 pub fn page_menu_at(req: u64, tab: u64) -> lointain_engine::PageContextMenu {
     lointain_engine::PageContextMenu {
         req,
-        tab,
+        tab: tab_page(tab),
         pos: [300.0, 200.0],
         page_x: 300,
         page_y: 200,

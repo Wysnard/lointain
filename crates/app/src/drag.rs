@@ -725,7 +725,7 @@ impl State {
             Some(a) if self.is_native_tab(a) => self.engine.send(lointain_engine::Command::FocusUi),
             Some(a) => {
                 self.ensure_engine_tab(a);
-                self.engine.send(lointain_engine::Command::FocusPage(a.0));
+                self.engine.send(lointain_engine::Command::FocusPage(a.into()));
             }
             None if had_page => self.engine.send(lointain_engine::Command::FocusUi),
             None => {}

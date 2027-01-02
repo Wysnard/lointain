@@ -715,7 +715,7 @@ fn note_agent_read_url(s: &mut State, fid: lointain_core::FolderId, tab: TabId, 
             }
             map.insert(req, (fid, token.to_string()));
         });
-        s.engine.send(Command::HasSessionCookies { tab: tab.0, url: url.to_string(), jar, req });
+        s.engine.send(Command::HasSessionCookies { tab: tab.into(), url: url.to_string(), jar, req });
     }
 }
 
@@ -945,7 +945,7 @@ fn apply_page_effects(
     for eff in effects {
         match eff {
             OpEffect::SendCdp { id, tab, method, params } => {
-                s.engine.send(Command::Cdp { id, tab, method, params });
+                s.engine.send(Command::Cdp { id, tab: TabId(tab).into(), method, params });
             }
             OpEffect::WakeAfterMs(ms) => {
                 let d = Duration::from_millis(ms);
@@ -1174,26 +1174,26 @@ fn superseded_url(s: &State, id: TabId) -> Option<String> {
 }
 
 /// Called from `State::on_engine` when `Event::Loading` arrives (after `tab.loading` is updated).
-pub fn on_loading(s: &mut State, tab: u64, loading: bool) {
-    dispatch_page_event(s, OpEvent::Loading { tab, loading });
+pub fn on_loading(s: &mut State, id: TabId, loading: bool) {
+    dispatch_page_event(s, OpEvent::Loading { tab: id.0, loading });
 }
 
 /// Called from `State::on_engine` when `Event::LoadFailed` arrives.
-pub fn on_load_failed(s: &mut State, tab: u64, url: &str) {
-    dispatch_page_event(s, OpEvent::LoadFailed { tab, url });
+pub fn on_load_failed(s: &mut State, id: TabId, url: &str) {
+    dispatch_page_event(s, OpEvent::LoadFailed { tab: id.0, url });
 }
 
 /// Called from `State::on_engine` when `Event::LoadFailedDetail` arrives.
-pub fn on_load_failed_detail(s: &mut State, tab: u64, url: &str, code: i32, error: &str) {
+pub fn on_load_failed_detail(s: &mut State, id: TabId, url: &str, code: i32, error: &str) {
     if code != 0 && lointain_engine::is_ignored_load_error(code, error) {
         return;
     }
-    dispatch_page_event(s, OpEvent::LoadFailedDetail { tab, url, error });
+    dispatch_page_event(s, OpEvent::LoadFailedDetail { tab: id.0, url, error });
 }
 
 /// Called from `State::on_engine` when `Event::Crashed` arrives.
-pub fn on_crashed(s: &mut State, tab: u64) {
-    dispatch_page_event(s, OpEvent::Crashed { tab });
+pub fn on_crashed(s: &mut State, id: TabId) {
+    dispatch_page_event(s, OpEvent::Crashed { tab: id.0 });
 }
 
 /// Called from `State::forget_tab` whenever a tab's page closes (Cmd+W, tab X, Space delete,
@@ -1910,7 +1910,7 @@ pub fn handle_sync_request(s: &mut State, tx: &mut Tx, req: IpcRequest) -> (IpcR
                         for &t in &closed {
                             s.toast.clear_source(lointain_core::toast::ToastSource::Tab(t.0));
                             if s.pages.is_live(t) {
-                                s.engine.send(Command::CloseTab(t.0));
+                                s.engine.send(Command::CloseTab(t.into()));
                             }
                             s.forget_tab(t, false);
                         }
@@ -2060,7 +2060,7 @@ fn navigate_out_of_view(s: &mut State, id: TabId, url: &str) {
     let clean = url::strip_pdf_navpanes(url);
     s.leave_failed_load(id);
     s.ensure_engine_tab(id);
-    s.engine.send(Command::Navigate { tab: id.0, url: url::with_pdf_navpanes_hidden(&clean) });
+    s.engine.send(Command::Navigate { tab: id.into(), url: url::with_pdf_navpanes_hidden(&clean) });
     s.pages.set_pending(id, clean);
     if let Some(t) = s.b.tab_mut(id) {
         t.loading = true;
@@ -2443,7 +2443,7 @@ fn target_engine_tab(s: &mut State, tab: Option<u64>, reply: &mpsc::Sender<IpcRe
 pub fn send_eval_cdp(engine: &mut dyn lointain_engine::Engine, tab: u64, expression: &str) -> u64 {
     let (id, eff) = page_op::eval_cdp(tab, expression, &mut next_cdp_id);
     if let OpEffect::SendCdp { id, tab, method, params } = eff {
-        engine.send(Command::Cdp { id, tab, method, params });
+        engine.send(Command::Cdp { id, tab: TabId(tab).into(), method, params });
     }
     id
 }
