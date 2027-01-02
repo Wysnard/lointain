@@ -1,9 +1,9 @@
 [
   {
     "file": "crates/engine/src/popover.rs",
-    "find": "                JarStatus::Missing => OpenPlan::Refused { emit_closed: had_previous },",
-    "replace": "                JarStatus::Missing => OpenPlan::Launch { tile, had_previous },",
-    "why": "a Space with a missing jar falls back instead of refusing"
+    "find": "            _ => OpenPlan::Refused { emit_closed: had_previous },",
+    "replace": "            _ => OpenPlan::Launch,",
+    "why": "a private, unknown, or missing jar falls back instead of refusing"
   },
   {
     "file": "crates/engine/src/popover.rs",

@@ -1748,12 +1748,33 @@ pub(crate) fn live_jar_context(jar: u64) -> Option<RequestContext> {
     if jar == 0 { request_context_get_global_context() } else { JARS.with(|j| j.borrow().get(&jar).cloned()) }
 }
 
-/// The space jar `tab`'s page lives in, when it is one of its own (not the original profile,
-/// not the private session's).
-pub(crate) fn space_jar_of(tab: PageKey) -> Option<(u64, RequestContext)> {
-    let ctx = TABS.with(|t| t.borrow().get(&tab).and_then(|w| w.view.browser()).and_then(|b| b.host()).and_then(|h| h.request_context()))?;
-    let mine = |c: &mut RequestContext| ctx.is_same(Some(c)) != 0 || ctx.is_sharing_with(Some(c)) != 0;
-    JARS.with(|j| j.borrow_mut().iter_mut().find_map(|(n, c)| mine(c).then(|| (*n, c.clone()))))
+/// Which Chromium profile owns a live page window.
+pub(crate) enum PageJar {
+    Original,
+    Space(u64, RequestContext),
+    Private,
+    Unknown,
+}
+
+/// Identifies the Chromium profile owning `tab`'s live page without falling back across jars.
+pub(crate) fn page_jar_of(tab: PageKey) -> PageJar {
+    let Some(mut browser) = TABS.with(|t| t.borrow().get(&tab).and_then(|w| w.view.browser())) else {
+        return PageJar::Unknown;
+    };
+    if in_private(&mut browser) {
+        return PageJar::Private;
+    }
+    let Some(ctx) = browser.host().and_then(|h| h.request_context()) else {
+        return PageJar::Unknown;
+    };
+    let shares = |c: &mut RequestContext| ctx.is_same(Some(c)) != 0 || ctx.is_sharing_with(Some(c)) != 0;
+    if let Some((n, c)) = JARS.with(|j| j.borrow_mut().iter_mut().find_map(|(n, c)| shares(c).then(|| (*n, c.clone())))) {
+        return PageJar::Space(n, c);
+    }
+    if request_context_get_global_context().is_some_and(|mut g| shares(&mut g)) {
+        return PageJar::Original;
+    }
+    PageJar::Unknown
 }
 
 /// The private session's request context, made on first use. An empty cache path asks CEF for
@@ -3174,16 +3195,24 @@ pub fn set_pages_ignore_mouse(ignore: bool) {
 
 /// When a mouse button last went down in one of the app's windows.
 static PRESSED_AT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+/// Monotonic counter incremented on every mouse-down across the app's windows.
+static PRESS_COUNT: AtomicU64 = AtomicU64::new(0);
 
 /// Seconds since then (see [`seam::Engine::pressed_ago`]).
 pub fn pressed_ago() -> Option<f64> {
     PRESSED_AT.lock().unwrap().map(|t| t.elapsed().as_secs_f64())
 }
 
+/// Monotonic count of mouse-down events across the app's windows.
+pub fn press_count() -> u64 {
+    PRESS_COUNT.load(Ordering::Relaxed)
+}
+
 /// A mouse button went down in the window numbered `n` (from the app's `sendEvent:`, so it
 /// is a click, a person's or a test's). Clicking anywhere but the popup panel closes it, as
 /// clicking away from Chrome's popup does.
 pub(crate) fn mouse_down_in(n: isize) {
+    PRESS_COUNT.fetch_add(1, Ordering::Relaxed);
     *PRESSED_AT.lock().unwrap() = Some(std::time::Instant::now());
     #[cfg(target_os = "macos")]
     {

@@ -327,7 +327,13 @@ impl State {
                 }
             }
             E::Shortcut(s) => self.shortcut(&s, tx),
-            E::PopoverClosed => self.popover = None,
+            E::PopoverClosed => {
+                if let Some(id) = self.popover.take()
+                    && self.engine.pressed_ago().is_some_and(|ago| ago < 0.8)
+                {
+                    self.popover_closed_press = Some((id, self.engine.press_count()));
+                }
+            }
             E::DownloadRefused { tab } => {
                 if let Some(id) = tab.tab() {
                     crate::agent_task::refused(self, id);

@@ -643,6 +643,9 @@ pub(crate) fn open_from_dock(s: &mut State, id: &str) {
 /// page), else the current Space's empty page place. `None` in private browsing with no page:
 /// its profile holds no extension.
 fn popup_place(s: &State) -> Option<PopoverOver> {
+    if s.b.in_private() {
+        return None;
+    }
     let on_screen = |t: &TabId| s.pages.is_live(*t) && !s.is_native_tab(*t) && !s.is_recovery_tab(*t);
     let space = s.b.current();
     let page = space.active.filter(on_screen).or_else(|| {
@@ -672,10 +675,26 @@ pub fn close_left_popup(s: &mut State) -> bool {
 }
 
 fn toggle_popup_at(s: &mut State, id: &str, button: Option<[f32; 4]>) {
+    // Private browsing uses an in-memory profile with no extension logins; never fall back to a
+    // normal-profile popup or tab.
+    if s.b.in_private() {
+        return;
+    }
     let Some(e) = s.extensions.iter().find(|e| e.id == id).cloned() else { return };
     let Some(url) = url_for(&e) else { return };
     if !e.popup {
         open_or_focus_tab(s, &e.id, &e.name, &url);
+        return;
+    }
+    // Mouse-down on this same button already dismissed the open popup via `mouse_down_in`: treat
+    // the release as completing the toggle close rather than reopening or opening a tab.
+    let closed_same_press = s.popover_closed_press.take().is_some_and(|(closed, press)| {
+        button.is_some()
+            && closed == id
+            && press == s.engine.press_count()
+            && s.engine.pressed_ago().is_some_and(|ago| ago < 0.8)
+    });
+    if closed_same_press {
         return;
     }
     if s.popover.as_deref() == Some(id) {
@@ -2608,5 +2627,74 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn clicking_same_button_after_outside_mousedown_closes_without_reopening_or_opening_tab() {
+        let (engine, replay) = lointain_engine::seam::Replay::shared(vec![]);
+        let mut s = State::demo();
+        s.engine = engine;
+        s.extensions = vec![Extension {
+            id: "ext-a".into(),
+            name: "Ext A".into(),
+            page: Some("popup.html".into()),
+            popup: true,
+            icon: None,
+        }];
+        let tabs_before = s.b.tabs.len();
+        let tab = s.b.current().active.unwrap();
+        s.pages.attach_live(tab, s.b.tab_jar(tab));
+        let btn = [10.0, 200.0, 32.0, 32.0];
+
+        // 1. Open popup via sidebar button.
+        toggle_popup_at(&mut s, "ext-a", Some(btn));
+        assert_eq!(s.popover.as_deref(), Some("ext-a"));
+        assert_eq!(replay.borrow().sent.len(), 1);
+
+        // 2. Simulate mouse-down #1 on the same button closing the popup before mouse-up arrives.
+        replay.borrow_mut().world.pressed_ago = Some(0.05);
+        replay.borrow_mut().world.press_count = 1;
+        let mut rt = rune::Runtime::new(s, crate::view::view, (700.0, 480.0), rune::Env::new(true, 1.0));
+        rt.update(|st, tx| {
+            let _ = st.on_engine(lointain_engine::Event::PopoverClosed, tx);
+        });
+        assert_eq!(rt.state.popover, None);
+        assert_eq!(rt.state.popover_closed_press, Some(("ext-a".into(), 1)));
+
+        // 3. Mouse-up #1 on the same button must NOT reopen the popup and must NOT open a tab.
+        toggle_popup_at(&mut rt.state, "ext-a", Some(btn));
+        assert_eq!(rt.state.popover, None, "same-press release must keep popup closed");
+        assert_eq!(rt.state.b.tabs.len(), tabs_before, "same-press release must not fall back to a tab");
+        assert_eq!(replay.borrow().sent.len(), 1, "no second OpenPopover command sent");
+
+        // 4. A fresh click (press #2) opens it again immediately.
+        replay.borrow_mut().world.press_count = 2;
+        toggle_popup_at(&mut rt.state, "ext-a", Some(btn));
+        assert_eq!(rt.state.popover.as_deref(), Some("ext-a"));
+        assert_eq!(replay.borrow().sent.len(), 2);
+    }
+
+    #[test]
+    fn private_browsing_refuses_extension_popup_without_opening_popup_or_tab() {
+        let (engine, replay) = lointain_engine::seam::Replay::shared(vec![]);
+        let mut s = State::demo();
+        s.engine = engine;
+        s.extensions = vec![Extension {
+            id: "ext-a".into(),
+            name: "Ext A".into(),
+            page: Some("popup.html".into()),
+            popup: true,
+            icon: None,
+        }];
+        let (psp, _) = s.b.open_private("Private");
+        let ptab = s.b.new_tab(psp, "https://example.org/").unwrap();
+        s.pages.attach_live(ptab, s.b.tab_jar(ptab));
+        let tabs_before = s.b.tabs.len();
+
+        assert_eq!(popup_place(&s), None, "private page must never return a PopoverOver target");
+        toggle_popup_at(&mut s, "ext-a", None);
+        assert_eq!(s.popover, None);
+        assert_eq!(s.b.tabs.len(), tabs_before, "refusing in private must not open an extension tab");
+        assert!(replay.borrow().sent.is_empty(), "must not send OpenPopover in private browsing");
     }
 }

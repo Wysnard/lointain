@@ -193,7 +193,7 @@
  },
  {
   "file": "crates/app/src/state/events.rs",
-  "find": "            E::PopoverClosed => self.popover = None,",
+  "find": "            E::PopoverClosed => {\n                if let Some(id) = self.popover.take()\n                    && self.engine.pressed_ago().is_some_and(|ago| ago < 0.8)\n                {\n                    self.popover_closed_press = Some((id, self.engine.press_count()));\n                }\n            }",
   "replace": "            E::PopoverClosed => {}",
   "why": "crates/app/src/state/events.rs:330 E::PopoverClosed ignored"
  },

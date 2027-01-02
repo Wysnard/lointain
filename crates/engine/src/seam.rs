@@ -282,6 +282,10 @@ pub trait Engine {
     fn pressed_ago(&self) -> Option<f64> {
         None
     }
+    /// Monotonic counter incremented on every mouse-down across Lointain's windows.
+    fn press_count(&self) -> u64 {
+        0
+    }
     /// Whether a window of Lointain's lets the mouse through, for the live checks.
     fn ignores_mouse(&self, _window_number: u32) -> bool {
         false
@@ -464,6 +468,10 @@ impl Engine for Cef {
         crate::pressed_ago()
     }
 
+    fn press_count(&self) -> u64 {
+        crate::press_count()
+    }
+
     fn pointer(&self) -> Option<[f32; 2]> {
         crate::pointer_at()
     }
@@ -597,13 +605,15 @@ pub struct World {
     pub system_dark: bool,
     /// What [`Engine::pressed_ago`] answers (default None: no button pressed).
     pub pressed_ago: Option<f64>,
+    /// What [`Engine::press_count`] answers (default 0).
+    pub press_count: u64,
     /// What [`Engine::button_held`] answers (default no).
     pub button_held: bool,
 }
 
 impl Default for World {
     fn default() -> World {
-        World { app_active: true, key_page: None, window_frame: None, full_screen: None, screens: vec![], popover_opens: true, system_dark: false, pressed_ago: None, button_held: false }
+        World { app_active: true, key_page: None, window_frame: None, full_screen: None, screens: vec![], popover_opens: true, system_dark: false, pressed_ago: None, press_count: 0, button_held: false }
     }
 }
 
@@ -711,6 +721,10 @@ impl Engine for SharedReplay {
         self.0.borrow().pressed_ago()
     }
 
+    fn press_count(&self) -> u64 {
+        self.0.borrow().press_count()
+    }
+
     fn pointer(&self) -> Option<[f32; 2]> {
         self.0.borrow().pointer()
     }
@@ -792,6 +806,10 @@ impl Engine for Replay {
 
     fn pressed_ago(&self) -> Option<f64> {
         self.world.pressed_ago
+    }
+
+    fn press_count(&self) -> u64 {
+        self.world.press_count
     }
 
     fn window_frame(&self) -> Option<[f64; 4]> {
@@ -894,6 +912,10 @@ impl<E: Engine> Engine for Recorder<E> {
 
     fn pressed_ago(&self) -> Option<f64> {
         self.inner.pressed_ago()
+    }
+
+    fn press_count(&self) -> u64 {
+        self.inner.press_count()
     }
 
     fn pointer(&self) -> Option<[f32; 2]> {

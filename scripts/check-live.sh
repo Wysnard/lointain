@@ -849,6 +849,21 @@ run_22() {
   n=$(grep -cF 'popup-place Some((0, ' "$log"); if [ "$n" -eq 2 ]; then ok "it is on screen both times"; else bad "on screen $n times of 2"; fi
   n=$(grep -cF 'popup-place None' "$log"); if [ "$n" -eq 2 ]; then ok "picking it again closes it, and so does another Space"; else bad "closed $n times of 2"; fi
   if grep -qF 'url=chrome-extension://' <(grep -F '[create_tab]' "$log"); then bad "it opened as a tab"; else ok "never as a tab"; fi
+  # Prove a popup waiting for a fresh Space's jar uses that Space's profile, clicking the sidebar
+  # button twice toggles it closed, and private browsing refuses extension popups without leaking.
+  rm -rf "$home"
+  port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+  python3 -I -m http.server "$port" --bind 127.0.0.1 --directory "$PWD/crates/app/tests/pages" >/dev/null 2>&1 &
+  srv=$!; disown $srv
+  local page="http://127.0.0.1:$port/cookie.html"
+  LOINTAIN_EXTENSIONS="$PWD/crates/app/tests/pages/ext-jar-popup" LOINTAIN_DEBUG=1 launch 25 \
+    "1:keep-bar,3:open=$page?set=personal,5.5:space=Work,6.5:popup,10:popup-place,10.5:popup,11.5:click-ext-btn,14:popup-place,14.5:click-ext-btn,16.5:popup-place,17:key=cmd+shift+n,18:open=$page?set=private,20:popup,21.5:popup-place,22:quit"
+  kill "$srv" 2>/dev/null
+  expect "empty Work Space popup runs in Work's own jar (no Personal cookie)" '[popover] title JAR:none'
+  if grep -qF '[popover] title JAR:personal' "$log"; then bad "popup leaked Personal cookie"; else ok "no Personal cookie seen in Work or Private"; fi
+  n=$(grep -cF 'popup-place Some((0, ' "$log"); if [ "$n" -eq 2 ]; then ok "opened over empty Work Space and via sidebar button click"; else bad "expected 2 open popup-place lines, got $n"; fi
+  n=$(grep -cF 'popup-place None' "$log"); if [ "$n" -eq 2 ]; then ok "second click on extension button closed it, and private browsing refused it"; else bad "expected 2 closed popup-place lines, got $n"; fi
+  if grep -qF 'url=chrome-extension://' <(grep -F '[create_tab]' "$log"); then bad "second click or private refusal opened a tab"; else ok "never fell back to a tab"; fi
 }
 
 run_23() {
