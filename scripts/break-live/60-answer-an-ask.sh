@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034,SC2016  # sourced by scripts/break-live.sh; the hook is expanded later
 # An agent's question from `folders ask`, answered while the app runs: it is on the agent's pill, an answer before
 # the 1.5 s wait is over is not taken, a later one is, and the waiting command prints it. A press on the pill would
 # bring the app forward (`check-live-focus.sh` run 10 makes one), so `reply=` answers as its buttons do, and
