@@ -3268,7 +3268,7 @@ fn security_an_approved_message_stays_on_the_page_it_was_approved_on() {
     const ALICE: &str = "https://hall.example/chat/alice";
     const BOB: &str = "https://hall.example/chat/bob";
     fn go(t: &mut TaskHarness, url: &str) {
-        t.replay.borrow_mut().deliver(Event::Url(TabId(t.tab).into(), url.into()));
+        t.replay.borrow_mut().deliver(Event::Url(tab_page(t.tab), url.into()));
         settle(&mut t.rt);
     }
     let field = |message: bool| serde_json::json!({
