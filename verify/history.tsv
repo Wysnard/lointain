@@ -10569,3 +10569,54 @@ ts	id	event	commit	hash	note	result
 2027-01-02T02:47:01Z	display-sync-resync	amend	57cb8264	58a8d7a8914e3be6	was {"property":"DisplaySyncState never touches hidden tabs, ignores unrelated Space switches and duplicate idle notifications, coalesces same-display fullscreen transition bursts, snaps geometry while occluded/off-Space while deferring refresh until return, runs a full resync (reposition, attachment, screen+occlusion refresh, bounded settle) on screen, backing-scale, or fullscreen completion (including deferred return), and runs a light occlusion-only refresh on same-screen occlusion/Space return","covers":"crates/engine/src/display_sync.rs","command":"cargo test -q -p lointain-engine --lib display_sync","level":"bounded"} evidence: The command now builds through verify/cargo-test.sh: in a mutate copy plain cargo started from an empty target, and a planted defect that did not compile exited 101 and counted as caught. The same tests run.	unchecked
 2027-01-02T02:47:01Z	docs-routing-cache	amend	57cb8264	849bc9133fe6dd3b	was {"property":"Component docs URL slug parsing, in-app SPA navigation with push_url and popstate sync (preserving same-page hash state), sidebar quick-jump matching, and OnceLock source caches match uncached parsing","covers":"crates/docs/src/lib.rs,crates/docs/src/pages.rs,crates/docs/src/source.rs,crates/docs/src/jump.rs","command":"cargo test -q -p lointain-docs","level":"bounded"} evidence: The command now builds through verify/cargo-test.sh: in a mutate copy plain cargo started from an empty target, and a planted defect that did not compile exited 101 and counted as caught. The same tests run.	unchecked
 2027-01-02T02:47:02Z	theme-tokens	amend	57cb8264	94e7b090bc3d201b	was {"property":"The sole bundled look (Air) parses; a theme extending Air overrides one token and keeps the rest; a bad colour or an out-of-range width, blur, offset or layout value is refused and named","covers":"crates/core/src/theme.rs","command":"sh verify/cargo-test.sh -q -p lointain-core theme::tests","level":"bounded"} evidence: Looks no longer extend one another and a look file holds no borders or shadows: they are derived. The property said both.	unchecked
+2027-01-02T02:53:28Z	model-invariants	run	0341fccd	6ab8c06bcf3379a4	exit 0, 26.5 s	holds
+2027-01-02T02:53:59Z	model-close-neighbour	run	0341fccd	f5c5519aa285b8ea	exit 0, 0.2 s	holds
+2027-01-02T02:54:09Z	model-liveness	run	0341fccd	f5c5519aa285b8ea	exit 0, 0.2 s	holds
+2027-01-02T02:54:19Z	rank-prefix	run	0341fccd	26c809d15cc7c151	exit 0, 0.4 s	holds
+2027-01-02T02:54:29Z	keys-defaults	run	0341fccd	9ebae809daac391b	exit 0, 0.2 s	holds
+2027-01-02T02:54:39Z	window-fit	run	0341fccd	887c9a66aab023cd	exit 0, 0.2 s	holds
+2027-01-02T02:54:49Z	theme-tokens	run	0341fccd	94e7b090bc3d201b	exit 0, 0.3 s	holds
+2027-01-02T02:54:59Z	downloads-text	run	0341fccd	3145c0b57d31d64a	exit 0, 46.3 s	holds
+2027-01-02T02:55:50Z	seam-replay	run	0341fccd	5a7af19ad4beb5a1	exit 0, 0.3 s	holds
+2027-01-02T02:56:00Z	seam-check	run	0341fccd	5a7af19ad4beb5a1	exit 0, 0.3 s	holds
+2027-01-02T02:56:10Z	seam-find	run	0341fccd	6b2ecba04f059038	exit 0, 0.3 s	holds
+2027-01-02T02:56:20Z	seam-host	run	0341fccd	670b208a7020decb	exit 0, 0.3 s	holds
+2027-01-02T02:56:30Z	seam-host	sync	0341fccd	670b208a7020decb	Read what changed in the files this row covers since it last held: page keys became a type and tests moved; the claim is unchanged and the check passes on it	holds
+2027-01-02T02:56:30Z	seam-sweep	run	0341fccd	dc64a4b55ed17559	exit 0, 15.9 s	holds
+2027-01-02T02:56:51Z	seam-sweep	sync	0341fccd	dc64a4b55ed17559	Read what changed in the files this row covers since it last held: page keys became a type and tests moved; the claim is unchanged and the check passes on it	holds
+2027-01-02T02:56:51Z	pump-liveness	run	0341fccd	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2027-01-02T02:57:01Z	pump-transitions	run	0341fccd	2df8794cc0abe7da	exit 0, 0.2 s	holds
+2027-01-02T02:57:11Z	ui-idle-no-work	run	0341fccd	0c7ee291c69f21c3	exit 0, 1 s	holds
+2027-01-02T02:57:21Z	ui-idle-no-work	sync	0341fccd	0c7ee291c69f21c3	Read what changed in the files this row covers since it last held: page keys became a type and tests moved; the claim is unchanged and the check passes on it	holds
+2027-01-02T02:57:21Z	pointer-owner	run	0341fccd	e06bf8b1d0b7c2ff	exit 0, 0.3 s	holds
+2027-01-02T02:57:31Z	session-titled	run	0341fccd	b641d4f62fd95f9a	exit 0, 0.2 s	holds
+2027-01-02T02:57:42Z	split-invariants	run	0341fccd	6ab8c06bcf3379a4	exit 0, 0.3 s	holds
+2027-01-02T02:57:52Z	split-session	run	0341fccd	b641d4f62fd95f9a	exit 0, 0.2 s	holds
+2027-01-02T02:58:02Z	split-layout	run	0341fccd	0da03da479f7dd13	exit 0, 0.3 s	holds
+2027-01-02T02:58:12Z	split-pointer-pick	run	0341fccd	e06bf8b1d0b7c2ff	exit 0, 0.2 s	holds
+2027-01-02T02:58:22Z	model-place-tab	run	0341fccd	f5c5519aa285b8ea	exit 0, 0.3 s	holds
+2027-01-02T02:58:32Z	drag-flows	run	0341fccd	ec0260e9f4a7d87a	exit 0, 0.8 s	holds
+2027-01-02T02:58:42Z	private-model	run	0341fccd	81eeb6f8a27503d8	exit 0, 0.4 s	holds
+2027-01-02T02:58:53Z	settings-config-edit	run	0341fccd	28676c1dd7cc973c	exit 0, 1.6 s	holds
+2027-01-02T02:59:03Z	minimal-icons	run	0341fccd	30ee478ce0b69bea	exit 0, 1.6 s	holds
+2027-01-02T02:59:13Z	toast-notifications	run	0341fccd	bc0578f766ea07fa	exit 0, 1.3 s	holds
+2027-01-02T02:59:23Z	settings-parity	run	0341fccd	6bbcd02000c7ef97	exit 0, 1.2 s	holds
+2027-01-02T02:59:33Z	score-early-reject	run	0341fccd	26c809d15cc7c151	exit 0, 0.2 s	holds
+2027-01-02T02:59:44Z	rank-equivalence	run	0341fccd	935be9e17bebc1d6	exit 101, 0.6 s	broken
+2027-01-02T02:59:54Z	ext-manage-core	run	0341fccd	b97e9be9af43222b	exit 0, 0.2 s	holds
+2027-01-02T03:00:04Z	ext-settings-sole-manager	run	0341fccd	15a2d43ab142bf47	exit 0, 0.4 s	holds
+2027-01-02T03:00:14Z	space-jars-apart	run	0341fccd	6972c39f6e1d8c2e	exit 0, 0.2 s	holds
+2027-01-02T03:00:24Z	space-jar-folders	run	0341fccd	94ca4b120b154f60	exit 0, 0.3 s	holds
+2027-01-02T03:00:34Z	folder-whole-steps	run	0341fccd	fef31dbbcbb930fe	exit 0, 0.2 s	holds
+2027-01-02T03:00:44Z	browser-break-scenarios	run	0341fccd	a039ce3168aad70f	exit 0, 0.8 s	holds
+2027-01-02T03:00:54Z	leave-site-dialogs	run	0341fccd	9d733618a6da5382	exit 0, 0.3 s	holds
+2027-01-02T03:01:05Z	cli-space-name-cap	run	0341fccd	dbfb643a4c4923ca	exit 0, 0.3 s	holds
+2027-01-02T03:01:15Z	display-sync-resync	run	0341fccd	58a8d7a8914e3be6	exit 0, 0.3 s	holds
+2027-01-02T03:01:25Z	docs-routing-cache	run	0341fccd	849bc9133fe6dd3b	exit 0, 187.4 s	holds
+2027-01-02T03:04:35Z	floating-lists	run	0341fccd	dfbac4e0b855fd51	exit 0, 0.5 s	holds
+2027-01-02T03:04:46Z	floating-lists	sync	0341fccd	dfbac4e0b855fd51	Read what changed in the files this row covers since it last held: page keys became a type and tests moved; the claim is unchanged and the check passes on it	holds
+2027-01-02T03:04:57Z	rank-prefix	amend	0341fccd	26c809d15cc7c151	was {"property":"A prefix match (punctuation ignored) always ranks above a fuzzy-only match; a strong match still leaves a search row right after it; scattered letters do not match commands","covers":"crates/core/src/commands.rs","command":"sh verify/cargo-test.sh -q -p lointain-core commands::tests","level":"sampled"} evidence: The run included rank_perf_200_tabs_2000_history, a wall-clock limit that fails on a busy Mac: the row then read as broken, and in a mutate copy any planted defect read as caught. The row claims ranking order, which the other tests hold; CI still runs the timing test.	unchecked
+2027-01-02T03:04:57Z	rank-equivalence	amend	0341fccd	935be9e17bebc1d6	was {"property":"commands::rank's history pass (top-nine cut, borrowed open-page key, title-or-address choice, words apart) keeps the rows, places and highlights of the plain full sort. How often and how lately a page was visited or picked moves pages of the history only: every tab, command, Space and the search row keep their places. A page with the query's words apart, each from its start, comes after what matches the query as typed; old visits and old picks fade, and one pick is little. Within the 200-tab + 2,000-history time budget","covers":"crates/core/src/commands.rs,crates/core/src/picks.rs","command":"sh verify/cargo-test.sh -q -p lointain-core --lib -- commands:: picks::","level":"sampled"} evidence: The run included rank_perf_200_tabs_2000_history, a wall-clock limit that fails on a busy Mac: the row then read as broken, and in a mutate copy any planted defect read as caught. The row claims ranking order, which the other tests hold; CI still runs the timing test.	unchecked
+2027-01-02T03:04:58Z	site-rest-and-colours	retire	0341fccd		Its code, the Rune website in site/src, was removed when the website became plain HTML (#271). The no-colour rule for the pages is now held by pages_of_the_web_name_no_colour_of_their_own.	retired
+2027-01-02T03:04:58Z	rank-prefix	run	0341fccd	26c809d15cc7c151	exit 0, 0.2 s	holds
+2027-01-02T03:04:58Z	rank-equivalence	run	0341fccd	935be9e17bebc1d6	exit 0, 0.2 s	holds
