@@ -83,3 +83,25 @@ pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
     }
     changed
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn poll_is_a_noop_when_idle_and_honors_reload_files_flag() {
+        let mut rt = rune::Runtime::new(State::demo(), crate::view::view, (700.0, 480.0), rune::Env::new(true, 1.0));
+        let mut changed = false;
+        rt.update(|s, tx| changed = poll(s, tx));
+        assert!(!changed, "idle frame reload poll must report no change");
+
+        // Independent config/keys signals touch only the requested flag.
+        let cfg = AtomicBool::new(false);
+        let keys = AtomicBool::new(false);
+        signal_file_changes_to(files::FileChanges { config: true, keys: false }, &cfg, &keys);
+        assert!(cfg.load(Ordering::SeqCst));
+        assert!(!keys.load(Ordering::SeqCst));
+        signal_file_changes_to(files::FileChanges { config: false, keys: true }, &cfg, &keys);
+        assert!(keys.load(Ordering::SeqCst));
+    }
+}

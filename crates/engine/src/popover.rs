@@ -1127,4 +1127,79 @@ mod tests {
         assert_eq!(m.close_for_jar(5), (None, false), "second drop emits nothing");
         assert_eq!(m.take_waiting_for_jar(5), None, "late jar_ready finds nothing waiting");
     }
+
+    #[test]
+    fn begin_open_guards_engine_ready_target_bounds_and_stale_tile_consumption() {
+        let mut m: PopoverMachine<u32> = PopoverMachine::default();
+        let tile = sample_tile();
+        let url = "chrome-extension://a/pop.html";
+
+        // Engine not ready refuses and consumes any queued tile so it cannot leak to a later open.
+        m.set_next_tile(tile);
+        assert!(matches!(
+            m.begin_open(PopoverOver::Page(tab(1)), url, None, false, JarStatus::Ready, true),
+            OpenPlan::ToggleClosed { closing: None, emit_closed: false }
+        ));
+        // Next open with engine ready must NOT inherit the consumed tile.
+        assert!(matches!(
+            m.begin_open(PopoverOver::Page(tab(1)), url, None, true, JarStatus::Ready, true),
+            OpenPlan::Launch { closing: None, tile: None, had_previous: false }
+        ));
+
+        // Missing target bounds refuses and closes any previously open popup.
+        m.install_open(PopoverOver::Page(tab(1)), 0, url.into(), None, Some(1), 10, 0.0);
+        assert!(matches!(
+            m.begin_open(PopoverOver::Page(tab(2)), "chrome-extension://b/pop.html", None, true, JarStatus::Ready, false),
+            OpenPlan::Refused { closing: Some(10), emit_closed: true }
+        ));
+        assert!(matches!(m.state(), PopoverState::Closed));
+
+        // Space(0) always launches directly even if jar_status is Pending/Missing (original profile).
+        assert!(matches!(
+            m.begin_open(PopoverOver::Space(0), url, None, true, JarStatus::Missing, true),
+            OpenPlan::Launch { closing: None, tile: None, had_previous: false }
+        ));
+    }
+
+    #[test]
+    fn replacing_waiting_popup_in_another_space_switches_jar_cleanly_without_spurious_closed() {
+        let mut m: PopoverMachine<u32> = PopoverMachine::default();
+        assert!(matches!(
+            m.begin_open(PopoverOver::Space(2), "chrome-extension://a/pop.html", None, true, JarStatus::Pending, true),
+            OpenPlan::WaitForJar { closing: None }
+        ));
+        // Switching to a different Space's pending jar replaces the wait without emitting PopoverClosed.
+        assert!(matches!(
+            m.begin_open(PopoverOver::Space(3), "chrome-extension://a/pop.html", None, true, JarStatus::Pending, true),
+            OpenPlan::WaitForJar { closing: None }
+        ));
+        assert_eq!(m.jar(), Some(3));
+        assert_eq!(m.take_waiting_for_jar(2), None, "old Space 2 wait is gone");
+        assert!(m.take_waiting_for_jar(3).is_some(), "new Space 3 wait is active");
+    }
+
+    #[test]
+    fn compute_placement_matches_reveal_phases_and_clamps_within_page() {
+        let mut m: PopoverMachine<u32> = PopoverMachine::default();
+        let tile = sample_tile();
+        let page = [260., 10., 800., 500.];
+        m.install_open(PopoverOver::Page(tab(1)), 0, "chrome-extension://a/pop.html".into(), Some(tile), Some(1), 10, 5.0);
+
+        // While Waiting: starts offset by -22px and alpha 0.0.
+        let (r0, a0) = compute_placement(m.open_ref().unwrap(), page, false, 0.14, 5.02);
+        assert_eq!(a0, 0.0);
+        assert_eq!(r0, [248., 154., 360., 240.]);
+
+        // Advance to Showing, verify midpoint alpha is strictly between 0 and 1.
+        assert!(m.on_loaded(Some(1), 5.0));
+        assert!(matches!(m.tick_reveal(5.07, 0.14), TickStep::RevealNow { .. }));
+        let (_rmid, amid) = compute_placement(m.open_ref().unwrap(), page, false, 0.14, 5.14);
+        assert!(amid > 0.5 && amid < 1.0, "expected eased midpoint alpha, got {amid}");
+
+        // Settle to Shown: exact target rect and alpha 1.0.
+        assert_eq!(m.tick_reveal(5.22, 0.14), TickStep::Settled);
+        let (r1, a1) = compute_placement(m.open_ref().unwrap(), page, false, 0.14, 5.25);
+        assert_eq!(a1, 1.0);
+        assert_eq!(r1, [270., 154., 360., 240.]);
+    }
 }

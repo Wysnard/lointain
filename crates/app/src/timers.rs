@@ -89,3 +89,60 @@ pub(crate) fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     changed
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::{Feedback, FeedbackField};
+
+    #[test]
+    fn settings_feedback_clears_only_expired_non_error_notes() {
+        let mut rt = rune::Runtime::new(State::demo(), crate::view::view, (700.0, 480.0), rune::Env::new(true, 1.0));
+        // An expired error stays visible until the user corrects the field.
+        rt.state.settings.feedback = Some(Feedback {
+            field: FeedbackField::SearchUrl,
+            msg: "Bad URL".into(),
+            is_err: true,
+            at: std::time::Instant::now() - Duration::from_secs(10),
+        });
+        let mut changed = false;
+        rt.update(|s, tx| changed = poll(s, 1.0, tx));
+        assert!(!changed);
+        assert!(rt.state.settings.feedback.is_some(), "error feedback must not auto-clear");
+
+        // An expired non-error note clears and reports a redraw.
+        rt.state.settings.feedback = Some(Feedback {
+            field: FeedbackField::SearchUrl,
+            msg: "Saved".into(),
+            is_err: false,
+            at: std::time::Instant::now() - Duration::from_secs(10),
+        });
+        rt.update(|s, tx| changed = poll(s, 1.0, tx));
+        assert!(changed);
+        assert!(rt.state.settings.feedback.is_none(), "expired non-error note must clear");
+    }
+
+    #[test]
+    fn keychain_hint_fires_only_when_real_keychain_and_nothing_loaded() {
+        let mut rt = rune::Runtime::new(State::demo(), crate::view::view, (700.0, 480.0), rune::Env::new(true, 1.0));
+        let old = std::time::Instant::now() - Duration::from_secs(15);
+        rt.state.first_load = Some(old);
+        rt.state.real_keychain = false;
+        rt.state.nothing_loaded = true;
+        let mut shown = false;
+        rt.update(|s, tx| shown = keychain_hint(s, tx));
+        assert!(!shown, "mock keychain must not show hint");
+
+        rt.state.real_keychain = true;
+        rt.state.nothing_loaded = false;
+        rt.update(|s, tx| shown = keychain_hint(s, tx));
+        assert!(!shown, "already-loaded session must not show hint");
+
+        rt.state.nothing_loaded = true;
+        rt.update(|s, tx| shown = keychain_hint(s, tx));
+        assert!(shown, "real keychain with no page loaded after 8s shows hint once");
+        assert!(rt.state.first_load.is_none(), "hint fires only once");
+        rt.update(|s, tx| shown = keychain_hint(s, tx));
+        assert!(!shown);
+    }
+}
