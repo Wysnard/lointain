@@ -347,9 +347,12 @@ def events():
                 whole = " ".join(l.strip() for l in lines[n:j + 1])
                 if not re.search(r"(?:^|\s|&&\s*)let ", whole[whole.index("if ") + 3:]):
                     skipped.append(f"{rel}:{n + 1}: condition spans lines: {line.strip()}")
+    # What this cannot plant (a routing arm, a `let … else` guard) is written into the list by
+    # hand, marked `"hand": true`: it stays, and is compiled with the rest.
+    out = ROOT / "verify/edits/seam-events-sweep.json"
+    edits += [e for e in json.loads(out.read_text()) if e.get("hand")] if out.exists() else []
     broken = [] if NO_CHECK else compile_check(edits)
     edits = [e for e in edits if e["why"] not in {b["why"] for b in broken}]
-    out = ROOT / "verify/edits/seam-events-sweep.json"
     out.write_text(json.dumps(edits, indent=1, ensure_ascii=False) + "\n")
     print(f"{len(edits)} edits to {out.relative_to(ROOT)}; {len(allowed)} sites allowed:")
     for a in allowed:

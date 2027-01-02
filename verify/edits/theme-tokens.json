@@ -1,38 +1,20 @@
 [
  {
   "file": "crates/core/src/theme.rs",
-  "find": "        Some(base) if base != name && depth < 4 => {",
-  "replace": "        Some(base) if false && base != name && depth < 4 => {",
-  "why": "a bundled theme's own extends is ignored (Ink loses Dusk's layout)"
+  "find": "        if !v.is_finite() || !(lo..=hi).contains(&v) {",
+  "replace": "        if !v.is_finite() {",
+  "why": "a number outside its range is accepted"
  },
  {
   "file": "crates/core/src/theme.rs",
-  "find": "        if !(0.0..=8.0).contains(&l.width) || l.width.is_nan() {",
-  "replace": "        if l.width.is_nan() {",
-  "why": "any border width accepted"
- },
- {
-  "file": "crates/core/src/theme.rs",
-  "find": "        if !(0.0..=120.0).contains(&sh.blur) || sh.blur.is_nan() {",
-  "replace": "        if sh.blur.is_nan() {",
-  "why": "any shadow blur accepted"
- },
- {
-  "file": "crates/core/src/theme.rs",
-  "find": "        parse_hex(&sh.color).ok_or_else(|| ThemeError::BadColor(format!(\"[shadows] {k}\"), sh.color.clone()))?;",
-  "replace": "",
-  "why": "a bad shadow colour accepted"
+  "find": "        parse_hex(v).ok_or_else(|| ThemeError::BadColor(k, v.clone()))?;",
+  "replace": "        let _ = (k, v);",
+  "why": "a bad colour is accepted"
  },
  {
   "file": "crates/core/src/theme.rs",
   "find": "        4 => (n(0, 1)? * 17, n(1, 1)? * 17, n(2, 1)? * 17, n(3, 1)? * 17),",
   "replace": "",
   "why": "#rgba refused"
- },
- {
-  "file": "crates/core/src/theme.rs",
-  "find": "        Borders { page: line(1.0, \"\"), bar: line(1.0, \"#FFFFFF1A\"), notice: line(1.0, \"\"), active_tab: line(0.0, \"\") }",
-  "replace": "        Borders { page: line(1.5, \"\"), bar: line(1.0, \"#FFFFFF1A\"), notice: line(1.0, \"\"), active_tab: line(0.0, \"\") }",
-  "why": "an old theme file gets a different page edge than Dusk"
  }
 ]

@@ -25,8 +25,8 @@
  },
  {
   "file": "crates/app/src/toast.rs",
-  "find": "            muted: color(\"#48464F\"),",
-  "replace": "            muted: color(\"#8A8890\"),",
-  "why": "muted text falls under 4.5:1"
+  "find": "    colors(l, glass)\n}",
+  "replace": "    let c = colors(l, glass);\n    Colors { ink: c.fill, ..c }\n}",
+  "why": "the notice's words take the colour of its ground"
  }
 ]

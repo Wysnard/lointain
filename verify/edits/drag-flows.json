@@ -40,11 +40,5 @@
   "find": "            None if over => None,\n",
   "replace": "            None if over => d.last,\n",
   "why": "the toolbar does not forget the last slot"
- },
- {
-  "file": "crates/app/src/drag.rs",
-  "find": "        self.mark_drag_over(d.item, next, true, None, tx)\n",
-  "replace": "        let _ = next; false\n",
-  "why": "the mark does not follow rows scrolled under a still hand"
  }
 ]

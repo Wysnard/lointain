@@ -38,7 +38,7 @@
  {
   "file": "crates/app/src/settings/mod.rs",
   "find": "    if s.settings.errors.iter().any(|(f, _)| matches!(f, FeedbackField::SearchName | FeedbackField::SearchUrl)) {\n        return;\n    }",
-  "replace": "    if s.settings.errors.iter().any(|(f, _)| matches!(f, FeedbackField::SearchName)) {\n        return;\n    }\n    if field_has_err(s, &FeedbackField::SearchUrl).is_some() {\n        s.config.search.name = name;\n        return;\n    }",
+  "replace": "    if s.settings.errors.iter().any(|(f, _)| matches!(f, FeedbackField::SearchName)) {\n        return;\n    }\n    let url = if s.settings.errors.iter().any(|(f, _)| matches!(f, FeedbackField::SearchUrl)) { s.config().search.url.clone() } else { url };",
   "why": "a name is saved over another engine's address"
  }
 ]

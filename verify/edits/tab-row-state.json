@@ -1,21 +1,15 @@
 [
  {
   "file": "crates/ui/src/tab_row.rs",
-  "find": "        if self.failed {\n            l.muted\n        } else if self.rests() {",
-  "replace": "        if self.failed && !self.rests() {\n            l.muted\n        } else if self.rests() {",
-  "why": "a page that failed looks asleep"
+  "find": "if (self.failed || self.rests()) && !self.active {",
+  "replace": "if self.rests() && !self.active {",
+  "why": "a page that failed keeps the ink of one that loaded"
  },
  {
   "file": "crates/ui/src/tab_row.rs",
   "find": "self.pointed || self.focused || self.chosen",
   "replace": "self.pointed || self.chosen",
   "why": "a row the focus is in hides its buttons"
- },
- {
-  "file": "crates/ui/src/tab_row.rs",
-  "find": "(self.pointed || self.chosen)",
-  "replace": "self.lit()",
-  "why": "focus alone darkens the title"
  },
  {
   "file": "crates/ui/src/tab_row.rs",

@@ -8,7 +8,7 @@
  {
   "file": "crates/app/src/state/folders.rs",
   "find": "        self.undo = Some(crate::drag::Undo { kind: crate::drag::UndoKind::ShelveFolder { archive, tabs, splits, was_active }, note: note.clone(), landed: None });\n",
-  "replace": "        let _ = (archive, tabs, splits, was_active);\n",
+  "replace": "        if false {\n            self.undo = Some(crate::drag::Undo { kind: crate::drag::UndoKind::ShelveFolder { archive, tabs, splits, was_active }, note: note.clone(), landed: None });\n        }\n",
   "why": "letting go offers no Undo"
  },
  {

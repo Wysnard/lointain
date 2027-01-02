@@ -1,7 +1,7 @@
 [
  {
   "file": "crates/engine/src/jars.rs",
-  "find": "    if jar == 0 { root.join(\"Default\") } else { root.join(format!(\"{PREFIX}{jar}\")) }",
+  "find": "    if jar == 0 { root.join(ORIGINAL) } else { root.join(format!(\"{PREFIX}{jar}\")) }",
   "replace": "    root.join(format!(\"{PREFIX}{jar}\"))",
   "why": "jar 0 is not the original profile"
  },
@@ -19,8 +19,8 @@
  },
  {
   "file": "crates/engine/src/jars.rs",
-  "find": "            if name.starts_with(PREFIX) && name.ends_with(\".seeding\") {",
-  "replace": "            if false {",
+  "find": "            } else if name.starts_with(PREFIX) && name.ends_with(\".seeding\") {",
+  "replace": "            } else if false {",
   "why": "a copy cut short is left behind"
  },
  {

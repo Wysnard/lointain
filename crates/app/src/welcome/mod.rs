@@ -2157,6 +2157,12 @@ mod tests {
         rt.frame(0.001);
         click_key(&mut rt, "welcome-skip");
         assert!(!rt.state.welcome.open && crate::agent_task::agent(&rt.state) == Provider::Claude);
+        // That the welcome is done is written off the UI thread, and the next opening reads it.
+        let written = std::time::Instant::now();
+        while !stub.0.join(".welcome-done").exists() {
+            assert!(written.elapsed() < Duration::from_secs(60), "the welcome is never marked done");
+            std::thread::sleep(Duration::from_millis(1));
+        }
         rt.state.open_welcome();
         assert!(rt.state.welcome.agent_chosen);
     }

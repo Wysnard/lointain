@@ -47,4 +47,11 @@ export TMPDIR="/tmp/lointain-verify-$(id -u)-$(printf %s "$target" | cksum | cut
 mkdir -p "$TMPDIR"
 # CEF_PATH comes from the copy's .cargo/config.toml: one absolute path, the same as the project's,
 # so CEF's build script does not rerun.
+# A build that fails and a test that fails both exit 101, and `100x verify mutate` counts any
+# failure as caught. A planted defect that does not compile proves nothing, so it is built first and
+# left uncaught: it shows among the survivors.
+if ! cargo test --no-run "$@"; then
+  echo "verify/cargo-test.sh: the planted defect does not compile, so nothing caught it" >&2
+  exit 0
+fi
 exec cargo test "$@"

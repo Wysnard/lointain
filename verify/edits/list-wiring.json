@@ -43,7 +43,7 @@
  },
  {
   "file": "crates/app/src/history/mod.rs",
-  "find": "            keys: ListKeys::on(0),",
+  "find": "            keys: if by_keys { ListKeys::on(0) } else { ListKeys::default() },",
   "replace": "            keys: ListKeys::default(),",
   "why": "Shift F10 opens History's menu with nothing lit"
  },

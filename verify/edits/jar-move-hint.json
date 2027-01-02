@@ -188,7 +188,7 @@
  {
   "file": "crates/app/src/files.rs",
   "find": "                        Ok(SaverMsg::Flush(answer)) => (Some(answer), false),",
-  "replace": "                        Ok(SaverMsg::Flush(answer)) => { let _ = answer.send(()); continue; }",
+  "replace": "                        Ok(SaverMsg::Flush(answer)) => { let _ = answer.send(()); (Some(answer), false) }",
   "why": "a flush answers before anything is written"
  }
 ]

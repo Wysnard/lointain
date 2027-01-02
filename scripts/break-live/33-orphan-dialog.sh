@@ -1,4 +1,6 @@
-# The "Leave site?" dialog of a closed tab: answered Cancel (does the page come back, or live on unseen?), then Leave; another tab's dialog behind it.
-NAME=33-orphan-dialog; SECS=26; URL="$PAGES/home.html"
-POKE="3:open=$PAGES/break/beforeunload.html,5:click-page,6:key=cmd+w,7:shot=orphan,7.5:click-dialog=cancel,8.5:shot=after-cancel,9:check?,9.2:state?,9.4:pages?,10:open=$PAGES/break/beforeunload.html?2,12:click-page,13:key=cmd+w,14:shot=second,14.5:click-dialog=leave,15.5:shot=after-leave,16:check?,16.2:pages?,17:open=$PAGES/break/beforeunload.html?3,19:click-page,20:go=$PAGES/next.html,21.5:shot=nav-dialog,22:dump,22.5:click-dialog=leave,24:dump,24.5:check?"
-EXPECT=('its "Leave site?" answered Leave')
+# A closed tab's page with unsaved work (a "Leave site?" guard armed by a real click) waits hidden for what can bring
+# the tab back, so nothing is asked. When the page is let go (here a private session ends with it) its dialog is
+# answered Leave with nothing shown. An open tab's own dialog stays Chromium's and can be answered.
+NAME=33-orphan-dialog; SECS=24; URL="$PAGES/home.html"
+POKE="3:key=cmd+shift+n,3.5:open=$PAGES/break/beforeunload.html,5:click-page,6:key=cmd+w,7.5:check?,8:pages?,9:key=cmd+t,9.2:type=End private,9.4:enter,11:check?,11.2:pages?,12:open=$PAGES/break/beforeunload.html?2,14:click-page,15:go=$PAGES/next.html,16.5:shot=nav-dialog,17.5:click-dialog=leave,19:dump,19.5:check?"
+EXPECT=('[hold] tab ' 'its "Leave site?" answered Leave' '[poke] click-dialog leave -> window Some(' 'active title="Lointain test next"')

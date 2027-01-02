@@ -31,8 +31,8 @@
   },
   {
     "file": "crates/docs/index.html",
-    "find": "          document.querySelector(\"canvas\")?.dispatchEvent(new KeyboardEvent(\"keydown\", { key: \"Escape\", code: \"Escape\" }));",
-    "replace": "          // popover left open on scroll",
+    "find": "            themeOpenedAtY = null;\n            closeThemeCanvas();\n",
+    "replace": "            themeOpenedAtY = null;\n",
     "why": "Theme popover stays open and scrolls behind header"
   },
   {
