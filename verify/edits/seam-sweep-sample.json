@@ -307,9 +307,9 @@
   },
   {
     "file": "crates/app/src/site_info.rs",
-    "find": "            url: site.url,\n            req,\n        };\n        self.engine.send(cmd);\n        tx.animated();\n    }\n",
-    "replace": "            url: site.url,\n            req,\n        };\n        { let _ = (&(cmd),); };\n        tx.animated();\n    }\n",
-    "why": "crates/app/src/site_info.rs:275 self.engine.send(cmd) does nothing"
+    "find": "        self.site_info = Some(SiteInfo::asking(site, req, space));\n        self.engine.send(cmd);\n        tx.animated();",
+    "replace": "        self.site_info = Some(SiteInfo::asking(site, req, space));\n        { let _ = (&(cmd),); };\n        tx.animated();",
+    "why": "crates/app/src/site_info.rs:290 self.engine.send(cmd) does nothing"
   },
   {
     "file": "crates/app/src/switcher.rs",

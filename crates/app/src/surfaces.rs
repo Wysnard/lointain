@@ -1132,25 +1132,7 @@ mod tests {
         s.nav_history.pending_open = None;
 
         // SiteInfo pending (awaiting permissions) is Pending, active, holds peek open, and blocks queued moves.
-        s.site_info = Some(crate::site_info::SiteInfo {
-            tab,
-            origin: "https://example.com".into(),
-            url: "https://example.com/".into(),
-            host: "example.com".into(),
-            private: false,
-            secure: true,
-            req: 1,
-            step: crate::site_info::Step::Overview,
-            open_perm: None,
-            options: Default::default(),
-            permissions: None,
-            cookies: None,
-            storage_bytes: None,
-            clearing: false,
-            cleared: false,
-            error: None,
-            space: Some("Personal".into()),
-        });
+        s.site_info = Some(crate::site_info::SiteInfo::demo(tab, "https://example.com/"));
         assert_eq!(s.surface_phase(Surface::SiteInfo), SurfacePhase::Pending);
         assert!(s.is_surface_active(Surface::SiteInfo));
         assert!(s.has_peek_holding_surface());
