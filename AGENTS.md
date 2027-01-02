@@ -19,6 +19,12 @@ Some folders have an `AGENTS.md` of their own. **Read it before changing anythin
 
 A new rule about one folder goes in that folder's file, with a `CLAUDE.md` beside it that holds only `@AGENTS.md`. A rule stays here when it holds everywhere, or when breaking it would hurt the person using this Mac. Say each rule in one place.
 
+## Fix the structure, not the symptom
+
+1. **Make the smallest change that removes the cause.** First run `git log --grep='^fix' -- <file>`: if the same mechanism was fixed before, test what those fixes assumed, then fix the model. If that outgrows the task, say so before doing it.
+2. **Don't hide a state that should be impossible** behind a default or a silent return. Fail in a debug build; in a release, log it and refuse the action.
+3. **For new state, prefer an enum or a table over another boolean,** and keep it inside the thing it belongs to, so it goes away with it.
+
 ## Finding your way
 
 Sessions here lose the most time to exploration: many small `sed -n` slices of the same few files and long `grep` chains through Rune's source. Start from the code map (`docs/agents/code-map.md`), then read with intent.
@@ -77,6 +83,7 @@ $L --scene settings --script crates/app/tests/steps/settings-swatch.json --frame
 scripts/snapshots.sh [dir] [--filter GLOB,...]      # scenes in parallel as PNGs (default target/snapshots)
 scripts/compare-scenes.sh <rev> [WxH] [--filter G]  # parallel PNG byte compare + pixel/diff PNG + --tree element diff
 scripts/check-changed.sh [--fast|--scenes|--live]   # suggest or run tests, scenes, traces & live runs for changed files (falls back broad)
+scripts/check-lints.sh                              # the Clippy lints a pull request must pass (which and why: Cargo.toml)
 scripts/code-size.sh [rev]                          # lines, comments, assertions, files over 1,500 lines in crates/
 ```
 

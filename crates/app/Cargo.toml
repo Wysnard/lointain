@@ -16,6 +16,9 @@ name = "lointain"
 path = "src/main.rs"
 test = false
 
+[lints]
+workspace = true
+
 [package.metadata.cef.bundle]
 helper_name = "lointain_helper"
 

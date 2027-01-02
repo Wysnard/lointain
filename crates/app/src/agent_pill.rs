@@ -378,7 +378,7 @@ fn meet(s: &mut State, space: SpaceId, fid: FolderId) {
         std::collections::btree_map::Entry::Vacant(e) => {
             e.insert(kept);
         }
-        _ => s.pills.behind.push(kept),
+        std::collections::btree_map::Entry::Occupied(_) => s.pills.behind.push(kept),
     }
 }
 

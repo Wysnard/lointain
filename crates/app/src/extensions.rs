@@ -483,7 +483,7 @@ pub(crate) fn decode_png(path: &Path) -> Option<rune::Pixels> {
         png::ColorType::GrayscaleAlpha => px.chunks(2).flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(),
         png::ColorType::Rgb => px.chunks(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect(),
         png::ColorType::Grayscale => px.iter().flat_map(|&g| [g, g, g, 255]).collect(),
-        _ => return None,
+        png::ColorType::Indexed => return None,
     };
     // Rune takes premultiplied pixels (as CEF's favicons are).
     let pre: Vec<u8> = rgba.chunks(4).flat_map(|c| {

@@ -8,7 +8,7 @@ use lointain::extensions::Extension;
 use lointain::state::State;
 use rune::{ElementInfo, Key, Runtime};
 
-fn add_dense_sidebar_content(s: &mut State, two_ext_rows: bool, two_pin_rows: bool, with_tray: bool, peeking: bool) {
+fn add_dense_sidebar_content(s: &mut State, two_ext_rows: bool, two_pin_rows: bool, with_tray: bool) {
     let sp = s.b.active_space;
     if two_ext_rows {
         for i in 4..12 {
@@ -33,11 +33,12 @@ fn add_dense_sidebar_content(s: &mut State, two_ext_rows: bool, two_pin_rows: bo
         s.tab_selection.space = Some(sp);
         s.tab_selection.tabs = tabs.into_iter().collect();
     }
-    if peeking {
-        s.sidebar = false;
-        s.sidebar_shown = 0.0;
-        s.peek.show_sticky();
-    }
+}
+
+fn peek(s: &mut State) {
+    s.sidebar = false;
+    s.sidebar_shown = 0.0;
+    s.peek.show_sticky();
 }
 
 /// No section of the sidebar's list has a scroll or a height of its own: each is as tall as its
@@ -223,7 +224,10 @@ fn dense_cramped_docked_and_peeking_sidebars_keep_footer_scroll_and_downloads_di
             ("private+dl+pins5+tray", &["downloads-private-fail"][..], false, true, true),
         ] {
             let mut rt = run_scenes(scenes, (720.0, 480.0), |s| {
-                add_dense_sidebar_content(s, two_ext, two_pin, tray, peeking);
+                add_dense_sidebar_content(s, two_ext, two_pin, tray);
+                if peeking {
+                    peek(s);
+                }
             });
             let els = rt.elements();
             let tag = format!("{label} peek={peeking}");
@@ -253,7 +257,10 @@ fn dense_cramped_docked_and_peeking_sidebars_keep_footer_scroll_and_downloads_di
             ("nodl+markers+ext12+pins5+tray", &["markers-air"][..]),
         ] {
             let rt = run_scenes(scenes, (720.0, 480.0), |s| {
-                add_dense_sidebar_content(s, true, true, true, peeking);
+                add_dense_sidebar_content(s, true, true, true);
+                if peeking {
+                    peek(s);
+                }
             });
             let els = rt.elements();
             let tag = format!("{label} peek={peeking}");

@@ -344,7 +344,6 @@ pub fn placement(
     addr: &str,
     has_site_trigger: bool,
     unsafe_page: bool,
-    has_zoom_badge: bool,
 ) -> Placement {
     let keycaps = shortcut_keycaps(s);
     if keycaps.is_empty() {
@@ -364,6 +363,7 @@ pub fn placement(
         // Deterministic frame-0 fallback before first layout pass.
         let inner = (s.theme.layout.sidebar_width - 20.0).max(0.0);
         let leading = if has_site_trigger { 4.0 + 26.0 + 3.0 } else { 10.0 + 16.0 + 8.0 };
+        let has_zoom_badge = s.zoom_of_active_differs();
         let trailing = (if has_zoom_badge { 52.0 } else { 0.0 })
             + (if unsafe_page { 74.0 } else { 0.0 })
             + if has_zoom_badge { 5.0 } else { 10.0 };
@@ -402,12 +402,11 @@ pub fn inline_el(
     addr: &str,
     has_site_trigger: bool,
     unsafe_page: bool,
-    has_zoom_badge: bool,
 ) -> Option<El> {
     if !s.copy_hint.is_visible() || !can_show(s) {
         return None;
     }
-    if placement(s, addr, has_site_trigger, unsafe_page, has_zoom_badge) != Placement::Inline {
+    if placement(s, addr, has_site_trigger, unsafe_page) != Placement::Inline {
         return None;
     }
     let keycaps = shortcut_keycaps(s);
@@ -447,13 +446,12 @@ pub fn panel(
     addr: &str,
     has_site_trigger: bool,
     unsafe_page: bool,
-    has_zoom_badge: bool,
     peeking: bool,
 ) -> Option<El> {
     if !s.copy_hint.is_visible() || !can_show(s) {
         return None;
     }
-    if placement(s, addr, has_site_trigger, unsafe_page, has_zoom_badge) != Placement::AboveAddress {
+    if placement(s, addr, has_site_trigger, unsafe_page) != Placement::AboveAddress {
         return None;
     }
     let keycaps = shortcut_keycaps(s);

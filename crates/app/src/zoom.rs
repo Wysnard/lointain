@@ -159,7 +159,8 @@ impl State {
         self.open_zoom_popover(id, false, tx);
     }
 
-    fn zoom_of_active_differs(&self) -> bool {
+    /// Whether the address shows the zoom badge (see [`badge`]).
+    pub(crate) fn zoom_of_active_differs(&self) -> bool {
         active_zoom(self).is_some_and(|(_, z)| z.percent != 100)
     }
 

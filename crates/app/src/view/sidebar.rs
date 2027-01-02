@@ -98,8 +98,6 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, win_h: f32, reduced_motion: b
     let zoom_key = crate::zoom::active_zoom(s)
         .filter(|(_, z)| z.percent != 100)
         .map(|(id, z)| (z.percent, s.zoom_popover.as_ref().is_some_and(|p| p.tab == id)));
-    // The zoom badge shows exactly when the zoom is not 100%.
-    let has_trailing = zoom_key.is_some();
     let build_address = || {
         let warn_icon_color = l.warn_ink;
         let leading = if has_site_trigger {
@@ -152,7 +150,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, win_h: f32, reduced_motion: b
                 s.copy_hint.record_domain_width(r[2]);
             });
         }
-        if let Some(inline_hint) = crate::copy_hint::inline_el(s, l, &addr, has_site_trigger, unsafe_page, has_trailing) {
+        if let Some(inline_hint) = crate::copy_hint::inline_el(s, l, &addr, has_site_trigger, unsafe_page) {
             domain_hit = domain_hit.child(inline_hint);
         }
         if s.copy_hint.is_visible() {
@@ -206,24 +204,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, win_h: f32, reduced_motion: b
     let tray_el = crate::tab_selection::tray(s, l, reduced_motion);
     let ext_dock = ext_dock.filter(|_| ext_dock_fits(s, win_h, peeking, tray_el.is_some()));
     let has_ext_dock = ext_dock.is_some();
-    let has_kept = sp.has_kept_content()
-        || s.folder_editor.as_ref().is_some_and(|ed| ed.folder.is_none() && ed.section == Section::Kept)
-        || matches!(s.drag.map(|d| d.item), Some(DragItem::History(_)));
-    let has_reg_folders = sp.own_folders().next().is_some()
-        || s.folder_editor.as_ref().is_some_and(|ed| ed.folder.is_none() && ed.section == Section::Regular);
-    let in_private = s.b.in_private();
-    let has_visible_downloads = s.config().downloads.sidebar
-        && s.downloads.iter().any(|i| crate::downloads::is_visible(i, in_private));
-    let (pins_scroll, downloads_budget) = sidebar_layout_plan(
-        s,
-        win_h,
-        peeking,
-        has_ext_dock,
-        has_kept,
-        has_reg_folders,
-        tray_el.is_some(),
-        has_visible_downloads,
-    );
+    let (pins_scroll, downloads_budget) = sidebar_layout_plan(s, win_h, peeking, has_ext_dock, tray_el.is_some());
 
     let new_tab_hint = s.keymap().hint("bar.open");
     let build_new_tab = || {
@@ -515,7 +496,7 @@ pub(crate) fn sidebar_content(s: &State, l: &Look, win_h: f32, reduced_motion: b
         .foot(dots)
         .over(crate::site_info::panel(s, l, win_h, peeking).map(|p| drag::nowhere(s, p)))
         .over(crate::zoom::panel(s, l, peeking).map(|p| drag::nowhere(s, p)))
-        .over(crate::copy_hint::panel(s, l, &addr, has_site_trigger, unsafe_page, has_trailing, peeking))
+        .over(crate::copy_hint::panel(s, l, &addr, has_site_trigger, unsafe_page, peeking))
         .over(crate::spaces_footer::reorder_tooltip(s, l))
         .view()
         .key("sidebar")
@@ -589,22 +570,20 @@ fn ext_dock_fits(s: &State, win_h: f32, peeking: bool, has_tray: bool) -> bool {
 /// stay inside the window in both docked and peeking sidebars. The pins keep their place over the
 /// list while there is room for it; when they would crowd out the list or the compact card,
 /// `pins_scroll` puts them at the top of the list's own scroll and caps downloads to the summary.
-#[allow(clippy::too_many_arguments)]
-fn sidebar_layout_plan(
-    s: &State,
-    win_h: f32,
-    peeking: bool,
-    has_ext_dock: bool,
-    has_kept: bool,
-    has_reg_folders: bool,
-    has_tray: bool,
-    has_visible_downloads: bool,
-) -> (bool, f32) {
+fn sidebar_layout_plan(s: &State, win_h: f32, peeking: bool, has_ext_dock: bool, has_tray: bool) -> (bool, f32) {
     let h = sidebar_plan_height(s, win_h);
     let gap = 10.0_f32;
     let grid_w = s.theme.layout.sidebar_width - 20.0 + 6.0;
     let per = drag::pins_per_row(grid_w).max(1);
     let sp = s.b.current();
+    let has_kept = sp.has_kept_content()
+        || s.folder_editor.as_ref().is_some_and(|ed| ed.folder.is_none() && ed.section == Section::Kept)
+        || matches!(s.drag.map(|d| d.item), Some(DragItem::History(_)));
+    let has_reg_folders = sp.own_folders().next().is_some()
+        || s.folder_editor.as_ref().is_some_and(|ed| ed.folder.is_none() && ed.section == Section::Regular);
+    let in_private = s.b.in_private();
+    let has_visible_downloads = s.config().downloads.sidebar
+        && s.downloads.iter().any(|i| crate::downloads::is_visible(i, in_private));
     let row_min = s.theme.layout.row_height.min(s.theme.tall(34.0));
 
     // 1. Fixed outer chrome (see `sidebar_chrome_min`), plus the extension dock when it shows.

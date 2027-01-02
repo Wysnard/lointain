@@ -1115,7 +1115,7 @@ pub fn on_page_event(s: &mut State, event: OpEvent<'_>) {
             }
         }
         ActiveOp::Agent { cmd, .. } if let Some(why) = page_gone(&cmd.req, event) => cmd.refuse_press(s, why),
-        other => next_ops.push(other),
+        other @ ActiveOp::Agent { .. } => next_ops.push(other),
     });
 }
 
@@ -1146,7 +1146,7 @@ pub fn on_cdp_result(s: &mut State, id: u64, ok: bool, result: &str) {
                 next_ops.push(next);
             }
         }
-        other => next_ops.push(other),
+        other @ ActiveOp::Agent { .. } => next_ops.push(other),
     });
 }
 

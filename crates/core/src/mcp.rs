@@ -462,7 +462,7 @@ impl<B: Browser> Run<B> {
             out = match out {
                 Out::Text(t) => Out::Text(format!("{t}\n{DOWNLOAD_REFUSED}")),
                 Out::Error(t) => Out::Error(format!("{t}\n{DOWNLOAD_REFUSED}")),
-                image => image,
+                image @ Out::Image { .. } => image,
             };
         }
         let mut out = self.scrub(out);
@@ -482,7 +482,7 @@ impl<B: Browser> Run<B> {
         match out {
             Out::Text(t) => Out::Text(clean(t)),
             Out::Error(t) => Out::Error(clean(t)),
-            image => image,
+            image @ Out::Image { .. } => image,
         }
     }
 
