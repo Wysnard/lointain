@@ -97,10 +97,13 @@ pub(crate) struct OpenPopup<W> {
 }
 
 impl<W> OpenPopup<W> {
+    /// True when `id` belongs to this popup's browser (or when no browser id was reported).
+    /// A known stale browser id never matches a different or still-unbound popup.
     fn matches_browser(&self, id: Option<i32>) -> bool {
         match (self.browser_id, id) {
             (Some(mine), Some(got)) => mine == got,
-            _ => true,
+            (None, Some(_)) => false,
+            (_, None) => true,
         }
     }
 }
@@ -118,17 +121,33 @@ pub(crate) enum PopoverState<W> {
     Open(OpenPopup<W>),
 }
 
-/// What the live shell should do after [`PopoverMachine::begin_open`].
+/// Where an open request gets its sidebar anchor tile from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum TileSource {
+    /// Take any tile queued by `Host::PopoverTile` for a direct `open_popover` call.
+    Queued,
+    /// Use the exact tile saved with a `WaitingForJar` popup without consuming `next_tile`.
+    Explicit(Option<PopoverTile>),
+}
+
+/// First phase of opening: decided before touching Space jars or page bounds.
 #[derive(Debug)]
-pub(crate) enum OpenPlan<W> {
-    /// The caller clicked the already-open or already-waiting popup (or the engine is not ready).
-    ToggleClosed { closing: Option<W>, emit_closed: bool },
+pub(crate) enum OpenPrep<W> {
+    /// Toggled the same open/waiting popup closed, or Chromium is not ready yet.
+    Stop { closing: Option<W>, emit_closed: bool },
+    /// Proceed to resolve target bounds and Space jar status, then call `resolve_open`.
+    Continue { closing: Option<W>, tile: Option<PopoverTile>, had_previous: bool },
+}
+
+/// Second phase of opening: decided once page bounds and Space jar status are known.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum OpenPlan {
     /// Opening was refused (missing page bounds or missing Space jar — never falls back across jars).
-    Refused { closing: Option<W>, emit_closed: bool },
+    Refused { emit_closed: bool },
     /// Space jar is initializing/held: the machine is now in `WaitingForJar`.
-    WaitForJar { closing: Option<W> },
-    /// Proceed to create the live Chromium popup window, then call `install_open` (or `abort_launch`).
-    Launch { closing: Option<W>, tile: Option<PopoverTile>, had_previous: bool },
+    WaitForJar,
+    /// Proceed to create the live Chromium popup window, then call `install_open`.
+    Launch { tile: Option<PopoverTile>, had_previous: bool },
 }
 
 /// Result of advancing a popup's reveal timer by one frame.
@@ -159,14 +178,11 @@ impl PopoverOver {
 pub(crate) struct PopoverMachine<W> {
     state: PopoverState<W>,
     next_tile: Option<PopoverTile>,
-    /// Browser IDs of recently retired popups whose async CEF teardown (`on_before_close` etc.)
-    /// has not finished yet, so stale callbacks can never drop or corrupt a newer popup.
-    retired_browsers: Vec<i32>,
 }
 
 impl<W> Default for PopoverMachine<W> {
     fn default() -> Self {
-        Self { state: PopoverState::Closed, next_tile: None, retired_browsers: Vec::new() }
+        Self { state: PopoverState::Closed, next_tile: None }
     }
 }
 
@@ -179,6 +195,7 @@ impl<W> PopoverMachine<W> {
         matches!(self.state, PopoverState::Open(_))
     }
 
+    #[cfg(test)]
     pub fn state(&self) -> &PopoverState<W> {
         &self.state
     }
@@ -223,58 +240,61 @@ impl<W> PopoverMachine<W> {
         }
     }
 
-    fn retire_browser(&mut self, id: i32) {
-        if !self.retired_browsers.contains(&id) {
-            if self.retired_browsers.len() >= 32 {
-                self.retired_browsers.remove(0);
-            }
-            self.retired_browsers.push(id);
-        }
-    }
-
     fn take_state(&mut self) -> (Option<W>, bool) {
         match std::mem::replace(&mut self.state, PopoverState::Closed) {
             PopoverState::Closed => (None, false),
             PopoverState::WaitingForJar { .. } => (None, true),
-            PopoverState::Open(p) => {
-                if let Some(id) = p.browser_id {
-                    self.retire_browser(id);
-                }
-                (Some(p.handle), true)
-            }
+            PopoverState::Open(p) => (Some(p.handle), true),
         }
     }
 
-    /// Decides what opening `(over, url)` should do, replacing or toggling any prior state.
-    pub fn begin_open(
+    /// First phase of opening: checks toggle-same and `engine_ready`, closes any prior popup, and
+    /// consumes `next_tile` only for [`TileSource::Queued`]. Runs BEFORE touching Space jars so a
+    /// refused or toggled-off call can never lazily create a Space's profile.
+    pub fn prepare_open(
         &mut self,
         over: PopoverOver,
         url: &str,
-        tile_override: Option<PopoverTile>,
+        tile_source: TileSource,
         engine_ready: bool,
-        jar_status: JarStatus,
-        has_target: bool,
-    ) -> OpenPlan<W> {
-        let tile = tile_override.or_else(|| self.next_tile.take());
+    ) -> OpenPrep<W> {
+        let tile = match tile_source {
+            TileSource::Queued => self.next_tile.take(),
+            TileSource::Explicit(t) => t,
+        };
         let same = self.is_same(over, url);
         let (closing, had_previous) = self.take_state();
         if same || !engine_ready {
-            return OpenPlan::ToggleClosed { closing, emit_closed: had_previous };
+            OpenPrep::Stop { closing, emit_closed: had_previous }
+        } else {
+            OpenPrep::Continue { closing, tile, had_previous }
         }
+    }
+
+    /// Second phase of opening: validates target availability and Space jar isolation once
+    /// [`Self::prepare_open`] returned [`OpenPrep::Continue`].
+    pub fn resolve_open(
+        &mut self,
+        over: PopoverOver,
+        url: &str,
+        tile: Option<PopoverTile>,
+        had_previous: bool,
+        jar_status: JarStatus,
+        has_target: bool,
+    ) -> OpenPlan {
         if !has_target {
-            return OpenPlan::Refused { closing, emit_closed: had_previous };
+            return OpenPlan::Refused { emit_closed: had_previous };
         }
         match over {
-            PopoverOver::Page(_) => OpenPlan::Launch { closing, tile, had_previous },
-            PopoverOver::Space(0) => OpenPlan::Launch { closing, tile, had_previous },
+            PopoverOver::Page(_) | PopoverOver::Space(0) => OpenPlan::Launch { tile, had_previous },
             PopoverOver::Space(n) => match jar_status {
-                JarStatus::Ready => OpenPlan::Launch { closing, tile, had_previous },
+                JarStatus::Ready => OpenPlan::Launch { tile, had_previous },
                 JarStatus::Pending => {
                     self.state = PopoverState::WaitingForJar { jar: n, url: url.to_string(), tile };
-                    OpenPlan::WaitForJar { closing }
+                    OpenPlan::WaitForJar
                 }
                 // Never fall back to another jar: the popup would act on another Space's logins.
-                JarStatus::Missing => OpenPlan::Refused { closing, emit_closed: had_previous },
+                JarStatus::Missing => OpenPlan::Refused { emit_closed: had_previous },
             },
         }
     }
@@ -330,31 +350,9 @@ impl<W> PopoverMachine<W> {
         if self.jar() == Some(jar) { self.take_state() } else { (None, false) }
     }
 
-    fn is_retired(&self, browser_id: Option<i32>) -> bool {
-        browser_id.is_some_and(|id| self.retired_browsers.contains(&id))
-    }
-
-    /// Records the CEF browser identifier once created (ignoring retired popups).
-    pub fn bind_browser(&mut self, browser_id: i32) {
-        if self.retired_browsers.contains(&browser_id) {
-            return;
-        }
-        if let PopoverState::Open(p) = &mut self.state
-            && p.browser_id.is_none()
-        {
-            p.browser_id = Some(browser_id);
-        }
-    }
-
-    /// Handles CEF `on_before_close` for a popup browser. Retired or mismatched browser IDs are
-    /// ignored so tearing down an old popup never drops a replacement popup.
+    /// Handles CEF `on_before_close` for a popup browser. Mismatched browser IDs are ignored so
+    /// tearing down an old popup never drops a replacement popup.
     pub fn on_browser_gone(&mut self, browser_id: Option<i32>) -> (Option<W>, bool) {
-        if let Some(id) = browser_id
-            && let Some(pos) = self.retired_browsers.iter().position(|&r| r == id)
-        {
-            self.retired_browsers.swap_remove(pos);
-            return (None, false);
-        }
         let matches = matches!(&self.state, PopoverState::Open(p) if p.matches_browser(browser_id));
         if !matches {
             return (None, false);
@@ -367,18 +365,12 @@ impl<W> PopoverMachine<W> {
 
     /// Handles CEF `on_render_process_terminated` for a popup browser.
     pub fn on_browser_crashed(&mut self, browser_id: Option<i32>) -> (Option<W>, bool) {
-        if self.is_retired(browser_id) {
-            return (None, false);
-        }
         let matches = matches!(&self.state, PopoverState::Open(p) if p.matches_browser(browser_id));
         if matches { self.take_state() } else { (None, false) }
     }
 
     /// Handles CEF `on_auto_resize` for the active popup browser.
     pub fn on_resized(&mut self, browser_id: Option<i32>, w: i32, h: i32, now: f64) -> bool {
-        if self.is_retired(browser_id) {
-            return false;
-        }
         let PopoverState::Open(p) = &mut self.state else { return false };
         if !p.matches_browser(browser_id) {
             return false;
@@ -395,9 +387,6 @@ impl<W> PopoverMachine<W> {
 
     /// Handles CEF `on_loading_state_change(is_loading == 0)` for the active popup browser.
     pub fn on_loaded(&mut self, browser_id: Option<i32>, now: f64) -> bool {
-        if self.is_retired(browser_id) {
-            return false;
-        }
         let PopoverState::Open(p) = &mut self.state else { return false };
         if !p.matches_browser(browser_id) {
             return false;
@@ -539,16 +528,12 @@ fn close_live_handle(handle: Option<LiveHandle>) {
     if debug() {
         eprintln!("[popover] close");
     }
-    if let Some(b) = h.view.browser() {
-        // Retire the live browser ID even if `on_after_created` ran after `install_open`.
-        MACHINE.with(|m| m.borrow_mut().retire_browser(b.identifier()));
-        if let Some(host) = b.host() {
-            host.close_browser(1);
-        }
-    }
     #[cfg(target_os = "macos")]
     if let Some(ns) = &h.ns {
         mac::set_visible(ns, false);
+    }
+    if let Some(host) = h.view.browser().and_then(|b| b.host()) {
+        host.close_browser(1);
     }
     h.window.close();
 }
@@ -561,11 +546,26 @@ pub(crate) fn set_next_tile(tile: PopoverTile) {
 /// Space with none on screen. Opening the one that is already open (or waiting) closes it, as
 /// clicking a toolbar button twice does.
 pub fn open_popover(over: PopoverOver, url: &str) -> bool {
-    open_popover_with_tile(over, url, None)
+    open_popover_with_tile(over, url, TileSource::Queued)
 }
 
-fn open_popover_with_tile(over: PopoverOver, url: &str, tile_override: Option<PopoverTile>) -> bool {
-    // Resolve Space/page target and jar context before mutating the lifecycle machine.
+fn open_popover_with_tile(over: PopoverOver, url: &str, tile_source: TileSource) -> bool {
+    // Check toggle-same and engine readiness BEFORE resolving Space jars or page bounds so a
+    // refused or toggled-off open can never lazily create a Space's profile.
+    let (closing, tile, had_previous) = match MACHINE.with(|m| {
+        m.borrow_mut().prepare_open(over, url, tile_source, ready())
+    }) {
+        OpenPrep::Stop { closing, emit_closed } => {
+            close_live_handle(closing);
+            if emit_closed {
+                emit(Event::PopoverClosed);
+            }
+            return false;
+        }
+        OpenPrep::Continue { closing, tile, had_previous } => (closing, tile, had_previous),
+    };
+    close_live_handle(closing);
+
     let (jar_id, jar_ctx, jar_status, has_target, target_str) = match over {
         PopoverOver::Page(tab) => {
             let bounds = TABS.with(|t| t.borrow().get(&tab).map(|w| w.window.bounds()));
@@ -582,7 +582,9 @@ fn open_popover_with_tile(over: PopoverOver, url: &str, tile_override: Option<Po
         }
         PopoverOver::Space(n) => {
             let has_slot = SHOWN.with(|s| s.get()).is_some();
-            let (ctx, status) = if n == 0 {
+            let (ctx, status) = if !has_slot {
+                (None, JarStatus::Missing)
+            } else if n == 0 {
                 (None, JarStatus::Ready)
             } else {
                 match jar_context(n) {
@@ -597,26 +599,17 @@ fn open_popover_with_tile(over: PopoverOver, url: &str, tile_override: Option<Po
         }
     };
 
-    let plan = MACHINE.with(|m| {
-        m.borrow_mut().begin_open(over, url, tile_override, ready(), jar_status, has_target)
-    });
-    let (tile, had_previous) = match plan {
-        OpenPlan::ToggleClosed { closing, emit_closed }
-        | OpenPlan::Refused { closing, emit_closed } => {
-            close_live_handle(closing);
+    let (tile, had_previous) = match MACHINE.with(|m| {
+        m.borrow_mut().resolve_open(over, url, tile, had_previous, jar_status, has_target)
+    }) {
+        OpenPlan::Refused { emit_closed } => {
             if emit_closed {
                 emit(Event::PopoverClosed);
             }
             return false;
         }
-        OpenPlan::WaitForJar { closing } => {
-            close_live_handle(closing);
-            return true;
-        }
-        OpenPlan::Launch { closing, tile, had_previous } => {
-            close_live_handle(closing);
-            (tile, had_previous)
-        }
+        OpenPlan::WaitForJar => return true,
+        OpenPlan::Launch { tile, had_previous } => (tile, had_previous),
     };
 
     ensure_anchor_window(jar_id, jar_ctx.clone());
@@ -717,7 +710,7 @@ pub(crate) fn on_shown_changed(shown: Option<PageKey>) {
 pub(crate) fn on_jar_ready(jar: u64) {
     let waiting = MACHINE.with(|m| m.borrow_mut().take_waiting_for_jar(jar));
     if let Some((url, tile)) = waiting
-        && !open_popover_with_tile(PopoverOver::Space(jar), &url, tile)
+        && !open_popover_with_tile(PopoverOver::Space(jar), &url, TileSource::Explicit(tile))
     {
         emit(Event::PopoverClosed);
     }
@@ -775,10 +768,6 @@ pub(crate) extern "C" fn close_popover_soon(_: *mut c_void) {
             ns.makeKeyWindow();
         }
     }
-}
-
-pub(crate) fn on_after_created(browser_id: i32) {
-    MACHINE.with(|m| m.borrow_mut().bind_browser(browser_id));
 }
 
 /// The popup closed itself (`window.close()`) or its browser went away.
@@ -1001,20 +990,41 @@ mod tests {
         assert_eq!(popup_motion(end, None, 0.5), (end, 0.875), "no tile to slide out of");
     }
 
+    fn open_step(
+        m: &mut PopoverMachine<u32>,
+        over: PopoverOver,
+        url: &str,
+        tile_source: TileSource,
+        ready: bool,
+        jar_status: JarStatus,
+        has_target: bool,
+    ) -> Result<(Option<u32>, OpenPlan), (Option<u32>, bool)> {
+        match m.prepare_open(over, url, tile_source, ready) {
+            OpenPrep::Stop { closing, emit_closed } => Err((closing, emit_closed)),
+            OpenPrep::Continue { closing, tile, had_previous } => {
+                Ok((closing, m.resolve_open(over, url, tile, had_previous, jar_status, has_target)))
+            }
+        }
+    }
+
     #[test]
     fn space_isolation_refuses_missing_jar_and_scopes_ready_and_drop_to_matching_jar() {
         let mut m: PopoverMachine<u32> = PopoverMachine::default();
 
         // Missing Space jar (> 0) must be refused and never fall back to jar 0 or queue.
-        let plan = m.begin_open(PopoverOver::Space(2), "chrome-extension://ext/pop.html", None, true, JarStatus::Missing, true);
-        assert!(matches!(plan, OpenPlan::Refused { closing: None, emit_closed: false }));
+        assert_eq!(
+            open_step(&mut m, PopoverOver::Space(2), "chrome-extension://ext/pop.html", TileSource::Queued, true, JarStatus::Missing, true),
+            Ok((None, OpenPlan::Refused { emit_closed: false }))
+        );
         assert!(matches!(m.state(), PopoverState::Closed));
 
         // Pending Space jar queues WaitingForJar with the tile preserved.
         let tile = sample_tile();
         m.set_next_tile(tile);
-        let plan = m.begin_open(PopoverOver::Space(2), "chrome-extension://ext/pop.html", None, true, JarStatus::Pending, true);
-        assert!(matches!(plan, OpenPlan::WaitForJar { closing: None }));
+        assert_eq!(
+            open_step(&mut m, PopoverOver::Space(2), "chrome-extension://ext/pop.html", TileSource::Queued, true, JarStatus::Pending, true),
+            Ok((None, OpenPlan::WaitForJar))
+        );
         assert_eq!(m.jar(), Some(2));
         assert_eq!(m.over(), Some(PopoverOver::Space(2)));
 
@@ -1041,19 +1051,22 @@ mod tests {
         let mut m: PopoverMachine<u32> = PopoverMachine::default();
         let url = "chrome-extension://ext/pop.html";
 
-        // Clicking same tile while waiting closes it cleanly and returns ToggleClosed.
-        assert!(matches!(m.begin_open(PopoverOver::Space(4), url, None, true, JarStatus::Pending, true), OpenPlan::WaitForJar { closing: None }));
+        // Clicking same tile while waiting stops in prepare_open (before touching any jar) and emits closed.
+        assert_eq!(
+            open_step(&mut m, PopoverOver::Space(4), url, TileSource::Queued, true, JarStatus::Pending, true),
+            Ok((None, OpenPlan::WaitForJar))
+        );
         assert!(matches!(
-            m.begin_open(PopoverOver::Space(4), url, None, true, JarStatus::Pending, true),
-            OpenPlan::ToggleClosed { closing: None, emit_closed: true }
+            m.prepare_open(PopoverOver::Space(4), url, TileSource::Queued, true),
+            OpenPrep::Stop { closing: None, emit_closed: true }
         ));
         assert!(matches!(m.state(), PopoverState::Closed));
 
-        // Clicking same tile while open closes it and returns its handle + emit_closed = true.
+        // Clicking same tile while open stops in prepare_open and returns its handle + emit_closed = true.
         m.install_open(PopoverOver::Page(tab(5)), 0, url.into(), None, Some(50), 500, 1.0);
         assert!(matches!(
-            m.begin_open(PopoverOver::Page(tab(5)), url, None, true, JarStatus::Ready, true),
-            OpenPlan::ToggleClosed { closing: Some(500), emit_closed: true }
+            m.prepare_open(PopoverOver::Page(tab(5)), url, TileSource::Queued, true),
+            OpenPrep::Stop { closing: Some(500), emit_closed: true }
         ));
         assert!(matches!(m.state(), PopoverState::Closed));
     }
@@ -1061,10 +1074,10 @@ mod tests {
     #[test]
     fn waiting_popup_closes_when_a_page_comes_on_screen() {
         let mut m: PopoverMachine<u32> = PopoverMachine::default();
-        assert!(matches!(
-            m.begin_open(PopoverOver::Space(2), "chrome-extension://ext/pop.html", None, true, JarStatus::Pending, true),
-            OpenPlan::WaitForJar { closing: None }
-        ));
+        assert_eq!(
+            open_step(&mut m, PopoverOver::Space(2), "chrome-extension://ext/pop.html", TileSource::Queued, true, JarStatus::Pending, true),
+            Ok((None, OpenPlan::WaitForJar))
+        );
         // Still over empty space: stays waiting.
         assert_eq!(m.close_if_not_fitting(None), (None, false));
         assert_eq!(m.jar(), Some(2));
@@ -1082,13 +1095,14 @@ mod tests {
         // Open popup A with browser_id 10.
         m.install_open(PopoverOver::Page(tab(1)), 0, url_a.into(), None, Some(10), 100, 0.0);
 
-        // Open popup B over the same page: retires A (handle 100, browser 10).
-        let plan = m.begin_open(PopoverOver::Page(tab(1)), url_b, None, true, JarStatus::Ready, true);
-        assert!(matches!(plan, OpenPlan::Launch { closing: Some(100), had_previous: true, .. }));
-        // Install B before its browser_id is bound yet (simulating async on_after_created).
-        m.install_open(PopoverOver::Page(tab(1)), 0, url_b.into(), None, None, 200, 0.1);
+        // Open popup B over the same page: closes A (handle 100) and launches B (browser_id 11).
+        assert_eq!(
+            open_step(&mut m, PopoverOver::Page(tab(1)), url_b, TileSource::Queued, true, JarStatus::Ready, true),
+            Ok((Some(100), OpenPlan::Launch { tile: None, had_previous: true }))
+        );
+        m.install_open(PopoverOver::Page(tab(1)), 0, url_b.into(), None, Some(11), 200, 0.1);
 
-        // Late resize, load, crash, and on_before_close from retired browser 10 must NEVER affect B.
+        // Late resize, load, crash, and on_before_close from old browser 10 must NEVER affect B.
         assert!(!m.on_resized(Some(10), 123, 456, 0.2));
         assert!(!m.on_loaded(Some(10), 0.2));
         assert_eq!(m.on_browser_crashed(Some(10)), (None, false));
@@ -1097,8 +1111,13 @@ mod tests {
         assert_eq!(m.open_ref().unwrap().handle, 200);
         assert_eq!(m.open_ref().unwrap().size, INITIAL_SIZE);
 
-        // Now B binds browser 11 and closes itself cleanly.
-        m.bind_browser(11);
+        // Even if a replacement popup has no browser_id yet, a known stale id (10) still cannot close it.
+        m.install_open(PopoverOver::Page(tab(1)), 0, url_b.into(), None, None, 201, 0.2);
+        assert_eq!(m.on_browser_gone(Some(10)), (None, false));
+        assert_eq!(m.open_ref().unwrap().handle, 201);
+
+        // Matching browser id closes cleanly.
+        m.install_open(PopoverOver::Page(tab(1)), 0, url_b.into(), None, Some(11), 200, 0.3);
         assert_eq!(m.on_browser_gone(Some(11)), (Some(200), true));
         assert!(!m.is_open());
     }
@@ -1140,60 +1159,72 @@ mod tests {
     #[test]
     fn jar_drop_or_fail_while_waiting_emits_closed_once_and_never_reopens() {
         let mut m: PopoverMachine<u32> = PopoverMachine::default();
-        assert!(matches!(
-            m.begin_open(PopoverOver::Space(5), "chrome-extension://a/pop.html", None, true, JarStatus::Pending, true),
-            OpenPlan::WaitForJar { closing: None }
-        ));
+        assert_eq!(
+            open_step(&mut m, PopoverOver::Space(5), "chrome-extension://a/pop.html", TileSource::Queued, true, JarStatus::Pending, true),
+            Ok((None, OpenPlan::WaitForJar))
+        );
         assert_eq!(m.close_for_jar(5), (None, true));
         assert_eq!(m.close_for_jar(5), (None, false), "second drop emits nothing");
         assert_eq!(m.take_waiting_for_jar(5), None, "late jar_ready finds nothing waiting");
     }
 
     #[test]
-    fn begin_open_guards_engine_ready_target_bounds_and_stale_tile_consumption() {
+    fn begin_open_guards_engine_ready_target_bounds_and_explicit_none_tile() {
         let mut m: PopoverMachine<u32> = PopoverMachine::default();
         let tile = sample_tile();
         let url = "chrome-extension://a/pop.html";
 
-        // Engine not ready refuses and consumes any queued tile so it cannot leak to a later open.
+        // Engine not ready stops in prepare_open and consumes any queued tile so it cannot leak.
         m.set_next_tile(tile);
         assert!(matches!(
-            m.begin_open(PopoverOver::Page(tab(1)), url, None, false, JarStatus::Ready, true),
-            OpenPlan::ToggleClosed { closing: None, emit_closed: false }
+            m.prepare_open(PopoverOver::Page(tab(1)), url, TileSource::Queued, false),
+            OpenPrep::Stop { closing: None, emit_closed: false }
         ));
         // Next open with engine ready must NOT inherit the consumed tile.
-        assert!(matches!(
-            m.begin_open(PopoverOver::Page(tab(1)), url, None, true, JarStatus::Ready, true),
-            OpenPlan::Launch { closing: None, tile: None, had_previous: false }
-        ));
+        assert_eq!(
+            open_step(&mut m, PopoverOver::Page(tab(1)), url, TileSource::Queued, true, JarStatus::Ready, true),
+            Ok((None, OpenPlan::Launch { tile: None, had_previous: false }))
+        );
+
+        // Explicit(None) from a waiting popup must NOT steal a later queued tile.
+        m.set_next_tile(tile);
+        assert_eq!(
+            open_step(&mut m, PopoverOver::Space(2), url, TileSource::Explicit(None), true, JarStatus::Ready, true),
+            Ok((None, OpenPlan::Launch { tile: None, had_previous: false }))
+        );
+        // That queued tile is still intact for the next direct open.
+        assert_eq!(
+            open_step(&mut m, PopoverOver::Page(tab(1)), url, TileSource::Queued, true, JarStatus::Ready, true),
+            Ok((None, OpenPlan::Launch { tile: Some(tile), had_previous: false }))
+        );
 
         // Missing target bounds refuses and closes any previously open popup.
         m.install_open(PopoverOver::Page(tab(1)), 0, url.into(), None, Some(1), 10, 0.0);
-        assert!(matches!(
-            m.begin_open(PopoverOver::Page(tab(2)), "chrome-extension://b/pop.html", None, true, JarStatus::Ready, false),
-            OpenPlan::Refused { closing: Some(10), emit_closed: true }
-        ));
+        assert_eq!(
+            open_step(&mut m, PopoverOver::Page(tab(2)), "chrome-extension://b/pop.html", TileSource::Queued, true, JarStatus::Ready, false),
+            Ok((Some(10), OpenPlan::Refused { emit_closed: true }))
+        );
         assert!(matches!(m.state(), PopoverState::Closed));
 
         // Space(0) always launches directly even if jar_status is Pending/Missing (original profile).
-        assert!(matches!(
-            m.begin_open(PopoverOver::Space(0), url, None, true, JarStatus::Missing, true),
-            OpenPlan::Launch { closing: None, tile: None, had_previous: false }
-        ));
+        assert_eq!(
+            open_step(&mut m, PopoverOver::Space(0), url, TileSource::Queued, true, JarStatus::Missing, true),
+            Ok((None, OpenPlan::Launch { tile: None, had_previous: false }))
+        );
     }
 
     #[test]
     fn replacing_waiting_popup_in_another_space_switches_jar_cleanly_without_spurious_closed() {
         let mut m: PopoverMachine<u32> = PopoverMachine::default();
-        assert!(matches!(
-            m.begin_open(PopoverOver::Space(2), "chrome-extension://a/pop.html", None, true, JarStatus::Pending, true),
-            OpenPlan::WaitForJar { closing: None }
-        ));
+        assert_eq!(
+            open_step(&mut m, PopoverOver::Space(2), "chrome-extension://a/pop.html", TileSource::Queued, true, JarStatus::Pending, true),
+            Ok((None, OpenPlan::WaitForJar))
+        );
         // Switching to a different Space's pending jar replaces the wait without emitting PopoverClosed.
-        assert!(matches!(
-            m.begin_open(PopoverOver::Space(3), "chrome-extension://a/pop.html", None, true, JarStatus::Pending, true),
-            OpenPlan::WaitForJar { closing: None }
-        ));
+        assert_eq!(
+            open_step(&mut m, PopoverOver::Space(3), "chrome-extension://a/pop.html", TileSource::Queued, true, JarStatus::Pending, true),
+            Ok((None, OpenPlan::WaitForJar))
+        );
         assert_eq!(m.jar(), Some(3));
         assert_eq!(m.take_waiting_for_jar(2), None, "old Space 2 wait is gone");
         assert!(m.take_waiting_for_jar(3).is_some(), "new Space 3 wait is active");

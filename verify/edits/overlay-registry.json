@@ -66,7 +66,7 @@
     "why": "a page switch forgets where the windows are, and one closed then stays up"
   },
   {
-    "file": "crates/app/src/lib.rs",
+    "file": "crates/app/src/placement.rs",
     "find": "            s.overlays.mark_all_child_unattached();",
     "replace": "",
     "why": "a page switched to covers every overlay"
@@ -102,7 +102,7 @@
     "why": "any display change takes the keys for the bar"
   },
   {
-    "file": "crates/app/src/lib.rs",
+    "file": "crates/app/src/placement.rs",
     "find": "s.confirm.is_some() && s.engine.app_active()",
     "replace": "s.confirm.is_some()",
     "why": "a display change in the background takes the keys"
@@ -306,7 +306,7 @@
     "why": "a card behind the page takes the keys"
   },
   {
-    "file": "crates/app/src/lib.rs",
+    "file": "crates/app/src/placement.rs",
     "find": "    if let Some(n) = s.overlays.keys_window(o, want_bar_overlay(s))\n        && asks(s)\n    {",
     "replace": "    if asks(s)\n        && let Some(n) = s.overlays.keys_window(o, want_bar_overlay(s))\n    {",
     "why": "a refused request for the keys is lost"
@@ -324,43 +324,43 @@
     "why": "the external links' window stays on screen"
   },
   {
-    "file": "crates/app/src/lib.rs",
+    "file": "crates/app/src/placement.rs",
     "find": "        exit_secs: Some(motion::LEAVES),",
     "replace": "        exit_secs: None,",
     "why": "the app asks for no way out for a notice"
   },
   {
-    "file": "crates/app/src/lib.rs",
+    "file": "crates/app/src/placement.rs",
     "find": "        shadow_until: agent_pill::growing_until(s),",
     "replace": "        shadow_until: None,",
     "why": "the app forgets the card that grows"
   },
   {
-    "file": "crates/app/src/lib.rs",
+    "file": "crates/app/src/placement.rs",
     "find": "Overlay::Toast => s.visible_toast().is_some(),",
     "replace": "Overlay::Toast => false,",
     "why": "a notice waiting to come up counts as unused"
   },
   {
-    "file": "crates/app/src/lib.rs",
+    "file": "crates/app/src/placement.rs",
     "find": "(s.hover_preview.is_visible() && hover_preview::can_show_previews(s))",
     "replace": "true",
     "why": "an empty hover card covers the window"
   },
   {
-    "file": "crates/app/src/lib.rs",
+    "file": "crates/app/src/placement.rs",
     "find": "Some(d) if view::lifted_crosses_sidebar(s, d) && s.drop_preview.is_none() =>",
     "replace": "Some(_) if s.drop_preview.is_none() =>",
     "why": "a card still in the sidebar is drawn twice"
   },
   {
-    "file": "crates/app/src/lib.rs",
+    "file": "crates/app/src/placement.rs",
     "find": "        Some(_) => overlay::Hud::Ready,",
     "replace": "        Some(_) => overlay::Hud::Away,",
     "why": "a card that leaves the sidebar waits for its window"
   },
   {
-    "file": "crates/app/src/lib.rs",
+    "file": "crates/app/src/placement.rs",
     "find": "    for o in Overlay::PLACE_ORDER {",
     "replace": "    for o in Overlay::PLACE_ORDER.into_iter().rev() {",
     "why": "the overlays are placed from the front"

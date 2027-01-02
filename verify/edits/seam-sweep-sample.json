@@ -180,10 +180,10 @@
     "why": "crates/app/src/jars.rs:331 self.engine.send(Command::DropJar(jar.0)) does nothing"
   },
   {
-    "file": "crates/app/src/lib.rs",
+    "file": "crates/app/src/placement.rs",
     "find": "        s.engine.host(Host::ParentFromKeyWindowOnce);",
     "replace": "        { let _ = (&(Host::ParentFromKeyWindowOnce),); };",
-    "why": "crates/app/src/lib.rs:1213 s.engine.host(Host::ParentFromKeyWindowOnce) does nothing"
+    "why": "crates/app/src/placement.rs s.engine.host(Host::ParentFromKeyWindowOnce) does nothing"
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",

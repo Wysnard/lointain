@@ -978,13 +978,10 @@ wrap_life_span_handler! {
                 PRIVATE_POPUPS.with(|p| p.borrow_mut().push(b.clone()));
             }
             if key == PageKey::Popover
-                && let Some(b) = browser.as_deref()
+                && let Some(h) = browser.as_deref().and_then(|b| b.host())
             {
-                popover::on_after_created(b.identifier());
-                if let Some(h) = b.host() {
-                    // Chrome sizes a popup to its page, from 25x25 to 800x600.
-                    h.set_auto_resize_enabled(1, Some(&Size { width: 25, height: 25 }), Some(&Size { width: 800, height: 600 }));
-                }
+                // Chrome sizes a popup to its page, from 25x25 to 800x600.
+                h.set_auto_resize_enabled(1, Some(&Size { width: 25, height: 25 }), Some(&Size { width: 800, height: 600 }));
             }
             if !matches!(key, PageKey::Popup | PageKey::Popover | PageKey::Stray) && !key.is_silenced()
                 && let Some(h) = browser.and_then(|b| b.host())
