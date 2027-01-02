@@ -13,14 +13,14 @@
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",
-    "find": "if *p.url != u && !u.is_empty() && !u.starts_with(\"chrome-error:\") && !url::is_internal(&u) {",
-    "replace": "if *p.url != u && !u.is_empty() && !u.starts_with(\"chrome-error:\") {",
+    "find": "if p.url != u && !u.is_empty() && !u.starts_with(\"chrome-error:\") && !url::is_internal(&u) {",
+    "replace": "if p.url != u && !u.is_empty() && !u.starts_with(\"chrome-error:\") {",
     "why": "Reintroduce Link Preview adopting internal lointain:// URLs on navigation"
   },
   {
     "file": "crates/app/src/jars.rs",
-    "find": "if !self.queued_moves.is_empty() && !self.blocks_queued_moves() {\n                self.next_queued_move(tx);\n                return true;\n            }",
-    "replace": "if false { self.next_queued_move(tx); }",
+    "find": "if !self.queued_moves.is_empty() && !self.blocks_queued_moves() {",
+    "replace": "if false && !self.blocks_queued_moves() {",
     "why": "Reintroduce stranded queued_moves after quiet confirm dismissal"
   }
 ]

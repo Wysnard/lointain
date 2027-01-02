@@ -136,5 +136,17 @@
   "find": "if matches!(&spec, WaitSpec::Selector { .. })\n                                && (err.contains(\"SyntaxError\") || err.contains(\"not a valid selector\")) =>",
   "replace": "if false && matches!(&spec, WaitSpec::Selector { .. })\n                                && (err.contains(\"SyntaxError\") || err.contains(\"not a valid selector\")) =>",
   "why": "WaitPoll ignores SyntaxError on invalid CSS selector and hangs until timeout (R2 F9)"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "PageOp::StateReadback { enter: true, .. } => Some(extract",
+  "replace": "PageOp::StateReadback { enter: false, .. } => Some(extract",
+  "why": "an approved message is sent without asking where the page is"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "if *id == cdp_id && ok => Some(",
+  "replace": "if *id == cdp_id => Some(",
+  "why": "the agent is told its text went in when Chromium refused it"
  }
 ]

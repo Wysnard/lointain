@@ -13,10 +13,10 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/state/tabs.rs:525  edit: ⇧⌘↵ opens a normal page. exit 101
-  killed    crates/app/src/page_lifecycle.rs:391  edit: ending never tells Chromium. exit 101
-  killed    crates/app/src/state/tabs.rs:374  edit: the last ⌘W leaves the session open. exit 101
-  killed    crates/app/src/state/tabs.rs:483  edit: ⇧⌘N inside does not step back out. exit 101
+  killed    crates/app/src/state/tabs.rs:524  edit: ⇧⌘↵ opens a normal page. exit 101
+  killed    crates/app/src/page_lifecycle.rs:357  edit: ending never tells Chromium. exit 101
+  killed    crates/app/src/state/tabs.rs:373  edit: the last ⌘W leaves the session open. exit 101
+  killed    crates/app/src/state/tabs.rs:482  edit: ⇧⌘N inside does not step back out. exit 101
   killed    crates/app/src/state/actions.rs:42  edit: Delete this space inside asks about the private Space instead of ending it. exit 101
-  killed    crates/app/src/page_lifecycle.rs:390  edit: a closed private page kept for its text outlives the session. exit 101
-  killed    crates/app/src/page_lifecycle.rs:386  edit: the session's open pages are never closed. exit 101
+  killed    crates/app/src/page_lifecycle.rs:356  edit: a closed private page kept for its text outlives the session. exit 101
+  killed    crates/app/src/page_lifecycle.rs:352  edit: the session's open pages are never closed. exit 101
