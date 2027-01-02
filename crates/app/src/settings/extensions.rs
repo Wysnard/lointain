@@ -44,7 +44,6 @@ fn rows(s: &State) -> Vec<RowModel<'_>> {
 /// and Chromium's last refusal.
 pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, stack: bool) -> El {
     let snap = s.ext_bridge.snapshot.as_ref();
-    let dev = snap.is_some_and(|x| x.developer_mode);
     let store_btn = Button::new(l, "Get extensions").small().icon(&icons::ARROW_UP_RIGHT).press(|s: &mut State, tx| {
         open_store(s, CHROME_WEB_STORE);
         tx.animated();
@@ -68,7 +67,7 @@ pub(super) fn installed_card(s: &State, l: &Look, compact: bool, narrow: bool, s
         let why = if s.engine_live { "Reading your extensions…" } else { "Lointain is still starting. You can change your extensions in a moment." };
         card = card.child(note(l, why).key("settings-ext-status"));
     }
-    card.rows(list.iter().map(|m| ext_row(s, l, m, compact, narrow, stack, dev))).view().key("settings-card-chrome-extensions")
+    card.rows(list.iter().map(|m| ext_row(s, l, m, compact, narrow, stack))).view().key("settings-card-chrome-extensions")
 }
 
 fn note(l: &Look, words: impl Into<String>) -> El {
@@ -197,7 +196,7 @@ fn badge(l: &Look, label: &str, strong: bool) -> El {
     Badge::new(l, label).strong(strong).view().shrink_by(0.0)
 }
 
-fn ext_row(s: &State, l: &Look, m: &RowModel, compact: bool, narrow: bool, stack: bool, dev: bool) -> El {
+fn ext_row(s: &State, l: &Look, m: &RowModel, compact: bool, narrow: bool, stack: bool) -> El {
     let id = m.id.clone();
     let expanded = s.ext_manager.expanded.as_deref() == Some(m.id.as_str());
     let enabled = m.info.map_or(true, |i| i.enabled());
@@ -312,14 +311,14 @@ fn ext_row(s: &State, l: &Look, m: &RowModel, compact: bool, narrow: bool, stack
         .hover_fill(l.accent)
         .child(head);
     if expanded {
-        out = out.child(details(s, l, m, narrow, dev));
+        out = out.child(details(s, l, m, narrow));
     }
     out
 }
 
 /// The open extension's details: what it is, site access, permissions, private browsing and
 /// file pages, the developer's tools, its options page, and removal.
-fn details(s: &State, l: &Look, m: &RowModel, narrow: bool, dev: bool) -> El {
+fn details(s: &State, l: &Look, m: &RowModel, narrow: bool) -> El {
     let mut d = col().key(format!("settings-ext-details-{}", m.id)).w_full().min_w(0.0).pl(if narrow { 0.0 } else { 38.0 }).gap(12.0);
     let Some(i) = m.info else {
         return d.child(
@@ -368,7 +367,7 @@ fn details(s: &State, l: &Look, m: &RowModel, narrow: bool, dev: bool) -> El {
             s.ext_request(ExtOp::SetFileAccess { id: tid.clone(), on }, None);
         }));
     }
-    if dev {
+    if s.ext_bridge.snapshot.as_ref().is_some_and(|x| x.developer_mode) {
         d = d.child(developer_details(l, i));
     }
     d.child(footer(s, l, i))

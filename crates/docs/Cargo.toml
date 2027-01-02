@@ -17,6 +17,9 @@ name = "lointain-docs"
 path = "src/main.rs"
 test = false
 
+[lints]
+workspace = true
+
 [dependencies]
 lointain-core = { workspace = true }
 lointain-ui = { workspace = true }

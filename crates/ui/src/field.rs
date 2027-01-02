@@ -41,6 +41,13 @@ fn finish_box(mut b: El, l: &Look, error: bool, disabled: bool) -> El {
     if disabled { b.opacity(0.5) } else { b }
 }
 
+/// How many lines an editor takes: in one of several, Return starts a new line.
+#[derive(Clone, Copy, PartialEq)]
+enum Lines {
+    One,
+    Several,
+}
+
 /// Shared inner text editor configuration for [`Field`] and [`TextArea`], built on
 /// [`rune_headless::TextField`].
 #[allow(clippy::too_many_arguments)]
@@ -51,7 +58,7 @@ fn build_input<S: 'static>(
     key: String,
     label: String,
     placeholder: String,
-    multiline: bool,
+    lines: Lines,
     error: bool,
     disabled: bool,
     autofocus: bool,
@@ -60,6 +67,7 @@ fn build_input<S: 'static>(
     keys: Option<OnKey<S>>,
     f: impl for<'b> Fn(&'b mut S) -> &'b mut TextEdit + 'static,
 ) -> El {
+    let multiline = lines == Lines::Several;
     let raw = text_input(value, style)
         .color(l.foreground)
         .caret(l.primary, l.caret_trail())
@@ -198,7 +206,7 @@ impl<'a, S: 'static> Field<'a, S> {
         if self.mono {
             style = style.family(Family::SystemMono);
         }
-        let input = build_input(l, self.value, style, self.key, self.label, self.placeholder, false, self.error, self.disabled, self.autofocus, self.change, self.enter, self.keys, f)
+        let input = build_input(l, self.value, style, self.key, self.label, self.placeholder, Lines::One, self.error, self.disabled, self.autofocus, self.change, self.enter, self.keys, f)
             .grow(1.0)
             .align_y(Align::Center)
             .h(l.tall(size.height()) - 4.0);
@@ -280,7 +288,7 @@ impl<'a, S: 'static> TextArea<'a, S> {
         let size = Size::Medium;
         let line = (self.l.points(size.text()) * 1.45).round();
         let style = self.l.font(size.text(), 450.0).lh(line);
-        let input = build_input(self.l, self.value, style, self.key, self.label, self.placeholder, true, self.error, self.disabled, self.autofocus, self.change, None, self.keys, f)
+        let input = build_input(self.l, self.value, style, self.key, self.label, self.placeholder, Lines::Several, self.error, self.disabled, self.autofocus, self.change, None, self.keys, f)
             .align_y(Align::Start)
             .grow(0.0)
             .w_full();

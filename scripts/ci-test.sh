@@ -32,6 +32,7 @@ failed=0
 cargo test --workspace --locked --no-fail-fast $targets || failed=1
 # The component stories are only in `tooling` builds, which nothing above compiles.
 cargo test -p lointain --locked --features tooling --lib stories || failed=1
+scripts/check-lints.sh || failed=1
 # Separate workspace: the agent security trial runner.
 cargo test --manifest-path crates/trial/Cargo.toml --locked --target-dir target/agent-trial/build || failed=1
 # Board math/finder, site scroll tour, and test-site server lifecycle checks.

@@ -21,6 +21,9 @@ name = "lointain-bundle"
 path = "src/bin/bundle.rs"
 test = false
 
+[lints]
+workspace = true
+
 [dependencies]
 cef = { workspace = true }
 lointain-core = { workspace = true }

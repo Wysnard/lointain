@@ -334,14 +334,16 @@ impl SwitcherKeyupGuard {
     }
 }
 
-pub(crate) fn classify_switcher_key_down(
-    active: bool,
-    key_code: u16,
-    ctrl: bool,
-    shift: bool,
-    cmd_or_alt: bool,
-    ctrl_tab_bound: bool,
-) -> SwitcherKeyAction {
+/// The modifiers held as a key goes down.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct KeyMods {
+    pub(crate) ctrl: bool,
+    pub(crate) shift: bool,
+    pub(crate) cmd_or_alt: bool,
+}
+
+pub(crate) fn classify_switcher_key_down(active: bool, key_code: u16, mods: KeyMods, ctrl_tab_bound: bool) -> SwitcherKeyAction {
+    let KeyMods { ctrl, shift, cmd_or_alt } = mods;
     if cmd_or_alt {
         return SwitcherKeyAction::Pass;
     }
@@ -393,16 +395,20 @@ mod command_hold_tests {
 
     #[test]
     fn switcher_key_down_classification_intercepts_before_cef_suppresses_keyup() {
-        assert_eq!(classify_switcher_key_down(false, MAC_VK_TAB, true, false, false, true), SwitcherKeyAction::StartAndStep { reverse: false });
-        assert_eq!(classify_switcher_key_down(false, MAC_VK_TAB, true, true, false, true), SwitcherKeyAction::StartAndStep { reverse: true });
-        assert_eq!(classify_switcher_key_down(false, MAC_VK_TAB, true, false, false, false), SwitcherKeyAction::Pass);
-        assert_eq!(classify_switcher_key_down(false, MAC_VK_TAB, false, false, false, true), SwitcherKeyAction::Pass);
-        assert_eq!(classify_switcher_key_down(true, MAC_VK_TAB, true, true, false, false), SwitcherKeyAction::Step { reverse: true });
-        assert_eq!(classify_switcher_key_down(true, MAC_VK_ESCAPE, true, false, false, false), SwitcherKeyAction::Cancel);
-        assert_eq!(classify_switcher_key_down(true, MAC_VK_RETURN, true, false, false, false), SwitcherKeyAction::Commit);
-        assert_eq!(classify_switcher_key_down(true, MAC_VK_LEFT, true, false, false, false), SwitcherKeyAction::Step { reverse: true });
-        assert_eq!(classify_switcher_key_down(true, MAC_VK_RIGHT, true, false, false, false), SwitcherKeyAction::Step { reverse: false });
-        assert_eq!(classify_switcher_key_down(true, MAC_VK_TAB, true, false, true, true), SwitcherKeyAction::Pass);
+        let none = KeyMods::default();
+        let ctrl = KeyMods { ctrl: true, ..none };
+        let ctrl_shift = KeyMods { shift: true, ..ctrl };
+        let ctrl_cmd = KeyMods { cmd_or_alt: true, ..ctrl };
+        assert_eq!(classify_switcher_key_down(false, MAC_VK_TAB, ctrl, true), SwitcherKeyAction::StartAndStep { reverse: false });
+        assert_eq!(classify_switcher_key_down(false, MAC_VK_TAB, ctrl_shift, true), SwitcherKeyAction::StartAndStep { reverse: true });
+        assert_eq!(classify_switcher_key_down(false, MAC_VK_TAB, ctrl, false), SwitcherKeyAction::Pass);
+        assert_eq!(classify_switcher_key_down(false, MAC_VK_TAB, none, true), SwitcherKeyAction::Pass);
+        assert_eq!(classify_switcher_key_down(true, MAC_VK_TAB, ctrl_shift, false), SwitcherKeyAction::Step { reverse: true });
+        assert_eq!(classify_switcher_key_down(true, MAC_VK_ESCAPE, ctrl, false), SwitcherKeyAction::Cancel);
+        assert_eq!(classify_switcher_key_down(true, MAC_VK_RETURN, ctrl, false), SwitcherKeyAction::Commit);
+        assert_eq!(classify_switcher_key_down(true, MAC_VK_LEFT, ctrl, false), SwitcherKeyAction::Step { reverse: true });
+        assert_eq!(classify_switcher_key_down(true, MAC_VK_RIGHT, ctrl, false), SwitcherKeyAction::Step { reverse: false });
+        assert_eq!(classify_switcher_key_down(true, MAC_VK_TAB, ctrl_cmd, true), SwitcherKeyAction::Pass);
     }
 
     #[test]

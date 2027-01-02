@@ -87,12 +87,11 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
     if !s.history_ui.listing.shown.as_ref().is_some_and(Shown::has_spaces) {
         fit.space = 0.0;
     }
-    let Fit { compact, narrow, stacked: stacked_toolbar, .. } = fit;
+    let Fit { compact, stacked: stacked_toolbar, .. } = fit;
     let short = card_h < 280.0;
 
-
     let divider = l.border;
-    let header = header_bar(s, l, compact, narrow, stacked_toolbar, short);
+    let header = header_bar(s, l, fit, short);
     let toolbar = toolbar_bar(s, l, compact, stacked_toolbar, short);
     let range_bar = (s.history_ui.date == DateFilter::Custom).then(|| custom_range_bar(s, l, compact, stacked_toolbar, short));
 
@@ -189,7 +188,8 @@ pub fn view(s: &State, l: &Look, width_override: Option<f32>, height_override: O
 
 // ---- Header, toolbar & custom range bars --------------------------------------------------------
 
-fn header_bar(s: &State, l: &Look, compact: bool, narrow: bool, stacked: bool, short: bool) -> El {
+fn header_bar(s: &State, l: &Look, fit: Fit, short: bool) -> El {
+    let Fit { compact, narrow, stacked, .. } = fit;
     let (badge_bg, badge_fg) = if l.dark { l.tile(l.space) } else { (l.secondary, l.muted_foreground) };
     let badge_sz = if short { 23.0 } else { 25.0 };
     let badge = row()

@@ -33,17 +33,16 @@ pub fn view(s: &State, l: &Look, reduced_transparency: bool, width_override: Opt
     let narrow = room < 420.0;
     let content_w = if compact { card_w } else { (card_w - l.tall(204.0) - 1.0).max(0.0) };
     let query = s.settings.search.text.trim().to_ascii_lowercase();
-    let searching = !query.is_empty();
 
     let divider = l.border;
     let header = header_bar(s, l, compact, narrow);
     let body = if compact {
         let pills = compact_nav(s, l, narrow, room < 520.0);
-        let content = content_pane(s, l, reduced_transparency, &query, searching, true, narrow, content_w);
+        let content = content_pane(s, l, reduced_transparency, &query, true, narrow, content_w);
         col().w_full().min_w(0.0).grow(1.0).min_h(0.0).child(pills).child(el().w_full().h(1.0).fill(divider)).child(content)
     } else {
         let rail = nav_rail(s, l);
-        let content = content_pane(s, l, reduced_transparency, &query, searching, false, false, content_w);
+        let content = content_pane(s, l, reduced_transparency, &query, false, false, content_w);
         row().w_full().min_w(0.0).grow(1.0).min_h(0.0).child(rail).child(el().w(1.0).h_full().fill(divider)).child(content)
     };
 
@@ -326,17 +325,16 @@ fn compact_nav(s: &State, l: &Look, narrow: bool, icons: bool) -> El {
 
 // ---- Content pane & section filtering -----------------------------------------------------------
 
-#[allow(clippy::too_many_arguments)]
 fn content_pane(
     s: &State,
     l: &Look,
     reduced_transparency: bool,
     query: &str,
-    searching: bool,
     compact: bool,
     narrow: bool,
     content_w: f32,
 ) -> El {
+    let searching = !query.is_empty();
     let pad_x = if narrow { 10.0 } else if compact { 14.0 } else { 32.0 };
     let pad_y = if narrow { 10.0 } else if compact { 14.0 } else { 28.0 };
     let gap = if narrow { 10.0 } else if compact { 12.0 } else { 20.0 };

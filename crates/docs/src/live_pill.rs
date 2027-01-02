@@ -544,7 +544,7 @@ fn card(v: &LivePill, l: &Look, phase: Phase, w: f32) -> El {
             Row::Page => ("Look at the page first", "", tab_row::page_icon(l, &icons::GLOBE, l.space, 16.0)),
         };
         let row = *row;
-        card.choice(title, detail, mark, v.sel == Some(i)).key(match row { Row::Answer(Answer::Yes) => "pill-yes".into(), Row::Answer(_) => "pill-no".into(), _ => format!("pill-row-{i}") }).label(title).cursor(Cursor::Pointer).on_press(act(move |v: &mut LivePill| v.run_row(row)))
+        card.choice(title, detail, mark, v.sel == Some(i)).key(match row { Row::Answer(Answer::Yes) => "pill-yes".into(), Row::Answer(_) => "pill-no".into(), Row::Page => format!("pill-row-{i}") }).label(title).cursor(Cursor::Pointer).on_press(act(move |v: &mut LivePill| v.run_row(row)))
     });
     let placeholder = if narrow && phase == Phase::Works { "Add something" } else { card.prompt() };
     let field = card.field(&v.typed, placeholder).key("pill-field").on_edit(|s: &mut Docs| &mut s.play.pill.typed).on_input_change(|s: &mut Docs, tx: &mut Tx| {

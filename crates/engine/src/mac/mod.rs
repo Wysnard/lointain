@@ -1032,7 +1032,7 @@ fn switcher_page_key(event: &NSEvent) -> bool {
     } else {
         false
     };
-    let action = crate::classify_switcher_key_down(active, code, ctrl, shift, cmd_or_alt, ctrl_tab_bound);
+    let action = crate::classify_switcher_key_down(active, code, crate::KeyMods { ctrl, shift, cmd_or_alt }, ctrl_tab_bound);
     let record_consumed = || {
         SWITCHER_KEYUP_GUARD.with(|g| {
             let mut guard = g.get();

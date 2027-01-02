@@ -10,6 +10,9 @@ rust-version.workspace = true
 [lib]
 doctest = false
 
+[lints]
+workspace = true
+
 [dependencies]
 lointain-core = { workspace = true }
 # Rune at the workspace's pinned rev with no default features; the browser turns them on through its

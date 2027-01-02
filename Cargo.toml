@@ -13,6 +13,14 @@ edition = "2024"
 license = "MIT"
 rust-version = "1.99"
 
+# Checked by scripts/check-lints.sh, which `scripts/ci-test.sh` runs.
+[workspace.lints.clippy]
+# `_` for the one variant left would also take the next variant someone adds: name it.
+match_wildcard_for_single_variants = "deny"
+# A row of `true, false, true` at a call says nothing and is easy to swap: work a boolean out from the
+# state the function already has, or give it a type.
+fn_params_excessive_bools = "deny"
+
 [workspace.dependencies]
 lointain-core = { path = "crates/core" }
 lointain-engine = { path = "crates/engine" }

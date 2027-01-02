@@ -32,7 +32,7 @@ fn decode_embedded_png(bytes: &[u8]) -> Pixels {
         png::ColorType::GrayscaleAlpha => px.chunks(2).flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(),
         png::ColorType::Rgb => px.chunks(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect(),
         png::ColorType::Grayscale => px.iter().flat_map(|&g| [g, g, g, 255]).collect(),
-        other => panic!("unsupported embedded PNG color type: {other:?}"),
+        other @ png::ColorType::Indexed => panic!("unsupported embedded PNG color type: {other:?}"),
     };
     // Rune takes premultiplied RGBA8 pixels.
     for c in rgba.chunks_exact_mut(4) {
