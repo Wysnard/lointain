@@ -7,4 +7,5 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 git config extensions.worktreeConfig true   # lets a worktree have settings of its own
 git config --worktree core.hooksPath scripts/hooks
+git config --worktree merge.lointain-verify.driver 'python3 scripts/merge-verify.py %O %A %B %P'
 echo "hooks on for $(pwd): scripts/hooks (pre-commit: replay tests, UI flows and the headless perf gate; commit-msg: conventional commit subjects; pre-push: the live perf audit, when crates/ changed; post-merge on main: refresh the target seed when dependencies changed, scripts/target-seed.sh)"
