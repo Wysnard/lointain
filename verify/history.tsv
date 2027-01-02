@@ -10515,3 +10515,17 @@ ts	id	event	commit	hash	note	result
 2027-01-01T23:24:50Z	surface-escape-focus	run	956cd1e3	499766dd6806a8b4	exit 0, 15.3 s	holds
 2027-01-01T23:25:10Z	surface-escape-focus	sync	956cd1e3	499766dd6806a8b4	Read this branch's change to the files this row covers: a page's key is now a type (PageKey) and each test of its kind keeps the same kinds. One rule is new: a restored archive or folder archive numbered at or above ID_LIMIT gets a fresh id, and a tab numbered among the other kinds gets no page. The check passes on it	holds
 2027-01-01T23:28:24Z	private-jars	sync	10d9501a	f0818caa21a1adad	Read this branch's change to the files this row covers: a page's key is now a type (PageKey) and each test of its kind keeps the same kinds; the check passes on it	holds
+2027-01-01T23:29:37Z	page-lifecycle-engine	mutate	daebd440	f8557aa76c3bc0c2	killed 23, survived 0, invalid 0. 23 planted. Report in verify/mutation/page-lifecycle-engine.txt	killed 23 of 23
+2027-01-01T23:33:22Z	page-lifecycle-app	mutate	daebd440	699b1d60bfde9768	killed 36, survived 0, invalid 0. 36 planted. Report in verify/mutation/page-lifecycle-app.txt	killed 36 of 36
+2027-01-01T23:35:37Z	app-page-lifecycle	mutate	daebd440	6881be4ac4e5eb0f	killed 19, survived 0, invalid 0. 19 planted. Report in verify/mutation/app-page-lifecycle.txt	killed 19 of 19
+2027-01-01T23:42:06Z	leave-site-dialogs	mutate	daebd440	9d733618a6da5382	killed 5, survived 0, invalid 0. 5 planted. Report in verify/mutation/leave-site-dialogs.txt	killed 5 of 5
+2027-01-01T23:43:59Z	private-no-leak	mutate	daebd440	33db791bb4e69ae8	killed 9, survived 0, invalid 0. 9 planted. Report in verify/mutation/private-no-leak.txt	killed 9 of 9
+2027-01-01T23:47:52Z	page-automation-live-headless	mutate	daebd440	503afceec5be02ab	killed 28, survived 0, invalid 0. 28 planted. Report in verify/mutation/page-automation-live-headless.txt	killed 28 of 28
+2027-01-01T23:49:15Z	seam-events	mutate	daebd440	bf405bfedfb0a5a9	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/seam-events.txt	killed 7 of 7
+2027-01-01T23:50:33Z	seam-flows	mutate	daebd440	bb07079a8d7d7ec0	killed 2, survived 0, invalid 0. 2 planted. Report in verify/mutation/seam-flows.txt	killed 2 of 2
+2027-01-02T00:08:11Z	seam-find	mutate	daebd440	6b2ecba04f059038	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/seam-find.txt	killed 4 of 4
+2027-01-02T00:09:42Z	seam-app-side	mutate	daebd440	0e15c4c419c499b1	killed 9, survived 0, invalid 0. 9 planted. Report in verify/mutation/seam-app-side.txt	killed 9 of 9
+2027-01-02T00:19:39Z	surface-escape-focus	mutate	daebd440	499766dd6806a8b4	killed 31, survived 4, invalid 0. 35 planted. Report in verify/mutation/surface-escape-focus.txt	killed 31 of 35
+2027-01-02T00:37:29Z	drag-flows	mutate	daebd440	ec0260e9f4a7d87a	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/drag-flows.txt	killed 7 of 7
+2027-01-02T00:52:19Z	seam-events-sweep	mutate	daebd440	39dee0e1a0dccfdf	killed 99, survived 1, invalid 0. 100 planted. Report in verify/mutation/seam-events-sweep.txt	killed 99 of 100
+2027-01-02T01:09:34Z	seam-sweep	mutate	daebd440	64a70e63b6f98794	killed 70, survived 30, invalid 0. 100 planted. Report in verify/mutation/seam-sweep.txt	killed 70 of 100

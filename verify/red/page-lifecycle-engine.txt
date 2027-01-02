@@ -2,7 +2,7 @@
 # command: sh verify/cargo-test.sh -q -p lointain-engine --lib -- page_key::tests tests::run_tab_restrictions tests::what_is_known_of_a_page tests::silenced_closing_page tests::hold_tab_on_missing tests::drop_jar_and_end_private tests::lingering_page_silences tests::event_tab_key_purges tests::closing_page_saves_nothing site_cdp::tests::held_page_freeze_policy loading::tests::a_first_paint_is_told_from_the_rest
 # defect: crates/engine/src/page_key.rs:76 edit: a held page's number is read back as a lingering page
 # exit: 101
-# digest: 7fef07cdc609447b
+# digest: 24320981a288e8b7
 FAIL  page-lifecycle-engine. a planted defect made the check fail at crates/engine/src/page_key.rs:76: edit: a held page's number is read back as a lingering page (exit 101)
 running 11 tests
 . 1/11
@@ -12,7 +12,7 @@ failures:
 
 ---- page_key::tests::a_key_and_its_number_keep_the_kind stdout ----
 
-thread 'page_key::tests::a_key_and_its_number_keep_the_kind' (58735236) panicked at crates/engine/src/page_key.rs:220:13:
+thread 'page_key::tests::a_key_and_its_number_keep_the_kind' (59464632) panicked at crates/engine/src/page_key.rs:220:13:
 assertion `left == right` failed
   left: (1729382256910270464, 1729382256910270464)
  right: (1729382256910270464, 1729382256910270464)

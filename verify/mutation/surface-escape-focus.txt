@@ -21,10 +21,10 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/lib.rs:1405  edit: window Escape closes Find while an input method composes. exit 101
-  killed    crates/app/src/lib.rs:1408  edit: window Escape passes a composing agent card and closes what is under it. exit 101
-  killed    crates/app/src/lib.rs:1429  edit: window Escape cancels a name field mid-composition. exit 101
-  killed    crates/app/src/lib.rs:1462  edit: window Escape closes Downloads mid-composition. exit 101
+  killed    crates/app/src/lib.rs:1406  edit: window Escape closes Find while an input method composes. exit 101
+  killed    crates/app/src/lib.rs:1409  edit: window Escape passes a composing agent card and closes what is under it. exit 101
+  killed    crates/app/src/lib.rs:1430  edit: window Escape cancels a name field mid-composition. exit 101
+  killed    crates/app/src/lib.rs:1463  edit: window Escape closes Downloads mid-composition. exit 101
   survived  crates/app/src/surfaces.rs:736  edit: a drag leaves the tab menu open
   killed    crates/app/src/surfaces.rs:737  edit: a dismissed peek leaves the folder editor. exit 101
   killed    crates/app/src/surfaces.rs:738  edit: a background press leaves the site panel. exit 101
