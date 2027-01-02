@@ -125,12 +125,8 @@ fn grant_overlay_keys(s: &mut State, o: Overlay, asks: impl FnOnce(&mut State) -
 }
 
 fn apply_overlay_scheme(o: Overlay, w: &rune::WindowHandle, dark: bool, chrome_dark: bool) {
-    let of = |d: bool| if d { rune::ColorScheme::Dark } else { rune::ColorScheme::Light };
-    match o {
-        Overlay::Bar | Overlay::Peek => w.set_color_scheme(of(dark)),
-        // The rest draw every colour themselves, but what macOS draws in a window follows it.
-        _ => w.set_color_scheme(of(chrome_dark)),
-    }
+    let scheme = if o.uses_main_scheme() { dark } else { chrome_dark };
+    w.set_color_scheme(if scheme { rune::ColorScheme::Dark } else { rune::ColorScheme::Light });
 }
 
 /// Whether any modal sharing [`Overlay::Bar`] currently wants the overlay visible.

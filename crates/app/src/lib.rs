@@ -724,157 +724,181 @@ pub fn on_focus(s: &mut State, focused: bool, tx: &mut Tx) {
 
 // ---- Overlay windows ----------------------------------------------------------------------------
 
-impl Overlay {
-    /// Its window spec, from the factory below (each says why its window is set up that way).
-    pub fn spec(self) -> rune::SharedWindowSpec<State> {
+/// How an overlay window behaves with AppKit focus, pointer hit-testing, sizing, and shadows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum OverlayWindowKind {
+    /// Command bar, Find, menus, confirmations, and switcher: launcher panel with Rune-drawn
+    /// shadows (a native shadow would double-trace translucent edges).
+    Launcher,
+    /// Passive click-through HUD over live Chromium pages (never steals focus or blocks clicks).
+    ClickThroughHud,
+    /// Non-activating floating panel with rounded corners and native shadow.
+    NonActivatingPanel { radius: f32 },
+    /// Full-window borderless overlay (in-app Link Preview).
+    BorderlessOverlay,
+    /// Standalone resizable window outside the main window's child stack (Quick Preview).
+    StandaloneResizable { min_size: (f32, f32), radius: f32 },
+}
+
+impl OverlayWindowKind {
+    fn options(self) -> rune::WindowOptions {
+        let base = || {
+            rune::WindowOptions::default()
+                .visible(false)
+                .borderless(true)
+                .transparent(true)
+                .resizable(false)
+                .min_size((0.0, 0.0))
+                .macos(|m| m.shadow(false))
+        };
         match self {
-            Overlay::Bar => bar_window(),
-            Overlay::Drag => drag_window(),
-            Overlay::Hover => hover_window(),
-            Overlay::Status => status_window(),
-            Overlay::Toast => toast_window(),
-            Overlay::Peek => peek_window(),
-            Overlay::Preview => preview_window(),
-            Overlay::Quick => quick_window(),
-            Overlay::NavHistory => nav_history_window(),
-            Overlay::Agent => agent_window(),
-            Overlay::Report => report_window(),
+            Self::Launcher => rune::WindowOptions::launcher_panel().macos(|m| m.shadow(false)),
+            Self::ClickThroughHud => base().click_through(true),
+            Self::NonActivatingPanel { radius } => {
+                base().macos(|m| m.nonactivating_panel(true).corner_radius(radius).shadow(true))
+            }
+            Self::BorderlessOverlay => base(),
+            Self::StandaloneResizable { min_size, radius } => base()
+                .resizable(true)
+                .min_size(min_size)
+                .macos(|m| m.corner_radius(radius).shadow(true)),
+        }
+    }
+}
+
+/// Complete declarative definition of one overlay window's chrome, view, and key/focus hooks.
+struct OverlayDescriptor {
+    title: &'static str,
+    size: (f32, f32),
+    kind: OverlayWindowKind,
+    view: fn(&State, &mut Cx<State>) -> El,
+    on_key: Option<fn(&mut State, &KeyEvent, &mut Tx) -> bool>,
+    on_focus: Option<fn(&mut State, bool, &mut Tx)>,
+}
+
+impl Overlay {
+    /// Single source of truth for every overlay window's title, initial size, AppKit focus/hit-test
+    /// policy, view, and optional key/focus callbacks.
+    fn descriptor(self) -> OverlayDescriptor {
+        use OverlayWindowKind as K;
+        match self {
+            Overlay::Bar => OverlayDescriptor {
+                title: "Lointain command bar",
+                size: WINDOW,
+                kind: K::Launcher,
+                view: bar::view,
+                on_key: Some(bar::on_key),
+                on_focus: Some(bar::on_focus),
+            },
+            // Must stay click-through whenever shown so AppKit hit-testing reaches the browser window.
+            Overlay::Drag => OverlayDescriptor {
+                title: "Lointain drag overlay",
+                size: WINDOW,
+                kind: K::ClickThroughHud,
+                view: view::drag_overlay,
+                on_key: None,
+                on_focus: None,
+            },
+            Overlay::Hover => OverlayDescriptor {
+                title: "Lointain hover preview",
+                size: WINDOW,
+                kind: K::ClickThroughHud,
+                view: hover_preview::overlay_view,
+                on_key: None,
+                on_focus: None,
+            },
+            Overlay::Status => OverlayDescriptor {
+                title: "Lointain link status",
+                size: WINDOW,
+                kind: K::ClickThroughHud,
+                view: link_status::overlay_view,
+                on_key: None,
+                on_focus: None,
+            },
+            Overlay::Toast => OverlayDescriptor {
+                title: "Lointain toast",
+                size: (360.0, 40.0),
+                kind: K::NonActivatingPanel { radius: toast::RADIUS },
+                view: toast::overlay_view,
+                on_key: None,
+                on_focus: None,
+            },
+            Overlay::Peek => OverlayDescriptor {
+                title: "Lointain sidebar peek",
+                size: (252.0, WINDOW.1 - sidebar_peek::TOP_INSET - sidebar_peek::BOTTOM_INSET),
+                kind: K::NonActivatingPanel { radius: sidebar_peek::CARD_RADIUS },
+                view: sidebar_peek::overlay_view,
+                on_key: Some(sidebar_peek::on_key),
+                on_focus: Some(sidebar_peek::on_focus),
+            },
+            Overlay::Preview => OverlayDescriptor {
+                title: "Lointain link preview",
+                size: WINDOW,
+                kind: K::BorderlessOverlay,
+                view: link_preview::overlay_view,
+                on_key: Some(link_preview::on_overlay_key),
+                on_focus: None,
+            },
+            Overlay::Quick => OverlayDescriptor {
+                title: "Lointain",
+                size: (link_preview::QUICK_DEFAULT_W as f32, link_preview::QUICK_DEFAULT_H as f32),
+                kind: K::StandaloneResizable { min_size: (360.0, 320.0), radius: link_preview::CARD_RADIUS },
+                view: link_preview::quick_window_view,
+                on_key: Some(link_preview::on_quick_key),
+                on_focus: None,
+            },
+            Overlay::NavHistory => OverlayDescriptor {
+                title: "Lointain navigation history",
+                size: (nav_history::PANEL_WIDTH, 260.0),
+                kind: K::NonActivatingPanel { radius: nav_history::PANEL_RADIUS },
+                view: nav_history::overlay_view,
+                on_key: Some(nav_history::on_key),
+                on_focus: None,
+            },
+            // Non-activating so appearing or clicking buttons never steals keys from the page;
+            // only explicit user opens or field presses request keys (`agent_pill::take_keys`).
+            Overlay::Agent => OverlayDescriptor {
+                title: "Lointain agent",
+                size: (420.0, 42.0),
+                kind: K::NonActivatingPanel { radius: agent_pill::RADIUS },
+                view: agent_pill::overlay_view,
+                on_key: Some(on_key),
+                on_focus: Some(agent_pill::on_focus),
+            },
+            Overlay::Report => OverlayDescriptor {
+                title: "Lointain report",
+                size: (report::WIDTH, 160.0),
+                kind: K::NonActivatingPanel { radius: report::RADIUS },
+                view: report::overlay_view,
+                on_key: Some(report::on_window_key),
+                on_focus: Some(report::on_focus),
+            },
         }
     }
 
-    /// Its window key, title, first size and options: what its factory builds the spec from.
-    pub fn frame(self) -> (&'static str, &'static str, (f32, f32), rune::WindowOptions) {
-        match self {
-            // Rune shadows the individual menus and bar. A native shadow would trace
-            // their translucent edges again across the transparent overlay.
-            Overlay::Bar => (
-                self.key(),
-                "Lointain command bar",
-                WINDOW,
-                rune::WindowOptions::launcher_panel().macos(|m| m.shadow(false)),
-            ),
-            Overlay::Drag => (self.key(), "Lointain drag overlay", WINDOW, hidden_overlay().click_through(true)),
-            Overlay::Hover => (self.key(), "Lointain hover preview", WINDOW, hidden_overlay().click_through(true)),
-            Overlay::Status => (self.key(), "Lointain link status", WINDOW, hidden_overlay().click_through(true)),
-            Overlay::Toast => (self.key(), "Lointain toast", (360.0, 40.0), hidden_panel(toast::RADIUS)),
-            Overlay::Peek => (
-                self.key(),
-                "Lointain sidebar peek",
-                (252.0, WINDOW.1 - sidebar_peek::TOP_INSET - sidebar_peek::BOTTOM_INSET),
-                hidden_panel(sidebar_peek::CARD_RADIUS),
-            ),
-            Overlay::Preview => (self.key(), "Lointain link preview", WINDOW, hidden_overlay()),
-            Overlay::Quick => (
-                self.key(),
-                "Lointain",
-                (link_preview::QUICK_DEFAULT_W as f32, link_preview::QUICK_DEFAULT_H as f32),
-                hidden_overlay()
-                    .resizable(true)
-                    .min_size((360.0, 320.0))
-                    .macos(|m| m.corner_radius(link_preview::CARD_RADIUS).shadow(true)),
-            ),
-            Overlay::NavHistory => (
-                self.key(),
-                "Lointain navigation history",
-                (nav_history::PANEL_WIDTH, 260.0),
-                hidden_panel(nav_history::PANEL_RADIUS),
-            ),
-            Overlay::Agent => (self.key(), "Lointain agent", (420.0, 42.0), hidden_panel(agent_pill::RADIUS)),
-            Overlay::Report => (self.key(), "Lointain report", (report::WIDTH, 160.0), hidden_panel(report::RADIUS)),
+    /// Its window spec, assembled from [`Self::descriptor`].
+    pub fn spec(self) -> rune::SharedWindowSpec<State> {
+        let d = self.descriptor();
+        let mut spec = rune::SharedWindowSpec::new(self.key(), d.title, d.size, d.view).options(d.kind.options());
+        if let Some(f) = d.on_key {
+            spec = spec.on_key(f);
         }
+        if let Some(f) = d.on_focus {
+            spec = spec.on_focus(f);
+        }
+        spec
+    }
+
+    /// Its window key, title, first size and options, derived from [`Self::descriptor`].
+    pub fn frame(self) -> (&'static str, &'static str, (f32, f32), rune::WindowOptions) {
+        let d = self.descriptor();
+        (self.key(), d.title, d.size, d.kind.options())
     }
 
     /// Its window, once made.
     pub(crate) fn window(self, s: &State) -> Option<rune::WindowHandle> {
         s.overlays.window(self).cloned()
     }
-
-    /// A spec of its window drawing `view`, from `frame`.
-    fn drawing(self, view: fn(&State, &mut Cx<State>) -> El) -> rune::SharedWindowSpec<State> {
-        let (key, title, size, options) = self.frame();
-        rune::SharedWindowSpec::new(key, title, size, view).options(options)
-    }
-}
-
-/// A hidden, borderless, transparent, fixed-size window with no minimum size: what every
-/// overlay window but the bar starts from. No shadow of macOS's: what floats in it draws its own.
-fn hidden_overlay() -> rune::WindowOptions {
-    rune::WindowOptions::default().visible(false).borderless(true).transparent(true).resizable(false).min_size((0.0, 0.0)).macos(|m| m.shadow(false))
-}
-
-/// `hidden_overlay` as a non-activating panel with a shadow and `radius` rounded corners.
-fn hidden_panel(radius: f32) -> rune::WindowOptions {
-    hidden_overlay().macos(|m| m.nonactivating_panel(true).corner_radius(radius).shadow(true))
-}
-
-/// The command bar's window, sharing the browser's state.
-pub fn bar_window() -> rune::SharedWindowSpec<State> {
-    Overlay::Bar.drawing(bar::view).on_key(bar::on_key).on_focus(bar::on_focus)
-}
-
-/// The click-through drag overlay window, sharing the browser's state so a dragged tab card floats
-/// visibly above live Chromium page windows without taking focus.
-///
-/// It must stay click-through each time it is shown, or it would block AppKit's
-/// `windowNumberAtPoint:` hit-test for the entire browser window on the next drag move.
-pub fn drag_window() -> rune::SharedWindowSpec<State> {
-    Overlay::Drag.drawing(view::drag_overlay)
-}
-
-/// The click-through hover preview overlay window, sharing the browser's state so Snapshot 02
-/// preview cards float above live Chromium page windows without stealing keyboard focus or
-/// intercepting pointer events.
-pub fn hover_window() -> rune::SharedWindowSpec<State> {
-    Overlay::Hover.drawing(hover_preview::overlay_view)
-}
-
-/// The click-through link-status overlay window, sharing the browser's state so the subtle
-/// page-corner hovered link destination pill floats above live Chromium page windows without
-/// stealing keyboard focus or intercepting pointer events.
-pub fn status_window() -> rune::SharedWindowSpec<State> {
-    Overlay::Status.drawing(link_status::overlay_view)
-}
-
-/// The non-activating toast overlay panel, sharing the browser's state so the bottom-center
-/// Space-tinted toast floats above live Chromium page windows without stealing keyboard focus
-/// or blocking pointer events outside its rounded bounds.
-pub fn toast_window() -> rune::SharedWindowSpec<State> {
-    Overlay::Toast.drawing(toast::overlay_view)
-}
-
-/// The non-activating interactive sidebar peek panel, sharing the browser's state so the floating
-/// 252pt sidebar card floats cleanly above live Chromium page windows without altering page
-/// geometry or stealing focus on hover.
-pub fn peek_window() -> rune::SharedWindowSpec<State> {
-    Overlay::Peek.drawing(sidebar_peek::overlay_view).on_key(sidebar_peek::on_key).on_focus(sidebar_peek::on_focus)
-}
-
-/// The in-app floating Link Preview overlay window, sitting above normal CEF page windows.
-pub fn preview_window() -> rune::SharedWindowSpec<State> {
-    Overlay::Preview.drawing(link_preview::overlay_view).on_key(link_preview::on_overlay_key)
-}
-
-/// The standalone lightweight browser window for HTTP(S) links opened from other macOS apps.
-pub fn quick_window() -> rune::SharedWindowSpec<State> {
-    Overlay::Quick.drawing(link_preview::quick_window_view).on_key(link_preview::on_quick_key)
-}
-
-/// The non-activating floating Back/Forward history popover window, sitting above live Chromium
-/// page windows so the 275pt list never clips behind CEF in left/right sidebar, strip, peek, or split.
-pub fn nav_history_window() -> rune::SharedWindowSpec<State> {
-    Overlay::NavHistory.drawing(nav_history::overlay_view).on_key(nav_history::on_key)
-}
-
-/// The agent's pill or card over the page: a non-activating panel, so neither its coming nor a click
-/// on its buttons takes the keys from the page. Only the person's opening it, or a press on its
-/// field, does (`agent_pill::take_keys`).
-pub fn agent_window() -> rune::SharedWindowSpec<State> {
-    Overlay::Agent.drawing(agent_pill::overlay_view).on_key(on_key).on_focus(agent_pill::on_focus)
-}
-
-/// The report's card in the page's corner: a non-activating panel, as the agent's is.
-pub fn report_window() -> rune::SharedWindowSpec<State> {
-    Overlay::Report.drawing(report::overlay_view).on_key(report::on_window_key).on_focus(report::on_focus)
 }
 
 // ---- Tests --------------------------------------------------------------------------------------
@@ -920,6 +944,23 @@ mod overlay_window_tests {
                     "{o:?}: click-through HUD must not cast a system window shadow ({opts_dbg})"
                 );
             }
+            // Key/focus handler and color-scheme routing invariants.
+            let desc = o.descriptor();
+            assert_eq!(
+                desc.on_key.is_some(),
+                matches!(o, Overlay::Bar | Overlay::Peek | Overlay::Preview | Overlay::Quick | Overlay::NavHistory | Overlay::Agent | Overlay::Report),
+                "{o:?}: key handler attachment must match interactive overlays"
+            );
+            assert_eq!(
+                desc.on_focus.is_some(),
+                matches!(o, Overlay::Bar | Overlay::Peek | Overlay::Agent | Overlay::Report),
+                "{o:?}: focus handler attachment must match focus-aware overlays"
+            );
+            assert_eq!(
+                o.uses_main_scheme(),
+                matches!(o, Overlay::Bar | Overlay::Peek),
+                "{o:?}: only Bar and Peek follow the main theme appearance"
+            );
         }
     }
 }

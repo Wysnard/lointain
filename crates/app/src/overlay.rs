@@ -90,6 +90,12 @@ impl Overlay {
         }
     }
 
+    /// Whether macOS window appearance follows the main theme (`true`: Bar, Peek) rather than the
+    /// surrounding chrome appearance (`false`: notices, popovers, and cards, including Private Night).
+    pub const fn uses_main_scheme(self) -> bool {
+        matches!(self, Overlay::Bar | Overlay::Peek)
+    }
+
     /// Its Rune window key.
     pub const fn key(self) -> &'static str {
         match self {
