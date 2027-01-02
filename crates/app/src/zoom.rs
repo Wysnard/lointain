@@ -14,7 +14,7 @@ use crate::look::Text;
 use std::time::Duration;
 
 use lointain_core::TabId;
-use lointain_engine::Command;
+use lointain_engine::{Command, PageKey};
 use lointain_engine::seam::Host;
 use lointain_ui::button::{Button, IconButton};
 use lointain_ui::popover::Popover;
@@ -205,7 +205,7 @@ impl State {
             return;
         }
         let Some((id, _)) = active_zoom(self) else { return };
-        self.engine.send(Command::Zoom { tab: id.0, dir });
+        self.engine.send(Command::Zoom { tab: id.into(), dir });
         if reveal && !self.bar.open {
             self.open_zoom_popover(id, true, tx);
         } else if let Some(pop) = &mut self.zoom_popover
@@ -219,11 +219,8 @@ impl State {
 
     /// Applies an actual zoom readback from Chromium (`Event::Zoom`).
     /// Never fakes a percentage; returns `false` when unchanged so idle frames never redraw.
-    pub fn on_zoom_event(&mut self, tab: u64, percent: u32, can_in: bool, can_out: bool) -> bool {
-        let id = TabId(tab);
-        if !self.has_live_page(id) {
-            return false;
-        }
+    pub fn on_zoom_event(&mut self, page: PageKey, percent: u32, can_in: bool, can_out: bool) -> bool {
+        let Some(id) = page.tab().filter(|id| self.has_live_page(*id)) else { return false };
         let next = ZoomLevel { percent, can_in, can_out };
         let prev = self.zoom_of(id);
         if prev == next {
@@ -240,8 +237,8 @@ impl State {
     /// Handles a Zoom action triggered from `tab`'s native CEF right-click context menu.
     /// Handles Chromium's native zoom menu click (`Event::ZoomMenu`).
     /// Focuses/selects the clicked split pane when needed and reveals the zoom popover.
-    pub fn on_zoom_menu(&mut self, tab: u64, tx: &mut Tx) -> bool {
-        let id = TabId(tab);
+    pub fn on_zoom_menu(&mut self, page: PageKey, tx: &mut Tx) -> bool {
+        let Some(id) = page.tab() else { return false };
         if self.b.tab(id).is_none()
             || self.is_native_tab(id)
             || self.would_refuse_open_with_origin(crate::surfaces::Surface::ZoomPopover, crate::surfaces::OpenOrigin::ChromiumEvent)

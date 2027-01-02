@@ -34,7 +34,7 @@ use std::collections::HashMap;
 
 use lointain_core::TabId;
 use lointain_core::url;
-use lointain_engine::{Command, TabKey};
+use lointain_engine::{Command, PageKey};
 use rune::Tx;
 
 use crate::state::State;
@@ -508,7 +508,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
             }
             z.req += 1;
             z.asked.insert(id, z.req);
-            s.engine.send(Command::AskBusy { tab: id.0, req: z.req });
+            s.engine.send(Command::AskBusy { tab: id.into(), req: z.req });
         }
     }
     // Awake-tab limit (`[tabs] max_awake`, independent of `sleep_after`): keep at most
@@ -591,7 +591,7 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
                 z.req += 1;
                 z.asked.insert(id, z.req);
                 z.cap_asked.insert(id);
-                s.engine.send(Command::AskBusy { tab: id.0, req: z.req });
+                s.engine.send(Command::AskBusy { tab: id.into(), req: z.req });
             }
         }
     }
@@ -606,8 +606,8 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
 /// The page's answer to the busy question. Only a "not busy" to the latest question, for a tab
 /// that is still due and still out of view, puts the tab to sleep. True when it did (the row
 /// dims).
-pub fn on_busy(s: &mut State, tab: TabKey, req: u64, busy: bool, clock: f64) -> bool {
-    let id = TabId(tab);
+pub fn on_busy(s: &mut State, tab: PageKey, req: u64, busy: bool, clock: f64) -> bool {
+    let Some(id) = tab.tab() else { return false };
     if s.sleep.asked.get(&id) != Some(&req) {
         return false;
     }

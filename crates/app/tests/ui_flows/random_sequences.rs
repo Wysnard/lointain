@@ -2,6 +2,7 @@
 //! after every step the active Space and tab exist, splits are sound, one overlay at most is open
 //! and nothing private is kept.
 
+use lointain_engine::tab_page;
 use std::collections::VecDeque;
 
 use crate::common::*;
@@ -178,7 +179,7 @@ fn stretch_seeded_cross_feature_fuzz_500_steps() {
                 if let Some(active) = rt.state.b.current().active {
                     let priv_now = rt.state.b.in_private();
                     rt.state.on_engine(
-                        Event::LinkPreview { from: active.0, url: "https://fuzz.example/item".into(), private: priv_now },
+                        Event::LinkPreview { from: active.into(), url: "https://fuzz.example/item".into(), private: priv_now },
                         &mut tx,
                     );
                 }
@@ -207,7 +208,7 @@ fn stretch_seeded_cross_feature_fuzz_500_steps() {
                 rt.state.open_tab(&url);
                 if let Some(t) = rt.state.b.current().active {
                     replay.borrow_mut().deliver(Event::Loading {
-                        tab: t.0,
+                        tab: t.into(),
                         loading: false,
                         back: false,
                         forward: false,
@@ -237,12 +238,12 @@ fn stretch_seeded_cross_feature_fuzz_500_steps() {
                     .rev()
                     .take(8)
                     .filter_map(|c| match c {
-                        Command::AskBusy { tab, req } => Some((*tab, *req)),
+                        Command::AskBusy { tab, req } => Some((tab.tab().map_or(0, |t| t.0), *req)),
                         _ => None,
                     })
                     .collect();
                 for (tab, req) in asks {
-                    replay.borrow_mut().deliver(Event::Busy { tab, req, busy: false });
+                    replay.borrow_mut().deliver(Event::Busy { tab: tab_page(tab), req, busy: false });
                 }
                 rt.frame(3.0);
             }

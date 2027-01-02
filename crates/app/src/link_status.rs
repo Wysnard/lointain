@@ -58,7 +58,7 @@ pub struct ActiveStatus {
 pub struct LinkStatus {
     pub active: Option<ActiveStatus>,
     /// Last `Host::StatusDodgeZone` sent to the engine (avoids idle host calls).
-    pub dodge_zone_sent: Option<(lointain_engine::TabKey, [f64; 4])>,
+    pub dodge_zone_sent: Option<(lointain_engine::PageKey, [f64; 4])>,
 }
 
 impl LinkStatus {
@@ -274,7 +274,7 @@ pub fn place_overlay(s: &mut State, tx: &mut rune::Tx) {
         Some((a.tab, pane, dodge_zone_for_pane(pane, &a.formatted, &s.theme)))
     });
 
-    let want_zone = active_pane.map(|(tab, _, z)| (tab.0, z));
+    let want_zone = active_pane.map(|(tab, _, z)| (tab.into(), z));
     if want_zone != s.link_status.dodge_zone_sent {
         s.link_status.dodge_zone_sent = want_zone;
         s.engine.host(Host::StatusDodgeZone(want_zone));

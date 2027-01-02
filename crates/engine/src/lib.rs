@@ -36,12 +36,14 @@ pub fn jar_seed_failures() -> Vec<u64> {
     jars::take_seed_failures()
 }
 mod page;
+mod page_key;
 mod page_menu;
 mod recovery;
 mod site_cdp;
 mod site_scripts;
 mod switcher;
 
+pub use page_key::{PageKey, tab_page};
 pub use pointer::PeekZone;
 pub use seam::{Command, Engine, PopoverOver};
 pub use audio::*;
@@ -50,6 +52,7 @@ pub use handlers::*;
 pub use page_menu::*;
 pub use recovery::*;
 pub use site_cdp::*;
+use page_key::SharedKey;
 use switcher::*;
 
 use std::cell::RefCell;
@@ -57,111 +60,38 @@ use std::collections::HashMap;
 use std::ffi::c_void;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex};
 
+use lointain_core::TabId;
 use lointain_core::keys::{once_per_press, page_first};
 use cef::*;
 
-// ---- Tab keys, reserved keys & stray popups -----------------------------------------------------
-
-/// A tab, as the app names it. The engine never invents these.
-pub type TabKey = u64;
-
-/// The key of every popup window (sign-in, DevTools, extension windows): not a tab, so the app
-/// ignores what it reports.
-pub const POPUP: TabKey = u64::MAX;
-
-/// The key of a browser Chromium made on its own (an extension's `chrome.tabs.create`, a
-/// "new window" from the page menu): its page becomes a Lointain tab and its stock window closes.
-pub const STRAY: TabKey = u64::MAX - 1;
-
-/// The key of the extension popup panel (see [`open_popover`]).
-pub const POPOVER: TabKey = u64::MAX - 2;
-
-/// Hidden `Browser::TYPE_NORMAL` Chrome window created lazily when an extension popover opens so
-/// extensions checking `chrome.windows.getAll({ windowTypes: ["normal"] })` (e.g. NordVPN login)
-/// see a normal window. Stays invisible (`orderOut` + `alpha 0`) until an extension opens a tab
-/// inside it via `chrome.tabs.create`, then reveals centered and hides again when closed.
-pub const ANCHOR: TabKey = u64::MAX - 3;
-
-/// Chromium's own extension manager (`chrome://extensions`), loaded in a page that is never
-/// shown: Settings → Extensions calls its `chrome.developerPrivate` / `chrome.management` API
-/// through DevTools (`Command::Cdp`), so every change is made and enforced by Chromium while the
-/// person only ever sees Lointain's screen. Its window stays off screen, with no parent.
-pub const MANAGER: TabKey = u64::MAX - 4;
-
-/// The page that clears Chromium's own history, in one profile after another
-/// (`lointain_core::history_sweep`). Never shown, as [`MANAGER`].
-pub const SWEEPER: TabKey = u64::MAX - 5;
-
-/// Chromium's extension manager in another space's jar, where the first Space's extensions are
-/// made to match (`lointain_core::ext_mirror`). Never shown, as [`MANAGER`].
-pub const MIRROR: TabKey = u64::MAX - 6;
-
-/// Whether `key` is a page of Lointain's own that nobody sees: its driver opens one, waits for
-/// its `Closed`, and may open the next under the same key.
-pub(crate) fn is_hidden_helper(key: TabKey) -> bool {
-    matches!(key, MANAGER | SWEEPER | MIRROR)
-}
-
-/// Base key for ephemeral Link Preview and external lightweight browser windows. Keys in
-/// `[LINK_PREVIEW_BASE, POPOVER)` never collide with real `TabId`s and never appear in the
-/// sidebar, session, or recents until promoted via [`seam::Command::PromoteTab`].
-pub const LINK_PREVIEW_BASE: TabKey = 1 << 61;
-
-/// Base key for closed tabs' pages kept until their downloads end (`close_tab`): below the held
-/// and preview ranges, far above any tab's id.
-const LINGERING_BASE: TabKey = 1 << 60;
-
-/// Sentinel key assigned to an app-closed page in [`close_tab`] before destroying it so no late
-/// Chromium callback or `on_before_close` cleanup can act on the tab's key (or a newly opened page
-/// reusing that key). Below [`LINK_PREVIEW_BASE`] so `beforeunload` still answers Leave cleanly.
-pub(crate) const CLOSING: TabKey = LINGERING_BASE - 1;
-
-/// Base key for the pages of closed tabs that hold something, kept while they can come back
-/// ([`seam::Command::HoldTab`]): between the lingering downloads' range and the previews'. The
-/// app picks the keys. No tab uses one, so whatever such a page reports lands on no row.
-pub const HELD_BASE: TabKey = 3 << 59;
-
-/// True when `key` belongs to a closed tab's kept page.
-pub fn is_held_key(key: TabKey) -> bool {
-    (HELD_BASE..LINK_PREVIEW_BASE).contains(&key)
-}
-
-pub(crate) fn is_lingering_key(key: TabKey) -> bool {
-    (LINGERING_BASE..HELD_BASE).contains(&key)
-}
-
-/// True for any page that the app has already closed (`CLOSING` or `LINGERING`): its callbacks
-/// must never emit page events or touch another page's engine state under its old tab key.
-pub(crate) fn is_silenced_key(key: TabKey) -> bool {
-    key == CLOSING || is_lingering_key(key)
-}
+// ---- Pages that save nothing, and stray popups ---------------------------------------------------
 
 /// The pages an agent's run works in ([`seam::Host::RunTabs`]): they download nothing, open no
 /// window of their own, and out of view ask the person for nothing.
-static RUN_TABS: Mutex<std::collections::BTreeSet<TabKey>> = Mutex::new(std::collections::BTreeSet::new());
+static RUN_TABS: Mutex<std::collections::BTreeSet<PageKey>> = Mutex::new(std::collections::BTreeSet::new());
 /// The pages that save nothing until the person clicks or types in them, or sends them somewhere
 /// (`true` once they have): those a run has let go of, whose download may still be on its way,
 /// and the kept pages of closed tabs that saved nothing. A tab's entry outlives its close, so it
 /// saves nothing again when it is back.
-static LEFT_TABS: Mutex<std::collections::BTreeMap<TabKey, bool>> = Mutex::new(std::collections::BTreeMap::new());
+static LEFT_TABS: Mutex<std::collections::BTreeMap<PageKey, bool>> = Mutex::new(std::collections::BTreeMap::new());
 
-pub(crate) fn record_load_error(key: TabKey, err: String) {
+pub(crate) fn record_load_error(key: PageKey, err: String) {
     page::update(key, |p| p.load_error = Some(err));
 }
 
-pub(crate) fn clear_load_error(key: TabKey) {
+pub(crate) fn clear_load_error(key: PageKey) {
     page::existing(key, |p| p.load_error = None);
 }
 
 /// Last Chromium main-frame security/policy load error on `key`, if any (dev/test gate helper).
-pub fn last_load_error(key: TabKey) -> Option<String> {
+pub fn last_load_error(key: PageKey) -> Option<String> {
     page::existing(key, |p| p.load_error.clone()).flatten()
 }
 
 /// The person did something with `key`'s page: what it saves from here on is theirs.
-pub(crate) fn person_acted(key: TabKey) {
+pub(crate) fn person_acted(key: PageKey) {
     if let Some(acted) = LEFT_TABS.lock().unwrap().get_mut(&key) {
         *acted = true;
     }
@@ -187,13 +117,13 @@ pub(crate) fn person_acted_in(n: isize) {
 }
 
 /// Whether `key`'s page may save nothing: a run works in it, one did and the person has not
-/// taken it over, or it is already closing (`CLOSING`). `LINGERING` pages stay allowed so
+/// taken it over, or it is already closing (`Closing`). `Lingering` pages stay allowed so
 /// downloads that were already running when the tab closed can finish.
-pub(crate) fn saves_nothing(key: TabKey) -> bool {
-    key == CLOSING || is_run_tab(key) || LEFT_TABS.lock().unwrap().get(&key) == Some(&false)
+pub(crate) fn saves_nothing(key: PageKey) -> bool {
+    key == PageKey::Closing || is_run_tab(key) || LEFT_TABS.lock().unwrap().get(&key) == Some(&false)
 }
 
-pub(crate) fn set_run_tabs(tabs: Vec<TabKey>) {
+pub(crate) fn set_run_tabs(tabs: Vec<PageKey>) {
     let mut run = RUN_TABS.lock().unwrap();
     // Noted afresh at every change, so a page the list drops starts out untouched, whatever was
     // noted of it before or while the run had it.
@@ -202,45 +132,30 @@ pub(crate) fn set_run_tabs(tabs: Vec<TabKey>) {
 }
 
 /// Whether an agent's run works in `key`'s page.
-pub fn is_run_tab(key: TabKey) -> bool {
+pub fn is_run_tab(key: PageKey) -> bool {
     RUN_TABS.lock().unwrap().contains(&key)
 }
 
 /// What the left list says of a page goes with it. A page held for a closed tab keeps saving
 /// nothing if it saved nothing, and the tab's own entry stays for the next page under that id,
 /// which may be a new one. A kept page that comes back brings its own past, even none.
-fn rekey_left_tab(from: TabKey, to: TabKey) {
+fn rekey_left_tab(from: PageKey, to: PageKey) {
     let restricted = saves_nothing(from);
     let mut left = LEFT_TABS.lock().unwrap();
-    if is_held_key(to) {
+    if to.is_held() {
         if restricted {
             left.insert(to, false);
         }
     } else if let Some(acted) = left.remove(&from) {
         left.insert(to, acted);
-    } else if is_held_key(from) {
+    } else if from.is_held() {
         left.remove(&to);
     }
 }
 
 /// Whether `key`'s page is off screen, or has no page window yet.
-pub(crate) fn out_of_view(key: TabKey) -> bool {
+pub(crate) fn out_of_view(key: PageKey) -> bool {
     TABS.with(|t| t.try_borrow().ok().and_then(|t| t.get(&key).map(|w| !w.visible))).unwrap_or(true)
-}
-
-/// True when `key` belongs to an ephemeral Link Preview or external lightweight window.
-pub fn is_preview_key(key: TabKey) -> bool {
-    (LINK_PREVIEW_BASE..POPOVER).contains(&key) && key != ANCHOR && !is_hidden_helper(key)
-}
-
-type SharedKey = Arc<AtomicU64>;
-
-fn shared_key(key: TabKey) -> SharedKey {
-    Arc::new(AtomicU64::new(key))
-}
-
-fn key_of(key: &SharedKey) -> TabKey {
-    key.load(Ordering::Relaxed)
 }
 
 thread_local! {
@@ -279,7 +194,7 @@ fn adopt_stray(browser: &mut Browser, url: &str) {
         let line = format!("[stray] adopt id={id} private={private} url={url}\n");
         let _ = std::io::stderr().lock().write_all(line.as_bytes());
     }
-    emit(Event::OpenTab { from: STRAY, url: url.to_string(), foreground: true, private });
+    emit(Event::OpenTab { from: PageKey::Stray, url: url.to_string(), foreground: true, private });
     if let Some(h) = browser.host() {
         h.close_browser(1);
     }
@@ -289,7 +204,7 @@ thread_local! {
     /// The size a page asked for in `window.open`, from `on_before_popup` to the popup window's
     /// first bounds (both run on Chromium's UI thread, one right after the other).
     static NEXT_POPUP_SIZE: std::cell::Cell<(i32, i32)> = const { std::cell::Cell::new((0, 0)) };
-    /// True when the next popup created by `on_popup_browser_view_created` is a hidden `STRAY`
+    /// True when the next popup created by `on_popup_browser_view_created` is a hidden `PageKey::Stray`
     /// placeholder (`about:blank`, `loading.html`) waiting to be adopted into a tab.
     static NEXT_POPUP_STRAY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -298,25 +213,25 @@ thread_local! {
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Event {
-    Url(TabKey, String),
-    Title(TabKey, String),
+    Url(PageKey, String),
+    Title(PageKey, String),
     /// `secure`: the page came over a valid https connection (the lock), as the load stands
     /// now. Older traces have no `secure`, read as false.
     Loading {
-        tab: TabKey,
+        tab: PageKey,
         loading: bool,
         back: bool,
         forward: bool,
         #[serde(default)]
         secure: bool,
     },
-    Favicon(TabKey, String),
+    Favicon(PageKey, String),
     /// A page's favicon as straight RGBA pixels: width, height, bytes.
-    FaviconRgba(TabKey, u32, u32, Vec<u8>),
+    FaviconRgba(PageKey, u32, u32, Vec<u8>),
     /// The page asked for a new tab or window (target=_blank, window.open, middle click).
     /// `private`: the page asking is in the private session's profile (older traces: false).
     OpenTab {
-        from: TabKey,
+        from: PageKey,
         url: String,
         foreground: bool,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -325,35 +240,35 @@ pub enum Event {
     /// A browser shortcut pressed while the page had focus: its keys.toml id (`tab.close`).
     Shortcut(String),
     /// Find-in-page progress: `active` of `count` matches; `last` when the count is final.
-    Found { tab: TabKey, count: u32, active: u32, last: bool },
+    Found { tab: PageKey, count: u32, active: u32, last: bool },
     /// The page window was clicked and took focus.
-    PageFocused(TabKey),
+    PageFocused(PageKey),
     /// The page's main frame failed to load (no such host, offline, refused).
-    LoadFailed(TabKey, String),
+    LoadFailed(PageKey, String),
     /// Truthful CEF error metadata accompanying [`Event::LoadFailed`].
-    LoadFailedDetail { tab: TabKey, url: String, code: i32, error: String },
+    LoadFailedDetail { tab: PageKey, url: String, code: i32, error: String },
     /// The page's renderer stopped (crashed, killed, out of memory).
-    Crashed(TabKey),
+    Crashed(PageKey),
     /// Truthful CEF termination metadata accompanying [`Event::Crashed`].
-    CrashedDetail { tab: TabKey, status: String, code: i32, error: String },
+    CrashedDetail { tab: PageKey, status: String, code: i32, error: String },
     /// The page's main frame finished loading from the network (an HTTP status came back).
-    Loaded(TabKey),
+    Loaded(PageKey),
     /// Another app asked to open this address (a clicked link, `open https://…`).
     OpenUrl(String),
-    Closed(TabKey),
+    Closed(PageKey),
     /// The extension popup panel closed (clicked away, Escape, or the popup closed itself).
     PopoverClosed,
     /// A download started or moved on.
     Download(Download),
     /// A page an agent's run works in tried to download a file, and was refused.
     DownloadRefused {
-        tab: TabKey,
+        tab: PageKey,
     },
     /// The JSON response to a [`Command::Cdp`] call.
-    CdpResult { id: u64, tab: TabKey, ok: bool, result: String },
+    CdpResult { id: u64, tab: PageKey, ok: bool, result: String },
     /// Real origin-bound permission state read from `tab`'s CEF RequestContext.
     SitePermissions {
-        tab: TabKey,
+        tab: PageKey,
         origin: String,
         req: u64,
         permissions: Option<SitePermissions>,
@@ -361,21 +276,21 @@ pub enum Event {
     },
     /// Real cookie count for `origin`/`url` inside `tab`'s RequestContext (`None` if unavailable).
     SiteCookies {
-        tab: TabKey,
+        tab: PageKey,
         origin: String,
         req: u64,
         count: Option<u32>,
     },
     /// Real origin storage usage in bytes from CDP `Storage.getUsageAndQuota` (`None` if unavailable).
     SiteStorage {
-        tab: TabKey,
+        tab: PageKey,
         origin: String,
         req: u64,
         bytes: Option<u64>,
     },
     /// Real completion result of clearing cookies and origin-bound site storage.
     SiteDataCleared {
-        tab: TabKey,
+        tab: PageKey,
         origin: String,
         req: u64,
         ok: bool,
@@ -389,25 +304,25 @@ pub enum Event {
     /// The answer to [`seam::Command::AskBusy`]: `busy` when the page is playing sound or video,
     /// uses the camera or the microphone, or is the source of a running download (see
     /// [`ask_busy`] for what it cannot see).
-    Busy { tab: TabKey, req: u64, busy: bool },
+    Busy { tab: PageKey, req: u64, busy: bool },
     /// Why `tab` is busy, sent just before a busy [`Event::Busy`] for the same `req` when it is
     /// known: `"in a call"`, `"downloading"`, `"playing"` or `"typing"` (a form holds typed
     /// text). Added without raising the trace format.
-    BusyReason { tab: TabKey, req: u64, why: String },
+    BusyReason { tab: PageKey, req: u64, why: String },
     /// The answer to [`seam::Command::CookiesElsewhere`]: the jars among those asked that hold
     /// a cookie for the page's origin (only presence; nothing is read out or copied).
-    CookiesElsewhere { tab: TabKey, req: u64, jars: Vec<u64> },
+    CookiesElsewhere { tab: PageKey, req: u64, jars: Vec<u64> },
     /// The answer to [`seam::Command::HasSessionCookies`]: whether the Space's cookie jar holds
     /// at least one `HttpOnly` session cookie for `origin` (`None` if the store could not be read).
     /// Not tied to a tab so closing the tab never drops the answer.
     SessionCookies { req: u64, origin: String, has_httponly: Option<bool> },
     /// Chromium reports that `tab` started (`playing: true`) or stopped (`playing: false`)
     /// producing audio. Emitted only on state transitions.
-    Audio { tab: TabKey, playing: bool },
+    Audio { tab: PageKey, playing: bool },
     /// Actual page zoom level read back from Chromium (`CefBrowserHost::zoom_level`), emitted
     /// only when a tab's zoom percentage or zoom bounds change.
     Zoom {
-        tab: TabKey,
+        tab: PageKey,
         percent: u32,
         #[serde(default = "default_true")]
         can_in: bool,
@@ -415,32 +330,32 @@ pub enum Event {
         can_out: bool,
     },
     /// User chose a Zoom item from `tab`'s native CEF right-click context menu.
-    ZoomMenu { tab: TabKey },
+    ZoomMenu { tab: PageKey },
     /// Plain Escape or a click on a CEF page while the zoom popover is open.
     ZoomDismiss,
     /// A web link requested Link Preview (outbound click from a pinned tab, Shift+click in any
     /// tab, or native link context menu "Preview link").
     LinkPreview {
-        from: TabKey,
+        from: PageKey,
         url: String,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         private: bool,
     },
     /// Plain Escape pressed while a live Link Preview or lightweight external window had focus.
-    LinkPreviewEscape { key: TabKey },
+    LinkPreviewEscape { key: PageKey },
     /// Chromium reported a hovered link destination (`url` empty when leaving a link or page).
     /// `pointer` is the optional pointer position in browser-window top-left content points.
     LinkStatus {
-        tab: TabKey,
+        tab: PageKey,
         url: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pointer: Option<[f32; 2]>,
     },
     /// Pointer crossed into (`dodge: true`) or out of (`dodge: false`) the bottom-left
     /// link-status overlap zone while a status pill is visible for `tab`.
-    LinkStatusDodge { tab: TabKey, dodge: bool },
+    LinkStatusDodge { tab: PageKey, dodge: bool },
     /// True per-tab Chromium navigation history stack returned for [`seam::Command::NavHistory`].
-    NavHistory { tab: TabKey, req: u64, current_index: usize, entries: Vec<NavHistoryEntry> },
+    NavHistory { tab: PageKey, req: u64, current_index: usize, entries: Vec<NavHistoryEntry> },
     /// Plain Escape or a click on a CEF page while the Back/Forward history popover is open.
     NavHistoryDismiss,
     /// Lightweight Ctrl+Tab switcher stepped forward or backward while a CEF page had focus.
@@ -478,7 +393,7 @@ pub struct ContextMenuItem {
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PageContextMenu {
     pub req: u64,
-    pub tab: TabKey,
+    pub tab: PageKey,
     /// Click position in browser-window top-left points.
     pub pos: [f32; 2],
     /// Click position in page-view DIPs (for `InspectElement`).
@@ -645,17 +560,13 @@ impl SitePermissions {
     }
 }
 
-fn is_zero_tab(tab: &TabKey) -> bool {
-    *tab == 0
-}
-
 /// A download, as the sidebar shows it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Download {
     pub id: u32,
-    /// The tab that initiated this download (0 when unknown, e.g. legacy recorded traces).
-    #[serde(default, skip_serializing_if = "is_zero_tab")]
-    pub tab: TabKey,
+    /// The page that started it, when known (traces recorded before it was say nothing).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tab: Option<PageKey>,
     /// The file's name (the path's last part once Chromium picked it).
     pub name: String,
     pub path: String,
@@ -696,7 +607,7 @@ static WAKER: Mutex<Option<Box<dyn Fn() + Send>>> = Mutex::new(None);
 
 /// The page key an [`Event`] belongs to, when it reports news of one page.
 /// Global events (downloads, shortcuts, window switcher, popover) return `None`.
-pub(crate) fn event_tab_key(e: &Event) -> Option<TabKey> {
+pub(crate) fn event_tab_key(e: &Event) -> Option<PageKey> {
     use Event as E;
     match e {
         E::Url(k, _)
@@ -749,12 +660,12 @@ pub(crate) fn event_tab_key(e: &Event) -> Option<TabKey> {
 
 /// Drops any already-queued per-page events for `key` from [`EVENTS`] (used when a page closes
 /// or moves off `key` so stale news never lands on a new page reusing `key`).
-pub(crate) fn purge_queued_events(key: TabKey) {
+pub(crate) fn purge_queued_events(key: PageKey) {
     EVENTS.lock().unwrap().retain(|e| event_tab_key(e) != Some(key));
 }
 
 fn emit(e: Event) {
-    if event_tab_key(&e).is_some_and(is_silenced_key) {
+    if event_tab_key(&e).is_some_and(PageKey::is_silenced) {
         return;
     }
     EVENTS.lock().unwrap().push(e);
@@ -1380,8 +1291,8 @@ wrap_browser_process_handler! {
             // Browsers Chromium creates on its own (such as an extension's `chrome.tabs.create`
             // for OAuth sign-in like NordVPN) must keep their Chromium tab id alive so
             // `chrome.tabs.onUpdated` and `chrome.tabs.onRemoved` work; keep them as framed popup
-            // windows instead of destroying and recreating them via `STRAY`.
-            Some(LointainClient::new(shared_key(POPUP)))
+            // windows instead of destroying and recreating them via `PageKey::Stray`.
+            Some(LointainClient::new(SharedKey::new(PageKey::Popup)))
         }
     }
 }
@@ -1554,17 +1465,17 @@ struct TabWin {
 }
 
 thread_local! {
-    static TABS: RefCell<HashMap<TabKey, TabWin>> = RefCell::new(HashMap::new());
+    static TABS: RefCell<HashMap<PageKey, TabWin>> = RefCell::new(HashMap::new());
     /// Pages asked for and not made yet, in the order asked: Chromium is not ready, or their jar's
     /// profile is still being set up, or their jar is held.
-    static QUEUED: RefCell<Vec<(TabKey, String, Jar)>> = const { RefCell::new(Vec::new()) };
+    static QUEUED: RefCell<Vec<(PageKey, String, Jar)>> = const { RefCell::new(Vec::new()) };
     /// Currently pinned tab keys (`Placement::Pinned`) reported by the app via `Host::PinnedTabs`.
-    static PINNED_TABS: RefCell<std::collections::HashSet<TabKey>> = RefCell::new(std::collections::HashSet::new());
+    static PINNED_TABS: RefCell<std::collections::HashSet<PageKey>> = RefCell::new(std::collections::HashSet::new());
     /// The private session's request context: an in-memory profile (no cache path), made with
     /// the first private tab and let go by [`end_private`].
     static PRIVATE: RefCell<Option<RequestContext>> = const { RefCell::new(None) };
     static PARENT: RefCell<Option<NsWindow>> = const { RefCell::new(None) };
-    static CREATED: RefCell<Option<(TabKey, Window)>> = const { RefCell::new(None) };
+    static CREATED: RefCell<Option<(PageKey, Window)>> = const { RefCell::new(None) };
 }
 
 /// Corner radius applied to page windows.
@@ -1664,13 +1575,13 @@ thread_local! {
     static BAR_OVERLAY_WINDOW: std::cell::Cell<Option<isize>> = const { std::cell::Cell::new(None) };
     static BAR_CARD_RECT: std::cell::Cell<Option<[f64; 4]>> = const { std::cell::Cell::new(None) };
     static PEEK_REGION: std::cell::Cell<pointer::PeekRegion> = const { std::cell::Cell::new(pointer::PeekRegion::Outside) };
-    static STATUS_DODGE_ZONE: std::cell::Cell<Option<(TabKey, [f64; 4])>> = const { std::cell::Cell::new(None) };
+    static STATUS_DODGE_ZONE: std::cell::Cell<Option<(PageKey, [f64; 4])>> = const { std::cell::Cell::new(None) };
     static STATUS_DODGING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 // ---- Status dodge, peek & nav-history zones -----------------------------------------------------
 
-pub(crate) fn status_dodge_zone() -> Option<(TabKey, [f64; 4])> {
+pub(crate) fn status_dodge_zone() -> Option<(PageKey, [f64; 4])> {
     STATUS_DODGE_ZONE.with(|z| z.get())
 }
 
@@ -1743,17 +1654,17 @@ enum Jar {
 }
 
 /// Opens a tab window for `key`, hidden until [`show`]. Queued until Chromium is ready.
-pub fn create_tab(key: TabKey, url: &str) {
+pub fn create_tab(key: PageKey, url: &str) {
     create_tab_in(key, url, Jar::Space(0))
 }
 
 /// [`create_tab`] in a space's own cookie jar (`jar`; 0 is the original profile).
-pub fn create_tab_in_jar(key: TabKey, url: &str, jar: u64) {
+pub fn create_tab_in_jar(key: PageKey, url: &str, jar: u64) {
     create_tab_in(key, url, Jar::Space(jar))
 }
 
 /// [`create_tab`] in the private session's own in-memory profile (made on first use).
-pub fn create_private_tab(key: TabKey, url: &str) {
+pub fn create_private_tab(key: PageKey, url: &str) {
     create_tab_in(key, url, Jar::Private)
 }
 
@@ -1791,7 +1702,7 @@ pub fn hold_jar(jar: u64) {
 }
 
 /// Takes jar `jar`'s queued pages out, in the order they were asked for.
-fn take_queued(jar: u64) -> Vec<(TabKey, String)> {
+fn take_queued(jar: u64) -> Vec<(PageKey, String)> {
     QUEUED.with(|q| q.borrow_mut().extract_if(.., |(_, _, j)| *j == Jar::Space(jar)).map(|(key, url, _)| (key, url)).collect())
 }
 
@@ -1843,7 +1754,7 @@ pub(crate) fn live_jar_context(jar: u64) -> Option<RequestContext> {
 
 /// The space jar `tab`'s page lives in, when it is one of its own (not the original profile,
 /// not the private session's).
-fn space_jar_of(tab: TabKey) -> Option<(u64, RequestContext)> {
+fn space_jar_of(tab: PageKey) -> Option<(u64, RequestContext)> {
     let ctx = TABS.with(|t| t.borrow().get(&tab).and_then(|w| w.view.browser()).and_then(|b| b.host()).and_then(|h| h.request_context()))?;
     let mine = |c: &mut RequestContext| ctx.is_same(Some(c)) != 0 || ctx.is_sharing_with(Some(c)) != 0;
     JARS.with(|j| j.borrow_mut().iter_mut().find_map(|(n, c)| mine(c).then(|| (*n, c.clone()))))
@@ -1949,15 +1860,21 @@ pub fn end_private() {
     }
 }
 
-fn create_tab_in(key: TabKey, url: &str, jar: Jar) {
+fn create_tab_in(key: PageKey, url: &str, jar: Jar) {
     if std::env::var_os("LOINTAIN_DEBUG").is_some() {
         eprintln!("[create_tab] key={key:?} ready={} jar={jar:?} url={url}", ready());
+    }
+    // A tab numbered where another kind of page is would reach its CEF handlers as no tab, past
+    // what a run's page may not do: it gets no page.
+    if !key.has_own_number() {
+        emit(Event::LoadFailed(key, url.to_string()));
+        return;
     }
     if !ready() {
         QUEUED.with(|q| q.borrow_mut().push((key, url.into(), jar)));
         return;
     }
-    let sk = shared_key(key);
+    let sk = SharedKey::new(key);
     let mut client = LointainClient::new(sk.clone());
     let mut delegate = LointainBrowserViewDelegate::new(key);
     let settings = BrowserSettings { background_color: 0xFF_FF_FF_FF, ..Default::default() };
@@ -1978,7 +1895,7 @@ fn create_tab_in(key: TabKey, url: &str, jar: Jar) {
         },
         Jar::Space(n) => match jar_context(n) {
             // Its profile is still being set up: the page is made when it is ready.
-            Some(_) if is_waiting(n) || (is_held(n) && !is_hidden_helper(key)) => {
+            Some(_) if is_waiting(n) || (is_held(n) && !key.is_hidden_helper()) => {
                 QUEUED.with(|q| q.borrow_mut().push((key, url.to_string(), jar)));
                 return;
             }
@@ -2000,14 +1917,14 @@ fn create_tab_in(key: TabKey, url: &str, jar: Jar) {
     #[cfg(target_os = "macos")]
     let ns = {
         let ns = mac::window_of_view(window.window_handle() as *mut c_void);
-        if HIDDEN.load(Ordering::SeqCst) || is_hidden_helper(key) {
+        if HIDDEN.load(Ordering::SeqCst) || key.is_hidden_helper() {
             // Hidden (trace check / headless CLI, or the extension manager's and history sweeper's pages): no parent window, never shown, but sized to a
             // real desktop viewport off-screen so layout, rects, and screenshots work properly.
             window.set_bounds(Some(&Rect { x: -30000, y: 0, width: 1280, height: 800 }));
             if let Some(n) = ns.as_ref() {
                 mac::set_visible(n, false);
             }
-        } else if !is_preview_key(key)
+        } else if !key.is_preview()
             && let (Some(p), Some(n)) = (parent(), ns.as_ref())
         {
             mac::adopt_page(&p, n, *RADIUS.lock().unwrap());
@@ -2034,7 +1951,7 @@ fn create_tab_in(key: TabKey, url: &str, jar: Jar) {
 
 /// Updates the set of pinned tab keys so CEF's synchronous navigation handlers know which tabs
 /// auto-preview outbound cross-site link clicks.
-pub fn set_pinned_tabs(tabs: Vec<TabKey>) {
+pub fn set_pinned_tabs(tabs: Vec<PageKey>) {
     PINNED_TABS.with(|p| {
         let mut set = p.borrow_mut();
         set.clear();
@@ -2042,27 +1959,27 @@ pub fn set_pinned_tabs(tabs: Vec<TabKey>) {
     });
 }
 
-fn is_pinned_tab(key: TabKey) -> bool {
+fn is_pinned_tab(key: PageKey) -> bool {
     PINNED_TABS.with(|p| p.borrow().contains(&key))
 }
 
 /// Gives a live page (`from`) another key (`to`) without reloading, keeping its WebContents,
 /// scroll position, DOM state, and navigation history intact: a preview made a real tab, a closed
 /// tab's page brought back by Undo. The page is off screen after it, until the next [`show`].
-pub fn promote_tab(from: TabKey, to: TabKey) {
+pub fn promote_tab(from: PageKey, to: PageKey) {
     // A page still waiting to be made is made under its new key.
     QUEUED.with(|q| q.borrow_mut().iter_mut().filter(|(k, _, _)| *k == from).for_each(|(k, _, _)| *k = to));
     // A question asked under the old key would be answered with it.
     forget_busy_questions(from);
     rekey_left_tab(from, to);
-    if is_held_key(from) {
+    if from.is_held() {
         set_frozen(from, false);
         eval(from, LET_PRINT);
     }
     TABS.with(|t| {
         let mut map = t.borrow_mut();
         if let Some(mut win) = map.remove(&from) {
-            win.shared_key.store(to, Ordering::Relaxed);
+            win.shared_key.set(to);
             #[cfg(target_os = "macos")]
             if let Some(ns) = &win.ns {
                 mac::detach_child(ns);
@@ -2079,9 +1996,9 @@ pub fn promote_tab(from: TabKey, to: TabKey) {
 
 /// Takes the queued pages no jar keeps waiting: the rest stay queued, so a poll that finds only
 /// those makes nothing and asks for no redraw.
-fn take_unblocked() -> Vec<(TabKey, String, Jar)> {
+fn take_unblocked() -> Vec<(PageKey, String, Jar)> {
     QUEUED.with(|q| {
-        q.borrow_mut().extract_if(.., |(key, _, jar)| !matches!(*jar, Jar::Space(n @ 1..) if is_waiting(n) || (is_held(n) && !is_hidden_helper(*key)))).collect()
+        q.borrow_mut().extract_if(.., |(key, _, jar)| !matches!(*jar, Jar::Space(n @ 1..) if is_waiting(n) || (is_held(n) && !key.is_hidden_helper()))).collect()
     })
 }
 
@@ -2176,9 +2093,7 @@ pub(crate) fn is_page_window(window_number: isize) -> bool {
         t.try_borrow()
             .map(|t| {
                 t.iter().any(|(&k, w)| {
-                    k != POPOVER
-                        && k != POPUP
-                        && !is_preview_key(k)
+                    !matches!(k, PageKey::Popover | PageKey::Popup | PageKey::Preview(_))
                         && w.visible
                         && w.ns.as_ref().is_some_and(|ns| ns.windowNumber() == window_number)
                 })
@@ -2188,7 +2103,7 @@ pub(crate) fn is_page_window(window_number: isize) -> bool {
 }
 
 /// True when `window_number` belongs to any Lointain tab `CefNSWindow` (visible or not, excluding
-/// standalone `POPUP` windows). Used by macOS fullscreen guards so tab windows never start a
+/// standalone `PageKey::Popup` windows). Used by macOS fullscreen guards so tab windows never start a
 /// native macOS Full Screen Space transition on their own.
 #[cfg(target_os = "macos")]
 pub(crate) fn is_tab_window(window_number: isize) -> bool {
@@ -2196,7 +2111,7 @@ pub(crate) fn is_tab_window(window_number: isize) -> bool {
         t.try_borrow()
             .map(|t| {
                 t.iter().any(|(&k, w)| {
-                    k != POPUP && w.ns.as_ref().is_some_and(|ns| ns.windowNumber() == window_number)
+                    k != PageKey::Popup && w.ns.as_ref().is_some_and(|ns| ns.windowNumber() == window_number)
                 })
             })
             .unwrap_or(false)
@@ -2208,7 +2123,7 @@ pub(crate) fn page_window_by_number(window_number: isize) -> Option<NsWindow> {
     TABS.with(|t| {
         t.try_borrow().ok().and_then(|t| {
             t.iter().find_map(|(&k, w)| {
-                if k != POPOVER && k != POPUP && !is_preview_key(k) {
+                if !matches!(k, PageKey::Popover | PageKey::Popup | PageKey::Preview(_)) {
                     w.ns.as_ref().filter(|ns| ns.windowNumber() == window_number).cloned()
                 } else {
                     None
@@ -2257,8 +2172,8 @@ fn read_browser_zoom(b: &Browser) -> Option<(u32, bool, bool)> {
     Some((percent, can_in, can_out))
 }
 
-fn sync_tab_zoom(key: TabKey, b: &Browser) {
-    if key == POPOVER || key == POPUP || key == STRAY || is_silenced_key(key) {
+fn sync_tab_zoom(key: PageKey, b: &Browser) {
+    if matches!(key, PageKey::Popover | PageKey::Popup | PageKey::Stray) || key.is_silenced() {
         return;
     }
     let Some(next) = read_browser_zoom(b) else { return };
@@ -2276,7 +2191,7 @@ fn sync_tab_zoom(key: TabKey, b: &Browser) {
 }
 
 fn sync_all_tabs_zoom() {
-    let browsers: Vec<(TabKey, Browser)> = TABS.with(|t| {
+    let browsers: Vec<(PageKey, Browser)> = TABS.with(|t| {
         t.borrow()
             .iter()
             .filter_map(|(&k, tab)| tab.view.browser().map(|b| (k, b)))
@@ -2294,13 +2209,13 @@ extern "C" fn sync_all_tabs_zoom_later(_: *mut c_void) {
 
 // ---- Showing & closing tabs ---------------------------------------------------------------------
 
-pub fn has_tab(key: TabKey) -> bool {
+pub fn has_tab(key: PageKey) -> bool {
     TABS.with(|t| t.borrow().contains_key(&key))
 }
 
 /// `key`'s page is no longer the one on screen (nor its split partner, nor the one a site made
 /// full screen). True when it was full screen.
-fn leave_page_slot(key: TabKey) -> bool {
+fn leave_page_slot(key: PageKey) -> bool {
     let fullscreen = HTML_FULLSCREEN.with(|f| f.get()).filter(|fs| fs.key == key);
     if let Some(_fs) = fullscreen {
         HTML_FULLSCREEN.with(|f| f.set(None));
@@ -2332,7 +2247,7 @@ const LET_PRINT: &str = "(() => { const k = Symbol.for('lointain.print'); if (wi
 /// Its live page moves off the tab's key to `hold` (the tab's key may get a new page at once),
 /// out of sight and silent, and is asked whether it holds anything worth keeping ([`ask_busy`]).
 /// The app then lets it go ([`close_tab`] on `hold`) or gives it back ([`promote_tab`]).
-pub fn hold_tab(key: TabKey, hold: TabKey, req: u64) {
+pub fn hold_tab(key: PageKey, hold: PageKey, req: u64) {
     if !has_tab(key) {
         close_tab(key);
         emit(Event::Busy { tab: hold, req, busy: false });
@@ -2372,12 +2287,12 @@ pub fn hold_tab(key: TabKey, hold: TabKey, req: u64) {
     ask_busy(hold, req);
 }
 
-pub fn close_tab(key: TabKey) {
+pub fn close_tab(key: PageKey) {
     // A page still waiting to be made never is.
     QUEUED.with(|q| q.borrow_mut().retain(|(k, _, _)| *k != key));
     // A kept page that goes takes its restriction with it. A tab's own stays, for the next page
     // under its id.
-    if is_held_key(key) {
+    if key.is_held() {
         LEFT_TABS.lock().unwrap().remove(&key);
     }
     // The page is gone: a later page under the same key (a tab woken from sleep) starts clean.
@@ -2392,7 +2307,7 @@ pub fn close_tab(key: TabKey) {
     cancel_page_menu_for_tab(key);
     // Drop events already queued for this page so they can never land on a reopened tab reusing
     // the same key. Internal singletons (`is_hidden_helper`) still report their own `Closed`.
-    if !is_hidden_helper(key) {
+    if !key.is_hidden_helper() {
         purge_queued_events(key);
     }
     if let Some(tab) = tab {
@@ -2411,8 +2326,8 @@ pub fn close_tab(key: TabKey) {
         // whose own close must not overwrite this one, and the kept page's title, address and
         // sound must not land on that tab's row. Its running downloads follow it to the new key.
         if DOWNLOAD_TABS.lock().unwrap().values().any(|k| *k == key) {
-            let kept = NEXT_LINGERING.fetch_add(1, Ordering::Relaxed);
-            tab.shared_key.store(kept, Ordering::Relaxed);
+            let kept = PageKey::Lingering(NEXT_LINGERING.fetch_add(1, Ordering::Relaxed));
+            tab.shared_key.set(kept);
             DOWNLOAD_TABS.lock().unwrap().values_mut().filter(|k| **k == key).for_each(|k| *k = kept);
             if let Some(h) = tab.view.browser().and_then(|b| b.host()) {
                 h.set_audio_muted(1);
@@ -2426,18 +2341,18 @@ pub fn close_tab(key: TabKey) {
         // Detach the closing browser from `key` before destroying it so no late CEF callback or
         // `on_before_close` cleanup can touch a new page reusing `key` or emit a stale `Closed`.
         // Hidden helpers keep their key because their drivers wait for `Event::Closed`.
-        if !is_hidden_helper(key) {
-            tab.shared_key.store(CLOSING, Ordering::Relaxed);
+        if !key.is_hidden_helper() {
+            tab.shared_key.set(PageKey::Closing);
         }
         destroy_page(tab);
     }
 }
 
-static NEXT_LINGERING: AtomicU64 = AtomicU64::new(LINGERING_BASE);
+static NEXT_LINGERING: AtomicU64 = AtomicU64::new(0);
 
 thread_local! {
     /// Pages of closed tabs kept until their downloads end (see `close_tab`), by their own key.
-    static LINGERING: RefCell<HashMap<TabKey, TabWin>> = RefCell::new(HashMap::new());
+    static LINGERING: RefCell<HashMap<PageKey, TabWin>> = RefCell::new(HashMap::new());
 }
 
 fn destroy_page(tab: TabWin) {
@@ -2450,12 +2365,12 @@ fn destroy_page(tab: TabWin) {
 }
 
 thread_local! {
-    static LINGERING_DUE: RefCell<Vec<TabKey>> = const { RefCell::new(Vec::new()) };
+    static LINGERING_DUE: RefCell<Vec<PageKey>> = const { RefCell::new(Vec::new()) };
 }
 
 /// `let_lingering_page_go` on the next turn of the main loop: never from inside the download
 /// callback of the very page it may close.
-pub(crate) fn let_lingering_page_go_later(key: TabKey) {
+pub(crate) fn let_lingering_page_go_later(key: PageKey) {
     if !LINGERING.with(|l| l.borrow().contains_key(&key)) {
         return;
     }
@@ -2472,7 +2387,7 @@ pub(crate) fn let_lingering_page_go_later(key: TabKey) {
 }
 
 /// A download of `key`'s page ended: a closed tab's page kept for its downloads goes once none runs.
-pub(crate) fn let_lingering_page_go(key: TabKey) {
+pub(crate) fn let_lingering_page_go(key: PageKey) {
     if DOWNLOAD_TABS.lock().unwrap().values().any(|k| *k == key) {
         return;
     }
@@ -2487,7 +2402,7 @@ pub(crate) fn let_lingering_page_go(key: TabKey) {
 /// Puts `key`'s window over `rect` (points, top-left origin, in the Rune window's content area)
 /// and shows it, with a split's `partner` at its own rect beside it; hides every other tab
 /// window. `None` hides them all.
-pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 4])>) {
+pub fn show(key: Option<PageKey>, rect: [f64; 4], partner: Option<(PageKey, [f64; 4])>) {
     #[cfg(target_os = "macos")]
     {
         let Some(p) = parent() else { return };
@@ -2542,7 +2457,7 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 
             t.borrow()
                 .iter()
                 .filter_map(|(k, tab)| {
-                    if is_preview_key(*k) || !tab.visible {
+                    if k.is_preview() || !tab.visible {
                         return None;
                     }
                     let want = Some(*k) == key || partner.is_some_and(|(pk, _)| pk == *k);
@@ -2558,7 +2473,7 @@ pub fn show(key: Option<TabKey>, rect: [f64; 4], partner: Option<(TabKey, [f64; 
             for (k, tab) in t.borrow_mut().iter_mut() {
                 // Ephemeral preview tabs are owned by `show_preview` (either the in-app Link
                 // Preview overlay or the standalone lightweight external window), never by `show`.
-                if is_preview_key(*k) {
+                if k.is_preview() {
                     continue;
                 }
                 let Some(ns) = tab.ns.clone() else { continue };
@@ -2695,14 +2610,14 @@ thread_local! {
     static ANCHOR_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The jar the anchor window is (or is being) made in: 0 for the original profile.
     static ANCHOR_JAR: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-    /// Extension-created tabs inside hidden `ANCHOR` waiting to be bound to a Lointain tab.
+    /// Extension-created tabs inside hidden `PageKey::Anchor` waiting to be bound to a Lointain tab.
     static PENDING_SHADOWS: RefCell<std::collections::VecDeque<(String, Browser, u64)>> = const { RefCell::new(std::collections::VecDeque::new()) };
     /// Shadow browsers already handed off to Lointain via `Event::OpenTab`.
     static ADOPTED_SHADOWS: RefCell<std::collections::HashSet<i32>> = RefCell::new(std::collections::HashSet::new());
     /// The tab on screen and its rect (content points), from the last [`show`].
-    static SHOWN: std::cell::Cell<Option<(Option<TabKey>, [f64; 4])>> = const { std::cell::Cell::new(None) };
+    static SHOWN: std::cell::Cell<Option<(Option<PageKey>, [f64; 4])>> = const { std::cell::Cell::new(None) };
     /// The split partner on screen and its rect, from the last [`show`].
-    static SHOWN_PARTNER: std::cell::Cell<Option<(TabKey, [f64; 4])>> = const { std::cell::Cell::new(None) };
+    static SHOWN_PARTNER: std::cell::Cell<Option<(PageKey, [f64; 4])>> = const { std::cell::Cell::new(None) };
     /// Active HTML5 fullscreen tab (e.g. a YouTube video), managed in-place so the tab's
     /// `CefNSWindow` never triggers a conflicting native macOS Space transition.
     static HTML_FULLSCREEN: std::cell::Cell<Option<HtmlFullscreen>> = const { std::cell::Cell::new(None) };
@@ -2869,7 +2784,7 @@ fn resync_shown_pages(p: &objc2_app_kit::NSWindow, plan: display_sync::ResyncPla
 
     let shown = SHOWN.with(|s| s.get());
     let partner = SHOWN_PARTNER.with(|s| s.get());
-    let mut want_keys: Vec<(TabKey, [f64; 4])> = Vec::with_capacity(2);
+    let mut want_keys: Vec<(PageKey, [f64; 4])> = Vec::with_capacity(2);
     if let Some((Some(k), rect)) = shown {
         want_keys.push((k, rect));
     }
@@ -2892,7 +2807,7 @@ fn resync_shown_pages(p: &objc2_app_kit::NSWindow, plan: display_sync::ResyncPla
             .iter()
             .filter_map(|&(k, rect)| {
                 let tab = tabs.get(&k)?;
-                if !tab.visible || is_preview_key(k) {
+                if !tab.visible || k.is_preview() {
                     return None;
                 }
                 let ns = tab.ns.clone()?;
@@ -2953,12 +2868,12 @@ fn resync_shown_pages(p: &objc2_app_kit::NSWindow, plan: display_sync::ResyncPla
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct HtmlFullscreen {
-    key: TabKey,
+    key: PageKey,
     parent_was_fullscreen: bool,
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn fullscreen_tab() -> Option<TabKey> {
+pub(crate) fn fullscreen_tab() -> Option<PageKey> {
     HTML_FULLSCREEN.with(|f| f.get().map(|fs| fs.key))
 }
 
@@ -2977,7 +2892,7 @@ fn place_html_fullscreen(p: &objc2_app_kit::NSWindow, fs: HtmlFullscreen) {
     let bounds = if fs.parent_was_fullscreen { mac::frame_top_left(p) } else { mac::screen_frame_top_left(p) };
     TABS.with(|t| {
         for (&k, tab) in t.borrow_mut().iter_mut() {
-            if is_preview_key(k) {
+            if k.is_preview() {
                 continue;
             }
             let Some(ns) = tab.ns.clone() else { continue };
@@ -3033,7 +2948,7 @@ fn place_html_fullscreen(p: &objc2_app_kit::NSWindow, fs: HtmlFullscreen) {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn set_tab_html_fullscreen(key: TabKey, on: bool) {
+pub(crate) fn set_tab_html_fullscreen(key: PageKey, on: bool) {
     if HIDDEN.load(Ordering::SeqCst) {
         return;
     }
@@ -3101,7 +3016,7 @@ pub(crate) fn set_tab_html_fullscreen(key: TabKey, on: bool) {
 }
 
 #[cfg(not(target_os = "macos"))]
-pub(crate) fn set_tab_html_fullscreen(_key: TabKey, _on: bool) {}
+pub(crate) fn set_tab_html_fullscreen(_key: PageKey, _on: bool) {}
 
 fn take_pending_shadow(url: &str, jar: u64) -> Option<(Browser, String)> {
     PENDING_SHADOWS.with(|q| {
@@ -3130,10 +3045,10 @@ fn handoff_shadow_tab(browser: &mut Browser, url: &str) {
     if debug() {
         eprintln!("[shadow] handoff id={id} url={url} -> Lointain tab");
     }
-    emit(Event::OpenTab { from: STRAY, url: url.to_string(), foreground: true, private: false });
+    emit(Event::OpenTab { from: PageKey::Stray, url: url.to_string(), foreground: true, private: false });
 }
 
-fn mirror_url_to_shadow(key: TabKey, url: &str) {
+fn mirror_url_to_shadow(key: PageKey, url: &str) {
     if url.is_empty() || url.starts_with("chrome-error:") {
         return;
     }
@@ -3181,7 +3096,7 @@ fn ensure_anchor_window(jar: u64, ctx: Option<RequestContext>) {
         return;
     }
     ANCHOR_JAR.with(|j| j.set(jar));
-    if !make_hidden_window(ANCHOR, ctx) {
+    if !make_hidden_window(PageKey::Anchor, ctx) {
         ANCHOR_PENDING.with(|p| p.set(false));
     } else if debug() {
         eprintln!("[anchor] requested hidden normal Chrome window");
@@ -3190,7 +3105,7 @@ fn ensure_anchor_window(jar: u64, ctx: Option<RequestContext>) {
 
 /// Asks Chromium for a normal tabbed Chrome window on a blank page, never shown, in `ctx`'s
 /// profile (`None`: the original one). Its handlers get `key`. False when Chromium refuses.
-pub(crate) fn make_hidden_window(key: TabKey, ctx: Option<RequestContext>) -> bool {
+pub(crate) fn make_hidden_window(key: PageKey, ctx: Option<RequestContext>) -> bool {
     let mut ctx = ctx.or_else(request_context_get_global_context);
     let wi = WindowInfo {
         bounds: Rect { x: -30000, y: 0, width: 960, height: 720 },
@@ -3199,7 +3114,7 @@ pub(crate) fn make_hidden_window(key: TabKey, ctx: Option<RequestContext>) -> bo
         runtime_style: RuntimeStyle::CHROME,
         ..Default::default()
     };
-    let mut client = LointainClient::new(shared_key(key));
+    let mut client = LointainClient::new(SharedKey::new(key));
     let settings = BrowserSettings { background_color: 0xFF_FF_FF_FF, ..Default::default() };
     browser_host_create_browser(
         Some(&wi),
@@ -3308,7 +3223,7 @@ const POP_INSET: f64 = 10.0;
 
 impl PopoverOver {
     /// Whether a popup over this stays while `shown` is the page on screen.
-    fn fits(self, shown: Option<TabKey>) -> bool {
+    fn fits(self, shown: Option<PageKey>) -> bool {
         match self {
             PopoverOver::Page(k) => shown == Some(k),
             PopoverOver::Space(_) => shown.is_none(),
@@ -3318,11 +3233,12 @@ impl PopoverOver {
 
 #[test]
 fn a_popup_stays_only_while_what_it_opened_over_is_on_screen() {
-    assert!(PopoverOver::Page(3).fits(Some(3)));
-    assert!(!PopoverOver::Page(3).fits(Some(4)));
-    assert!(!PopoverOver::Page(3).fits(None), "its page left the screen");
+    use crate::tab_page as tab;
+    assert!(PopoverOver::Page(tab(3)).fits(Some(tab(3))));
+    assert!(!PopoverOver::Page(tab(3)).fits(Some(tab(4))));
+    assert!(!PopoverOver::Page(tab(3)).fits(None), "its page left the screen");
     assert!(PopoverOver::Space(0).fits(None));
-    assert!(!PopoverOver::Space(0).fits(Some(3)), "a page came on screen");
+    assert!(!PopoverOver::Space(0).fits(Some(tab(3))), "a page came on screen");
 }
 
 /// The popup waiting for jar `jar`'s profile, if one is.
@@ -3384,8 +3300,8 @@ pub fn open_popover(over: PopoverOver, url: &str) -> bool {
     if let Some(d) = extra.as_mut() {
         d.set_string(Some(&CefString::from("lointain_target")), Some(&CefString::from(target.as_str())));
     }
-    let mut client = LointainClient::new(shared_key(POPOVER));
-    let mut delegate = LointainBrowserViewDelegate::new(POPOVER);
+    let mut client = LointainClient::new(SharedKey::new(PageKey::Popover));
+    let mut delegate = LointainBrowserViewDelegate::new(PageKey::Popover);
     let settings = BrowserSettings { background_color: 0xFF_FF_FF_FF, ..Default::default() };
     // With no jar of its own, the original profile, named (see `create_tab_in`: no context means
     // the profile Chrome used last).
@@ -3393,7 +3309,7 @@ pub fn open_popover(over: PopoverOver, url: &str) -> bool {
     let Some(view) = browser_view_create(Some(&mut client), Some(&CefString::from(url)), Some(&settings), extra.as_mut(), ctx.as_mut(), Some(&mut delegate)) else {
         return false;
     };
-    let mut wdel = LointainWindowDelegate::new(POPOVER, RefCell::new(Some(view.clone())));
+    let mut wdel = LointainWindowDelegate::new(PageKey::Popover, RefCell::new(Some(view.clone())));
     let Some(window) = window_create_top_level(Some(&mut wdel)) else { return false };
     #[cfg(target_os = "macos")]
     let ns = {
@@ -3722,8 +3638,8 @@ fn sidebar_popup_follows_its_row_and_fits_after_resize() {
     assert_eq!(popup_motion(end, None, 0.5), (end, 0.875), "no tile to slide out of");
 }
 
-/// Where the panel is now, in the browser window's content (for checks), and its page's key (0 with no page).
-pub fn popover_place() -> Option<(TabKey, [f64; 4])> {
+/// Where the panel is now, in the browser window's content (for checks), and the page it is over.
+pub fn popover_place() -> Option<(Option<PageKey>, [f64; 4])> {
     #[cfg(target_os = "macos")]
     return POP.with(|p| {
         let p = p.borrow();
@@ -3731,8 +3647,8 @@ pub fn popover_place() -> Option<(TabKey, [f64; 4])> {
         let par = parent()?;
         let r = mac::rect_in_parent(&par, p.ns.as_ref()?)?;
         let key = match p.over {
-            PopoverOver::Page(k) => k,
-            PopoverOver::Space(_) => 0,
+            PopoverOver::Page(k) => Some(k),
+            PopoverOver::Space(_) => None,
         };
         Some((key, r))
     });
@@ -3806,7 +3722,7 @@ pub fn set_page_alpha(a: f64) {
     });
 }
 
-fn with_browser(key: TabKey, f: impl FnOnce(&Browser)) {
+fn with_browser(key: PageKey, f: impl FnOnce(&Browser)) {
     TABS.with(|t| {
         if let Some(tab) = t.borrow().get(&key)
             && let Some(b) = tab.view.browser()
@@ -3816,23 +3732,23 @@ fn with_browser(key: TabKey, f: impl FnOnce(&Browser)) {
     });
 }
 
-pub fn navigate(key: TabKey, url: &str) {
+pub fn navigate(key: PageKey, url: &str) {
     with_browser(key, |b| {
         if let Some(f) = b.main_frame() {
             f.load_url(Some(&CefString::from(url)));
         }
     });
 }
-pub fn back(key: TabKey) {
+pub fn back(key: PageKey) {
     with_browser(key, |b| b.go_back());
 }
-pub fn forward(key: TabKey) {
+pub fn forward(key: PageKey) {
     with_browser(key, |b| b.go_forward());
 }
 
 /// Queries the true per-tab Chromium navigation history stack via CDP `Page.getNavigationHistory`.
 /// Answered by [`Event::NavHistory`] with the same `req`.
-pub fn nav_history(key: TabKey, req: u64) {
+pub fn nav_history(key: PageKey, req: u64) {
     // Drop older unanswered nav-history queries for the same tab so they cannot pile up.
     PENDING_SITE_CDP
         .lock()
@@ -3845,7 +3761,7 @@ pub fn nav_history(key: TabKey, req: u64) {
 
 /// Jumps directly to `entry_id` in `key`'s Chromium navigation history stack via CDP
 /// `Page.navigateToHistoryEntry`, preserving both back and forward history in the same tab.
-pub fn nav_history_jump(key: TabKey, entry_id: i32) {
+pub fn nav_history_jump(key: PageKey, entry_id: i32) {
     let _ = send_internal_site_cdp(
         key,
         "Page.navigateToHistoryEntry",
@@ -3853,13 +3769,13 @@ pub fn nav_history_jump(key: TabKey, entry_id: i32) {
         SiteCdpOp::NavHistoryJump { tab: key },
     );
 }
-pub fn reload(key: TabKey) {
+pub fn reload(key: PageKey) {
     with_browser(key, |b| b.reload());
 }
 
 /// Zooms the page in (`1`), out (`-1`) or back to 100 % (`0`), as Chrome's ⌘+ / ⌘- / ⌘0.
 /// Reads back the actual Chromium zoom level for `key` and any other open tabs on the same host.
-pub fn zoom(key: TabKey, dir: i32) {
+pub fn zoom(key: PageKey, dir: i32) {
     let cmd = match dir {
         d if d > 0 => ZoomCommand::IN,
         d if d < 0 => ZoomCommand::OUT,
@@ -3877,7 +3793,7 @@ pub fn zoom(key: TabKey, dir: i32) {
 
 /// Whether the page on screen came over a valid secure connection: https with a certificate
 /// Chromium accepted. A certificate error the person clicked through is not secure.
-pub fn secure(key: TabKey) -> bool {
+pub fn secure(key: PageKey) -> bool {
     // Chromium's CERT_STATUS_ALL_ERRORS less the two minor revocation flags.
     const ERRORS: u32 = 1 | 2 | 4 | 64 | 128 | 256 | 1024 | 2048 | 8192 | 16384 | 32768 | 1048576;
     let mut ok = false;
@@ -3892,7 +3808,7 @@ pub fn secure(key: TabKey) -> bool {
 }
 
 /// Chromium's print dialog for the page.
-pub fn print(key: TabKey) {
+pub fn print(key: PageKey) {
     with_browser(key, |b| {
         if let Some(h) = b.host() {
             h.print();
@@ -3901,7 +3817,7 @@ pub fn print(key: TabKey) {
 }
 
 /// Chromium's developer tools for the page, in their own window.
-pub fn dev_tools(key: TabKey) {
+pub fn dev_tools(key: PageKey) {
     with_browser(key, |b| {
         if let Some(h) = b.host() {
             h.show_dev_tools(None, None, None, None);
@@ -3910,7 +3826,7 @@ pub fn dev_tools(key: TabKey) {
 }
 
 /// Opens Chromium's developer tools targeting the DOM element at `(x, y)` (page DIPs) inside `key`.
-pub fn inspect_element(key: TabKey, x: i32, y: i32) {
+pub fn inspect_element(key: PageKey, x: i32, y: i32) {
     with_browser(key, |b| {
         if let Some(h) = b.host() {
             let pt = Point { x, y };
@@ -3918,12 +3834,12 @@ pub fn inspect_element(key: TabKey, x: i32, y: i32) {
         }
     });
 }
-pub fn stop(key: TabKey) {
+pub fn stop(key: PageKey) {
     with_browser(key, |b| b.stop_load());
 }
 
 /// Starts a download of `url` through `key`'s browser host without navigating the active page.
-pub fn start_download(key: TabKey, url: &str) {
+pub fn start_download(key: PageKey, url: &str) {
     with_browser(key, |b| {
         if let Some(h) = b.host() {
             let s = CefString::from(url);
@@ -3935,11 +3851,11 @@ pub fn start_download(key: TabKey, url: &str) {
 thread_local! {
     /// A page asked for the keys while its window was not on screen yet (a new tab: it shows on
     /// the next frame). macOS cannot make a hidden window key, so [`show`] gives it the keys then.
-    static FOCUS_ON_SHOW: std::cell::Cell<Option<TabKey>> = const { std::cell::Cell::new(None) };
+    static FOCUS_ON_SHOW: std::cell::Cell<Option<PageKey>> = const { std::cell::Cell::new(None) };
 }
 
 /// Gives keyboard focus to the page, now or as soon as its window is on screen.
-pub fn focus_page(key: TabKey) {
+pub fn focus_page(key: PageKey) {
     // Hidden (the trace check): Chromium's focus only, no window made key.
     #[cfg(target_os = "macos")]
     if !HIDDEN.load(Ordering::SeqCst) {
@@ -3983,7 +3899,7 @@ pub fn focus_ui() {
 }
 
 /// Runs JavaScript in the page (used by tests and mods' read-only probes).
-pub fn eval(key: TabKey, js: &str) {
+pub fn eval(key: PageKey, js: &str) {
     with_browser(key, |b| {
         if let Some(f) = b.main_frame() {
             f.execute_java_script(Some(&CefString::from(js)), Some(&CefString::from("lointain://eval")), 0);
@@ -3991,7 +3907,7 @@ pub fn eval(key: TabKey, js: &str) {
     });
 }
 
-pub fn fetch_favicon(key: TabKey, url: &str) {
+pub fn fetch_favicon(key: PageKey, url: &str) {
     let sk = TABS.with(|t| t.borrow().get(&key).map(|w| w.shared_key.clone()));
     let Some(sk) = sk else { return };
     with_browser(key, |b| {
@@ -4008,8 +3924,8 @@ wrap_download_image_callback! {
     }
     impl DownloadImageCallback {
         fn on_download_image_finished(&self, url: Option<&CefString>, status: i32, image: Option<&mut Image>) {
-            let key = key_of(&self.key);
-            if is_silenced_key(key) {
+            let key = self.key.get();
+            if key.is_silenced() {
                 return;
             }
             let dbg = std::env::var_os("LOINTAIN_DEBUG").is_some_and(|v| !v.is_empty());
@@ -4045,6 +3961,8 @@ wrap_download_image_callback! {
 
 #[cfg(test)]
 mod tests {
+    use lointain_core::HeldPage;
+    use crate::tab_page as tab;
     use super::*;
 
     /// The page keys and the event queue are globals: tests that use them take turns.
@@ -4147,33 +4065,33 @@ mod tests {
             assert_eq!(got.len(), 1, "{got:?}");
             got.remove(0)
         };
-        let ask = |id: i32, tab: TabKey, req: u64| {
+        let ask = |id: i32, tab: PageKey, req: u64| {
             PENDING_SITE_CDP.lock().unwrap().insert(id, SiteCdpOp::Busy { tab, req });
         };
         let (a, b, c, d) = (SITE_CDP_BASE + 900_001, SITE_CDP_BASE + 900_002, SITE_CDP_BASE + 900_003, SITE_CDP_BASE + 900_004);
-        ask(a, 71, 1);
-        assert_eq!(answer(a, true, r#"{"result":{"type":"boolean","value":false}}"#), Event::Busy { tab: 71, req: 1, busy: false });
-        ask(b, 71, 2);
-        assert_eq!(answer(b, true, r#"{"result":{"type":"boolean","value":true}}"#), Event::Busy { tab: 71, req: 2, busy: true });
-        ask(c, 71, 3);
-        assert_eq!(answer(c, false, r#"{"code":-32000,"message":"Cannot find context"}"#), Event::Busy { tab: 71, req: 3, busy: true });
-        ask(d, 71, 4);
-        assert_eq!(answer(d, true, r#"{"result":{"type":"undefined"}}"#), Event::Busy { tab: 71, req: 4, busy: true });
+        ask(a, tab(71), 1);
+        assert_eq!(answer(a, true, r#"{"result":{"type":"boolean","value":false}}"#), Event::Busy { tab: tab(71), req: 1, busy: false });
+        ask(b, tab(71), 2);
+        assert_eq!(answer(b, true, r#"{"result":{"type":"boolean","value":true}}"#), Event::Busy { tab: tab(71), req: 2, busy: true });
+        ask(c, tab(71), 3);
+        assert_eq!(answer(c, false, r#"{"code":-32000,"message":"Cannot find context"}"#), Event::Busy { tab: tab(71), req: 3, busy: true });
+        ask(d, tab(71), 4);
+        assert_eq!(answer(d, true, r#"{"result":{"type":"undefined"}}"#), Event::Busy { tab: tab(71), req: 4, busy: true });
         // Answered once: the same id again is not a busy answer.
         assert!(!handle_site_cdp_result(a, true, "{}"));
 
         // A tab Chromium has no page for has nothing to keep awake.
-        ask_busy(72, 9);
-        assert_eq!(take_events(), vec![Event::Busy { tab: 72, req: 9, busy: false }]);
+        ask_busy(tab(72), 9);
+        assert_eq!(take_events(), vec![Event::Busy { tab: tab(72), req: 9, busy: false }]);
 
         // A page that never answered: its question is dropped when the tab closes, and a late
         // answer then says nothing.
-        ask(a, 73, 5);
-        ask(b, 74, 6);
-        close_tab(73);
+        ask(a, tab(73), 5);
+        ask(b, tab(74), 6);
+        close_tab(tab(73));
         assert!(!handle_site_cdp_result(a, true, r#"{"result":{"type":"boolean","value":false}}"#));
         assert_eq!(take_events(), vec![]);
-        assert_eq!(answer(b, true, r#"{"result":{"type":"boolean","value":false}}"#), Event::Busy { tab: 74, req: 6, busy: false });
+        assert_eq!(answer(b, true, r#"{"result":{"type":"boolean","value":false}}"#), Event::Busy { tab: tab(74), req: 6, busy: false });
     }
 
     /// What the engine knows of a page goes where the page goes, and goes when it does. The
@@ -4181,7 +4099,7 @@ mod tests {
     #[test]
     fn what_is_known_of_a_page_follows_promote_and_goes_with_close() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
-        let (from, to, jar): (TabKey, TabKey, u64) = (82, 83, 77);
+        let (from, to, jar): (PageKey, PageKey, u64) = (tab(82), tab(83), 77);
         let queued = || QUEUED.with(|q| q.borrow().iter().map(|(k, _, _)| *k).collect::<Vec<_>>());
         QUEUED.with(|q| q.borrow_mut().push((from, "https://queued.example/".into(), Jar::Space(jar))));
         page::update(from, |p| {
@@ -4220,7 +4138,7 @@ mod tests {
         close_tab(to);
 
         assert!(page::existing(to, |_| ()).is_none(), "the record goes with the page");
-        assert_eq!(queued(), Vec::<TabKey>::new(), "a closed page is never made");
+        assert_eq!(queued(), Vec::<PageKey>::new(), "a closed page is never made");
         assert!(!PENDING_SITE_CDP.lock().unwrap().contains_key(&usage_id));
 
         // A tab's place in the left list outlives its close.
@@ -4234,16 +4152,16 @@ mod tests {
     fn close_tab_purges_queued_events_for_that_tab_only() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
         take_events();
-        emit(Event::Loading { tab: 91, loading: true, back: false, forward: false, secure: false });
-        emit(Event::Url(91, "https://old.example/".into()));
-        emit(Event::Crashed(91));
-        emit(Event::Closed(91));
-        emit(Event::Audio { tab: 91, playing: true });
-        emit(Event::Zoom { tab: 91, percent: 150, can_in: true, can_out: true });
-        emit(Event::Title(92, "Keep me".into()));
+        emit(Event::Loading { tab: tab(91), loading: true, back: false, forward: false, secure: false });
+        emit(Event::Url(tab(91), "https://old.example/".into()));
+        emit(Event::Crashed(tab(91)));
+        emit(Event::Closed(tab(91)));
+        emit(Event::Audio { tab: tab(91), playing: true });
+        emit(Event::Zoom { tab: tab(91), percent: 150, can_in: true, can_out: true });
+        emit(Event::Title(tab(92), "Keep me".into()));
         emit(Event::Download(Download {
             id: 7,
-            tab: 91,
+            tab: Some(tab(91)),
             name: "file.pdf".into(),
             path: "/tmp/file.pdf".into(),
             received: 10,
@@ -4253,107 +4171,50 @@ mod tests {
             url: "https://old.example/file.pdf".into(),
             private: false,
         }));
-        close_tab(91);
+        close_tab(tab(91));
         let got = take_events();
         assert_eq!(got.len(), 2, "only the other tab's event and download survive: {got:?}");
-        assert!(matches!(&got[0], Event::Title(92, t) if t == "Keep me"));
+        assert!(matches!(&got[0], Event::Title(PageKey::Tab(TabId(92)), t) if t == "Keep me"));
         assert!(matches!(&got[1], Event::Download(d) if d.id == 7));
     }
 
-    /// Once a closing page is detached to `CLOSING` (or `LINGERING`), its late `on_before_close`
+    /// Once a closing page is detached to `Closing` (or `Lingering`), its late `on_before_close`
     /// and callbacks emit nothing and never wipe a new page's mute/zoom state under the old key,
-    /// while a real self-close (or `SWEEPER`/`MANAGER` close) still emits `Event::Closed`.
+    /// while a real self-close (or `Sweeper`/`Manager` close) still emits `Event::Closed`.
     #[test]
     fn silenced_closing_page_does_not_corrupt_reused_tab_key_or_emit_closed() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
         take_events();
 
         // Simulate sleep/broken-close followed by immediate reopen on tab 93:
-        // new page sets mute and zoom under key 93; old page's `shared_key` was detached to `CLOSING`.
-        let old_key = shared_key(93);
-        old_key.store(CLOSING, Ordering::Relaxed);
-        page::update(93, |p| {
+        // new page sets mute and zoom under key 93; old page's `shared_key` was detached to `Closing`.
+        let old_key = SharedKey::new(tab(93));
+        old_key.set(PageKey::Closing);
+        page::update(tab(93), |p| {
             p.muted = true;
             p.zoom = Some((150, true, true));
         });
-        assert!(page::update(key_of(&old_key), |p| p.muted = true).is_none(), "a closed page has no record");
+        assert!(page::update(old_key.get(), |p| p.muted = true).is_none(), "a closed page has no record");
 
         // Old page's late callbacks + `on_before_close` must emit nothing and leave tab 93 intact.
-        emit(Event::Loading { tab: key_of(&old_key), loading: true, back: false, forward: false, secure: false });
-        emit(Event::Crashed(key_of(&old_key)));
-        emit(Event::Url(key_of(&old_key), "https://old.example/".into()));
-        on_page_before_close(key_of(&old_key));
-        on_page_before_close(LINGERING_BASE + 1);
+        emit(Event::Loading { tab: old_key.get(), loading: true, back: false, forward: false, secure: false });
+        emit(Event::Crashed(old_key.get()));
+        emit(Event::Url(old_key.get(), "https://old.example/".into()));
+        on_page_before_close(old_key.get());
+        on_page_before_close(PageKey::Lingering(1));
 
         assert_eq!(take_events(), vec![], "silenced closing/lingering pages must emit no events");
-        assert_eq!(page::existing(93, |p| (p.muted, p.zoom)), Some((true, Some((150, true, true)))), "the new page's are kept");
+        assert_eq!(page::existing(tab(93), |p| (p.muted, p.zoom)), Some((true, Some((150, true, true)))), "the new page's are kept");
 
         // A real self-close (`window.close()`) on the new page (key 93) cleans up and emits `Closed(93)`.
-        on_page_before_close(93);
-        assert_eq!(take_events(), vec![Event::Closed(93)]);
-        assert_eq!(page::existing(93, |p| (p.muted, p.zoom)), Some((false, None)));
+        on_page_before_close(tab(93));
+        assert_eq!(take_events(), vec![Event::Closed(tab(93))]);
+        assert_eq!(page::existing(tab(93), |p| (p.muted, p.zoom)), Some((false, None)));
 
-        // Internal singletons (`SWEEPER`, `MANAGER`) still report `Closed` when destroyed.
-        on_page_before_close(SWEEPER);
-        on_page_before_close(MANAGER);
-        assert_eq!(take_events(), vec![Event::Closed(SWEEPER), Event::Closed(MANAGER)]);
-
-        // `CLOSING` stays below `LINK_PREVIEW_BASE` so `beforeunload` answers Leave even if a new
-        // page now occupies the original tab key.
-        assert!(!is_preview_key(CLOSING) && !is_held_key(CLOSING));
-        assert!(CLOSING < LINK_PREVIEW_BASE);
-    }
-
-    /// Reserved numeric key ranges must be strictly ordered and pairwise disjoint so normal tabs,
-    /// closing/lingering pages, held pages, previews, hidden helpers, and system sentinels never
-    /// collide or misclassify.
-    #[test]
-    fn reserved_key_ranges_are_disjoint_and_classify_every_sentinel() {
-        assert!(CLOSING < LINGERING_BASE);
-        assert!(LINGERING_BASE < HELD_BASE);
-        assert!(HELD_BASE < LINK_PREVIEW_BASE);
-        assert!(LINK_PREVIEW_BASE < MIRROR);
-        assert!(MIRROR < SWEEPER);
-        assert!(SWEEPER < MANAGER);
-        assert!(MANAGER < ANCHOR);
-        assert!(ANCHOR < POPOVER);
-        assert!(POPOVER < STRAY);
-        assert!(STRAY < POPUP);
-
-        // Normal tab key.
-        for k in [0, 1, 3, CLOSING - 1] {
-            assert!(!is_silenced_key(k) && !is_lingering_key(k) && !is_held_key(k) && !is_preview_key(k) && !is_hidden_helper(k), "normal key {k}");
-        }
-        // CLOSING sentinel.
-        assert!(is_silenced_key(CLOSING) && !is_lingering_key(CLOSING) && !is_held_key(CLOSING) && !is_preview_key(CLOSING) && !is_hidden_helper(CLOSING));
-        // LINGERING range.
-        for k in [LINGERING_BASE, LINGERING_BASE + 1, HELD_BASE - 1] {
-            assert!(is_silenced_key(k) && is_lingering_key(k) && !is_held_key(k) && !is_preview_key(k) && !is_hidden_helper(k), "lingering key {k}");
-        }
-        // HELD range.
-        for k in [HELD_BASE, HELD_BASE + 1, LINK_PREVIEW_BASE - 1] {
-            assert!(!is_silenced_key(k) && !is_lingering_key(k) && is_held_key(k) && !is_preview_key(k) && !is_hidden_helper(k), "held key {k}");
-        }
-        // LINK_PREVIEW range (stops before hidden helpers and ANCHOR/POPOVER).
-        for k in [LINK_PREVIEW_BASE, LINK_PREVIEW_BASE + 1, MIRROR - 1] {
-            assert!(
-                !is_silenced_key(k) && !is_lingering_key(k) && !is_held_key(k) && is_preview_key(k) && !is_hidden_helper(k),
-                "preview key {k} misclassified (silenced={}, lingering={}, held={}, preview={}, helper={})",
-                is_silenced_key(k),
-                is_lingering_key(k),
-                is_held_key(k),
-                is_preview_key(k),
-                is_hidden_helper(k),
-            );
-        }
-        // Hidden helpers.
-        for k in [MIRROR, SWEEPER, MANAGER] {
-            assert!(!is_silenced_key(k) && !is_lingering_key(k) && !is_held_key(k) && !is_preview_key(k) && is_hidden_helper(k), "helper key {k}");
-        }
-        // Non-helper system sentinels.
-        for k in [ANCHOR, POPOVER, STRAY, POPUP] {
-            assert!(!is_silenced_key(k) && !is_lingering_key(k) && !is_held_key(k) && !is_preview_key(k) && !is_hidden_helper(k), "sentinel key {k}");
-        }
+        // Internal singletons (`Sweeper`, `Manager`) still report `Closed` when destroyed.
+        on_page_before_close(PageKey::Sweeper);
+        on_page_before_close(PageKey::Manager);
+        assert_eq!(take_events(), vec![Event::Closed(PageKey::Sweeper), Event::Closed(PageKey::Manager)]);
     }
 
     /// A page a run let go of saves nothing until the person acts in it, through a hold, a new
@@ -4361,67 +4222,73 @@ mod tests {
     #[test]
     fn run_tab_restrictions_follow_hold_promote_and_close() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
-        let held_key: TabKey = HELD_BASE + 501;
-        for (tab, touched) in [(501, false), (502, true)] {
+        let held_key: PageKey = PageKey::Held(HeldPage(501));
+        for (page, reopened, touched) in [(tab(501), tab(601), false), (tab(502), tab(602), true)] {
             let let_go = || {
-                set_run_tabs(vec![tab]);
-                person_acted(tab); // the agent's navigation
-                assert!(saves_nothing(tab));
+                set_run_tabs(vec![page]);
+                person_acted(page); // the agent's navigation
+                assert!(saves_nothing(page));
                 set_run_tabs(vec![]);
-                assert!(saves_nothing(tab), "the run left it untouched");
+                assert!(saves_nothing(page), "the run left it untouched");
                 if touched {
-                    person_acted(tab);
+                    person_acted(page);
                 }
                 set_run_tabs(vec![]);
-                promote_tab(tab, held_key);
+                promote_tab(page, held_key);
                 assert_eq!(saves_nothing(held_key), !touched, "the held page has the same");
             };
             let_go();
-            promote_tab(held_key, tab);
-            assert_eq!(saves_nothing(tab), !touched, "Undo with the page kept");
+            promote_tab(held_key, page);
+            assert_eq!(saves_nothing(page), !touched, "Undo with the page kept");
             let_go();
             close_tab(held_key);
             assert!(!saves_nothing(held_key), "a held page that goes takes it along");
-            assert_eq!(saves_nothing(tab), !touched, "Undo with a new page");
+            assert_eq!(saves_nothing(page), !touched, "Undo with a new page");
             let_go();
-            promote_tab(held_key, tab + 100);
-            assert_eq!(saves_nothing(tab + 100), !touched, "⇧⌘T with the page kept");
+            promote_tab(held_key, reopened);
+            assert_eq!(saves_nothing(reopened), !touched, "⇧⌘T with the page kept");
         }
 
         // Closed while its run works, and brought back before the app lists the run's tabs again:
         // the agent's navigation lifts nothing once the run lets go.
-        let tab = 503;
-        set_run_tabs(vec![tab]);
-        promote_tab(tab, held_key);
+        let page = tab(503);
+        set_run_tabs(vec![page]);
+        promote_tab(page, held_key);
         set_run_tabs(vec![]);
-        promote_tab(held_key, tab);
-        person_acted(tab); // the agent's `goto`, before the run is listed again
-        set_run_tabs(vec![tab]);
-        person_acted(tab); // and after
+        promote_tab(held_key, page);
+        person_acted(page); // the agent's `goto`, before the run is listed again
+        set_run_tabs(vec![page]);
+        person_acted(page); // and after
         set_run_tabs(vec![]);
-        assert!(saves_nothing(tab));
+        assert!(saves_nothing(page));
 
-        set_run_tabs(vec![tab]);
-        promote_tab(tab, held_key);
-        promote_tab(held_key, tab);
+        set_run_tabs(vec![page]);
+        promote_tab(page, held_key);
+        promote_tab(held_key, page);
         set_run_tabs(vec![]);
-        assert!(saves_nothing(tab));
+        assert!(saves_nothing(page));
 
         // A kept link whose page was kept before a run used the tab: it comes back as it was.
-        let tab = 504;
-        promote_tab(tab, held_key);
-        set_run_tabs(vec![tab]);
+        let page = tab(504);
+        promote_tab(page, held_key);
+        set_run_tabs(vec![page]);
         set_run_tabs(vec![]);
-        promote_tab(held_key, tab);
-        assert!(!saves_nothing(tab), "the page that comes back decides");
+        promote_tab(held_key, page);
+        assert!(!saves_nothing(page), "the page that comes back decides");
     }
 
     #[test]
-    fn hold_tab_on_missing_page_emits_not_busy_immediately() {
+    fn hold_tab_on_missing_page_emits_not_busy_and_a_reserved_number_gets_no_page() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
         take_events();
-        let tab: TabKey = 610;
-        let held_key: TabKey = HELD_BASE + 610;
+        // A tab numbered where the manager is gets no page, queued or made.
+        let taken = tab(u64::MAX - 4);
+        create_tab(taken, "https://taken.example/");
+        assert_eq!(take_events(), vec![Event::LoadFailed(taken, "https://taken.example/".into())]);
+        assert!(QUEUED.with(|q| !q.borrow().iter().any(|(k, _, _)| *k == taken)));
+
+        let tab: PageKey = tab(610);
+        let held_key: PageKey = PageKey::Held(HeldPage(610));
         QUEUED.with(|q| q.borrow_mut().push((tab, "https://missing.example/".into(), Jar::Space(0))));
         hold_tab(tab, held_key, 42);
         assert!(QUEUED.with(|q| !q.borrow().iter().any(|(k, _, _)| *k == tab)));
@@ -4437,31 +4304,31 @@ mod tests {
         let queued = || QUEUED.with(|q| q.borrow().iter().map(|(k, _, _)| *k).collect::<Vec<_>>());
         QUEUED.with(|q| {
             let mut q = q.borrow_mut();
-            q.push((701, "https://j1.example/".into(), Jar::Space(j1)));
-            q.push((702, "https://j2.example/".into(), Jar::Space(j2)));
-            q.push((703, "https://priv.example/".into(), Jar::Private));
-            q.push((704, "https://free.example/".into(), Jar::Space(0)));
+            q.push((tab(701), "https://j1.example/".into(), Jar::Space(j1)));
+            q.push((tab(702), "https://j2.example/".into(), Jar::Space(j2)));
+            q.push((tab(703), "https://priv.example/".into(), Jar::Private));
+            q.push((tab(704), "https://free.example/".into(), Jar::Space(0)));
         });
         hold_jar(j1);
         JAR_ASKED.with(|a| a.borrow_mut().insert(j2, std::time::Instant::now()));
-        let keys = |pages: Vec<(TabKey, String, Jar)>| pages.into_iter().map(|(k, _, _)| k).collect::<Vec<_>>();
-        assert_eq!(keys(take_unblocked()), vec![703, 704], "a held jar and one still opening keep their pages");
-        assert_eq!((keys(take_unblocked()), queued()), (vec![], vec![701, 702]));
+        let keys = |pages: Vec<(PageKey, String, Jar)>| pages.into_iter().map(|(k, _, _)| k).collect::<Vec<_>>();
+        assert_eq!(keys(take_unblocked()), vec![tab(703), tab(704)], "a held jar and one still opening keep their pages");
+        assert_eq!((keys(take_unblocked()), queued()), (vec![], vec![tab(701), tab(702)]));
         jar_ready(j1);
-        assert_eq!(queued(), vec![701, 702], "a held jar's profile coming up makes no page");
+        assert_eq!(queued(), vec![tab(701), tab(702)], "a held jar's profile coming up makes no page");
 
         drop_jar(j1);
-        assert_eq!(queued(), vec![702]);
+        assert_eq!(queued(), vec![tab(702)]);
         assert!(!is_held(j1));
 
-        QUEUED.with(|q| q.borrow_mut().push((703, "https://priv.example/".into(), Jar::Private)));
-        let running = Download { id: 9, tab: 703, name: "a.zip".into(), path: "/tmp/a.zip".into(), received: 1, total: 2, speed: 1, state: DownloadState::Going, url: String::new(), private: true };
+        QUEUED.with(|q| q.borrow_mut().push((tab(703), "https://priv.example/".into(), Jar::Private)));
+        let running = Download { id: 9, tab: Some(tab(703)), name: "a.zip".into(), path: "/tmp/a.zip".into(), received: 1, total: 2, speed: 1, state: DownloadState::Going, url: String::new(), private: true };
         let session = (true, PRIVATE_GEN.load(Ordering::Acquire));
         take_events();
         emit_download(session, running.clone());
         assert_eq!(take_events().len(), 1);
         end_private();
-        assert_eq!(queued(), vec![702]);
+        assert_eq!(queued(), vec![tab(702)]);
         emit_download(session, running.clone());
         assert_eq!(take_events(), vec![], "an ended session's downloads say nothing more");
         emit_download((false, j2), running);
@@ -4470,22 +4337,22 @@ mod tests {
         drop_jar(j2);
     }
 
-    /// `emit()` drops per-page events addressed to `CLOSING` or `LINGERING` keys while letting
+    /// `emit()` drops per-page events addressed to `Closing` or `Lingering` pages while letting
     /// `Event::Download` through so lingering pages keep reporting download progress and
     /// completion after their tab closed.
     #[test]
     fn lingering_page_silences_page_events_but_delivers_download_updates() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
         take_events();
-        let lingering = LINGERING_BASE + 99;
+        let lingering = PageKey::Lingering(99);
         emit(Event::Url(lingering, "https://dl.example/file".into()));
         emit(Event::Title(lingering, "Downloading...".into()));
         emit(Event::Loading { tab: lingering, loading: true, back: false, forward: false, secure: true });
         emit(Event::Closed(lingering));
-        emit(Event::Url(CLOSING, "https://closing.example/".into()));
+        emit(Event::Url(PageKey::Closing, "https://closing.example/".into()));
         emit(Event::Download(Download {
             id: 9902,
-            tab: lingering,
+            tab: Some(lingering),
             name: "archive.tar.gz".into(),
             path: "/tmp/archive.tar.gz".into(),
             received: 512,
@@ -4497,7 +4364,7 @@ mod tests {
         }));
         let got = take_events();
         assert_eq!(got.len(), 1, "only Event::Download passes through silencing: {got:?}");
-        assert!(matches!(&got[0], Event::Download(d) if d.id == 9902 && d.tab == lingering));
+        assert!(matches!(&got[0], Event::Download(d) if d.id == 9902 && d.tab == Some(lingering)));
     }
 
     /// `purge_queued_events` and `emit` silencing rely on `event_tab_key`: verify every per-page
@@ -4508,7 +4375,7 @@ mod tests {
     fn event_tab_key_purges_all_per_page_event_kinds_and_spares_global_events() {
         let _turn = KEYS.lock().unwrap_or_else(|e| e.into_inner());
         take_events();
-        let tab: TabKey = 720;
+        let tab: PageKey = tab(720);
         let per_page = vec![
             Event::Url(tab, "https://a.example/".into()),
             Event::Title(tab, "Title".into()),
@@ -4577,7 +4444,7 @@ mod tests {
             // `event_tab_key` so active downloads are never purged when their originating tab closes.
             Event::Download(Download {
                 id: 7200,
-                tab,
+                tab: Some(tab),
                 name: "keep.bin".into(),
                 path: "/tmp/keep.bin".into(),
                 received: 1,
@@ -4719,7 +4586,7 @@ pub fn reshadow(window_number: u32) {
 }
 
 /// Updates the active bottom-left dodge zone for the hovered link status pill (`None` when hidden).
-pub fn set_status_dodge_zone(zone: Option<(TabKey, [f64; 4])>) {
+pub fn set_status_dodge_zone(zone: Option<(PageKey, [f64; 4])>) {
     STATUS_DODGE_ZONE.with(|z| z.set(zone));
     match zone {
         None => STATUS_DODGING.with(|d| d.set(false)),
@@ -4790,7 +4657,7 @@ pub fn set_nav_history_window(window_number: Option<u32>) {
 
 /// Attaches a live CEF preview browser (`tab`) as a bottom-rounded child of `host_window` (either
 /// the in-app Link Preview overlay or the standalone lightweight external window) at `rect`.
-pub fn show_preview(host_window: u32, key: Option<TabKey>, rect: [f64; 4], corner_radius: f64) {
+pub fn show_preview(host_window: u32, key: Option<PageKey>, rect: [f64; 4], corner_radius: f64) {
     #[cfg(target_os = "macos")]
     {
         let mut prev = None;
@@ -4878,7 +4745,7 @@ pub(crate) fn take_manager_folder() -> Option<PathBuf> {
 pub fn manager_consent(on: bool) {
     #[cfg(target_os = "macos")]
     {
-        let ns = TABS.with(|t| t.try_borrow().ok().and_then(|t| t.get(&MANAGER).and_then(|w| w.ns.clone())));
+        let ns = TABS.with(|t| t.try_borrow().ok().and_then(|t| t.get(&PageKey::Manager).and_then(|w| w.ns.clone())));
         let (Some(p), Some(ns)) = (parent(), ns) else { return };
         mac::consent_host(&p, &ns, on);
     }
@@ -4934,7 +4801,7 @@ pub fn activate() {
 
 /// Whether `key`'s page window is the key window right now. Chromium reports focus late and
 /// sometimes for focus it only meant to take, so a `PageFocused` event is checked against this.
-pub fn page_is_key(key: TabKey) -> bool {
+pub fn page_is_key(key: PageKey) -> bool {
     #[cfg(target_os = "macos")]
     return TABS.with(|t| t.borrow().get(&key).and_then(|w| w.ns.as_ref().map(|n| mac::is_key(n))).unwrap_or(false));
     #[cfg(not(target_os = "macos"))]
@@ -4960,15 +4827,15 @@ pub fn describe_overlay(window_number: u32) -> String {
 }
 
 /// The page windows on screen now (live checks: they must be the active tab's).
-pub fn visible_pages() -> Vec<TabKey> {
-    let mut v: Vec<TabKey> = TABS.with(|t| t.borrow().iter().filter(|(_, w)| w.visible).map(|(k, _)| *k).collect());
+pub fn visible_pages() -> Vec<PageKey> {
+    let mut v: Vec<PageKey> = TABS.with(|t| t.borrow().iter().filter(|(_, w)| w.visible).map(|(k, _)| *k).collect());
     v.sort_unstable();
     v
 }
 
 /// Puts `key`'s page window on screen without telling the engine's own flag (live checks): the
 /// stray page a quick run of Space switches could leave, which the next `show` must put away.
-pub fn stray_page(key: TabKey) {
+pub fn stray_page(key: PageKey) {
     #[cfg(target_os = "macos")]
     TABS.with(|t| {
         if let (Some(ns), Some(p)) = (t.borrow().get(&key).and_then(|w| w.ns.clone()), parent()) {
@@ -4980,7 +4847,7 @@ pub fn stray_page(key: TabKey) {
 
 /// The window-server numbers of the browser window and of each page window on screen (live
 /// break checks: `screencapture -l` takes each one even while the window is behind others).
-pub fn window_numbers() -> (Option<isize>, Vec<(TabKey, isize)>) {
+pub fn window_numbers() -> (Option<isize>, Vec<(PageKey, isize)>) {
     #[cfg(target_os = "macos")]
     {
         let p = parent().map(|p| p.windowNumber());
@@ -5015,7 +4882,7 @@ pub fn visible_windows() -> Vec<(isize, String, [f64; 4])> {
 
 /// Every page window as AppKit has it (live checks): key, the engine's flag, whether the window
 /// is really on screen, its x on screen, and whether it is a child of the browser window.
-pub fn page_windows() -> Vec<(TabKey, bool, bool, i64, bool)> {
+pub fn page_windows() -> Vec<(PageKey, bool, bool, i64, bool)> {
     #[cfg(target_os = "macos")]
     {
         let p = parent();
@@ -5037,7 +4904,7 @@ pub fn page_windows() -> Vec<(TabKey, bool, bool, i64, bool)> {
 }
 
 /// Where `key`'s page window really is, as a top-left rect in the browser window's content.
-pub fn page_rect(key: TabKey) -> Option<[f64; 4]> {
+pub fn page_rect(key: PageKey) -> Option<[f64; 4]> {
     #[cfg(target_os = "macos")]
     return TABS.with(|t| {
         let t = t.borrow();
@@ -5050,7 +4917,7 @@ pub fn page_rect(key: TabKey) -> Option<[f64; 4]> {
 }
 
 /// Finds `text` in `key`'s page (`next` continues the current search, else starts a new one).
-pub fn find(key: TabKey, text: &str, forward: bool, next: bool) {
+pub fn find(key: PageKey, text: &str, forward: bool, next: bool) {
     with_browser(key, |b| {
         if let Some(h) = b.host() {
             if text.is_empty() {
@@ -5063,7 +4930,7 @@ pub fn find(key: TabKey, text: &str, forward: bool, next: bool) {
 }
 
 /// Ends find-in-page and clears its highlights.
-pub fn stop_finding(key: TabKey) {
+pub fn stop_finding(key: PageKey) {
     with_browser(key, |b| {
         if let Some(h) = b.host() {
             h.stop_finding(1);
@@ -5134,14 +5001,15 @@ mod left_page_tests {
 
     #[test]
     fn closing_page_saves_nothing_while_lingering_page_can_finish_downloads() {
-        assert!(saves_nothing(CLOSING), "a closing page must refuse new downloads");
-        assert!(!saves_nothing(LINGERING_BASE), "a lingering page keeps its download allowance");
-        assert!(!saves_nothing(LINGERING_BASE + 1), "a lingering page keeps its download allowance");
+        assert!(saves_nothing(PageKey::Closing), "a closing page must refuse new downloads");
+        assert!(!saves_nothing(PageKey::Lingering(0)), "a lingering page keeps its download allowance");
+        assert!(!saves_nothing(PageKey::Lingering(1)), "a lingering page keeps its download allowance");
     }
 }
 
 #[cfg(test)]
 mod zoom_tests {
+    use crate::tab_page as tab;
     use super::{Event, zoom_level_to_percent};
 
     #[test]
@@ -5158,10 +5026,10 @@ mod zoom_tests {
 
     #[test]
     fn zoom_events_round_trip_in_trace_format() {
-        let ev = Event::Zoom { tab: 3, percent: 125, can_in: true, can_out: true };
+        let ev = Event::Zoom { tab: tab(3), percent: 125, can_in: true, can_out: true };
         let json = serde_json::to_string(&ev).unwrap();
         assert_eq!(serde_json::from_str::<Event>(&json).unwrap(), ev);
-        let menu = Event::ZoomMenu { tab: 4 };
+        let menu = Event::ZoomMenu { tab: tab(4) };
         assert_eq!(serde_json::from_str::<Event>(&serde_json::to_string(&menu).unwrap()).unwrap(), menu);
         assert_eq!(serde_json::from_str::<Event>(&serde_json::to_string(&Event::ZoomDismiss).unwrap()).unwrap(), Event::ZoomDismiss);
     }
@@ -5181,7 +5049,7 @@ mod zoom_tests {
         let (clamped, _) = crate::parse_nav_history_result(r#"{"currentIndex":99,"entries":[{"id":1,"url":"https://x.test","title":"X"}]}"#).unwrap();
         assert_eq!(clamped, 0);
 
-        let ev = Event::NavHistory { tab: 7, req: 3, current_index: idx, entries };
+        let ev = Event::NavHistory { tab: tab(7), req: 3, current_index: idx, entries };
         assert_eq!(serde_json::from_str::<Event>(&serde_json::to_string(&ev).unwrap()).unwrap(), ev);
         assert_eq!(
             serde_json::from_str::<Event>(&serde_json::to_string(&Event::NavHistoryDismiss).unwrap()).unwrap(),

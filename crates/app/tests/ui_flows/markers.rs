@@ -11,6 +11,7 @@
 //!   `Keep link`, `Move to regular tabs`, `Return to original URL`, `Update saved URL`), preserved
 //!   shortcuts, and Private Night isolation.
 
+use lointain_engine::tab_page;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -139,8 +140,8 @@ fn stage1_cmd_w_and_minus_release_cef_leave_muted_link_start_screen_and_lazy_reo
         // Its Undo takes the place of the first one, whose page goes.
         Step::Sent(hold(3, 2)),
         // 3. Clicking muted kept link (TabId 4) lazily creates CEF page at its ORIGINAL URL.
-        Step::Sent(Command::CreateTab { tab: 4, url: "https://rifugi.example/lagazuoi".into(), jar: 0 }),
-        Step::Sent(Command::FocusPage(4)),
+        Step::Sent(Command::CreateTab { tab: tab_page(4), url: "https://rifugi.example/lagazuoi".into(), jar: 0 }),
+        Step::Sent(Command::FocusPage(tab_page(4))),
     ];
     let mut pin_id = TabId(0);
     let mut kept_id = TabId(0);
@@ -206,7 +207,7 @@ fn stage1_restored_closed_links_stay_lazy_until_selected() {
     let steps = vec![
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
-        Step::Sent(Command::CreateTab { tab: reg.0, url: "https://trains.example/bolzano".into(), jar: 0 }),
+        Step::Sent(Command::CreateTab { tab: reg.into(), url: "https://trains.example/bolzano".into(), jar: 0 }),
     ];
     let (engine, replay) = Replay::shared(steps);
     let dir = std::path::PathBuf::from("/nonexistent");
@@ -230,7 +231,7 @@ fn stage2_space_header_is_minimal_and_markers_row_controls_work() {
         Step::Got(Event::Ready),
         Step::Sent(Command::SetColorScheme(None)),
         // Clicking return-to-original arrow sends Navigate to saved_url.
-        Step::Sent(Command::Navigate { tab: 3, url: "https://rifugi.example/lagazuoi".into() }),
+        Step::Sent(Command::Navigate { tab: tab_page(3), url: "https://rifugi.example/lagazuoi".into() }),
         // Direct × on regular tab removes it completely.
         Step::Sent(hold(4, 1)),
     ];
@@ -264,7 +265,7 @@ fn stage2_space_header_is_minimal_and_markers_row_controls_work() {
     assert!(info_of(&rt, &mark).is_none(), "a kept row at its own address");
 
     // Navigate kept tab away via real engine event: a return arrow comes, clicking it navigates back to original URL.
-    replay.borrow_mut().deliver(Event::Url(reg_a.0, "https://rifugi.example/lagazuoi/ridge".into()));
+    replay.borrow_mut().deliver(Event::Url(reg_a.into(), "https://rifugi.example/lagazuoi/ridge".into()));
     rt.frame(1.0 / 60.0);
     rt.frame(1.0 / 60.0);
     let ret_mark = info_of(&rt, &format!("tab-mark-{}", reg_a.0)).expect("return arrow on navigated-away kept row");
@@ -293,11 +294,11 @@ fn stage2_folders_collapsed_count_double_click_rename_menus_and_undo() {
         Step::Sent(hold(3, 1)),
         Step::Sent(hold(4, 2)),
         // Open all tabs in kept folder opens both 3 and 4, focusing 3; Undo refocuses 3.
-        Step::Sent(Command::CreateTab { tab: 3, url: "https://huts.example/lagazuoi".into(), jar: 0 }),
-        Step::Sent(Command::CreateTab { tab: 4, url: "https://huts.example/nuvolau".into(), jar: 0 }),
+        Step::Sent(Command::CreateTab { tab: tab_page(3), url: "https://huts.example/lagazuoi".into(), jar: 0 }),
+        Step::Sent(Command::CreateTab { tab: tab_page(4), url: "https://huts.example/nuvolau".into(), jar: 0 }),
         // Its Undo takes the place of the close's, whose pages go.
-        Step::Sent(Command::FocusPage(3)),
-        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::FocusPage(tab_page(3))),
+        Step::Sent(Command::FocusPage(tab_page(3))),
     ];
     let mut kf = FolderId(0);
     let mut t1 = TabId(0);
@@ -377,12 +378,12 @@ fn stage2_folders_collapsed_count_double_click_rename_menus_and_undo() {
 fn stage2_drag_convert_pair_kept_hover_expand_and_cross_space() {
     let steps = vec![
         Step::Got(Event::Ready),
-        Step::Sent(Command::FocusPage(3)),
-        Step::Sent(Command::FocusPage(3)),
-        Step::Sent(Command::FocusPage(3)),
-        Step::Sent(Command::FocusPage(3)),
-        Step::Sent(Command::FocusPage(3)),
-        Step::Sent(Command::FocusPage(3)),
+        Step::Sent(Command::FocusPage(tab_page(3))),
+        Step::Sent(Command::FocusPage(tab_page(3))),
+        Step::Sent(Command::FocusPage(tab_page(3))),
+        Step::Sent(Command::FocusPage(tab_page(3))),
+        Step::Sent(Command::FocusPage(tab_page(3))),
+        Step::Sent(Command::FocusPage(tab_page(3))),
     ];
     let mut t1 = TabId(0);
     let mut t2 = TabId(0);
@@ -435,7 +436,7 @@ fn stage2_drag_convert_pair_kept_hover_expand_and_cross_space() {
     // Moving a folder with live tabs across Space cookie jars asks whether they are busy first.
     if let Some(pending) = rt.state.pending_move.clone() {
         for tab in pending.waiting {
-            replay.borrow_mut().deliver(Event::Busy { tab: tab.0, req: pending.req, busy: false });
+            replay.borrow_mut().deliver(Event::Busy { tab: tab.into(), req: pending.req, busy: false });
         }
         rt.frame(1.0 / 60.0);
         rt.frame(1.0 / 60.0);

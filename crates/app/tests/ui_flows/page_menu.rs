@@ -1,6 +1,7 @@
 //! Focused headless & replay tests for native Lointain Air / Private Night web page and link
 //! context menus (`07` in `target/air-twelve/review.html` `start(7)`).
 
+use lointain_engine::tab_page;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -45,7 +46,7 @@ fn app_with(size: (f32, f32), tweak: impl FnOnce(&mut State)) -> (Runtime<State>
 fn plain_ctx(req: u64, tab: u64) -> PageContextMenu {
     PageContextMenu {
         req,
-        tab,
+        tab: tab_page(tab),
         pos: [520.0, 220.0],
         page_x: 245,
         page_y: 188,
@@ -121,7 +122,7 @@ fn plain_page_menu_matches_start7_and_executes_real_actions() {
     assert!(rt.state.page_menu.is_none());
     let sent = replay.borrow().sent.clone();
     assert!(sent.contains(&Command::PageMenuCancel { req: 1 }));
-    assert!(sent.contains(&Command::Reload(tab.0)));
+    assert!(sent.contains(&Command::Reload(tab.into())));
 
     // Reopen and click Inspect (index 6) -> sends Command::InspectElement at exact click coords.
     replay.borrow_mut().deliver(Event::PageContextMenu(plain_ctx(2, tab.0)));
@@ -129,7 +130,7 @@ fn plain_page_menu_matches_start7_and_executes_real_actions() {
     click_key(&mut rt, "page-menu-item-6");
     let sent = replay.borrow().sent.clone();
     assert!(sent.contains(&Command::PageMenuCancel { req: 2 }));
-    assert!(sent.contains(&Command::InspectElement { tab: tab.0, x: 245, y: 188 }));
+    assert!(sent.contains(&Command::InspectElement { tab: tab.into(), x: 245, y: 188 }));
 }
 
 #[test]
@@ -150,7 +151,7 @@ fn link_menu_actions_open_preview_copy_and_download() {
 
     // 1. Download linked file (index 3)
     click_key(&mut rt, "page-menu-item-3");
-    assert!(replay.borrow().sent.contains(&Command::StartDownload { tab: tab.0, url: link.into() }));
+    assert!(replay.borrow().sent.contains(&Command::StartDownload { tab: tab.into(), url: link.into() }));
 
     // 2. Preview link (index 1)
     ctx.req = 11;
@@ -191,7 +192,7 @@ fn zoom_submenu_keyboard_and_actions_target_pane() {
     // Click Zoom In (index 1) -> sends Command::Zoom { tab, dir: 1 }.
     click_key(&mut rt, "page-menu-item-1");
     assert!(rt.state.page_menu.is_none());
-    assert!(replay.borrow().sent.contains(&Command::Zoom { tab: tab.0, dir: 1 }));
+    assert!(replay.borrow().sent.contains(&Command::Zoom { tab: tab.into(), dir: 1 }));
 
     // Reopen, open Zoom submenu, click Zoom Controls… (index 4) -> opens sidebar zoom popover.
     let mut ctx2 = plain_ctx(21, tab.0);
@@ -241,15 +242,15 @@ fn split_view_exact_pane_targeting_for_non_active_pane() {
 
     // Click Back (index 0) -> must target `right.0`, NOT active `left.0`!
     click_key(&mut rt, "page-menu-item-0");
-    assert!(replay.borrow().sent.contains(&Command::Back(right.0)));
-    assert!(!replay.borrow().sent.contains(&Command::Back(left.0)));
+    assert!(replay.borrow().sent.contains(&Command::Back(right.into())));
+    assert!(!replay.borrow().sent.contains(&Command::Back(left.into())));
 
     // Right-click right pane again and click Inspect (index 6) -> must inspect `right.0`!
     ctx.req = 31;
     replay.borrow_mut().deliver(Event::PageContextMenu(ctx.clone()));
     rt.frame(1.0 / 60.0);
     click_key(&mut rt, "page-menu-item-6");
-    assert!(replay.borrow().sent.contains(&Command::InspectElement { tab: right.0, x: 120, y: 140 }));
+    assert!(replay.borrow().sent.contains(&Command::InspectElement { tab: right.into(), x: 120, y: 140 }));
 
     // Right-click right pane again and click Find in page (index 4) -> selects right pane & opens Find!
     ctx.req = 32;

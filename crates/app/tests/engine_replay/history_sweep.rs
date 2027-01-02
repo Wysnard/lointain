@@ -5,7 +5,7 @@ use lointain::history_store::HistoryStore;
 use lointain_core::commands::HistoryEntry;
 use lointain_core::history::{ClearRange, EPOCH_TIMESTAMP_MIN};
 use lointain_core::history_sweep::PAGE_URL;
-use lointain_engine::SWEEPER;
+use lointain_engine::PageKey;
 
 // ---- clearing Chromium's own copy of the history (`history_sweep.rs`) ----------------------------
 
@@ -42,13 +42,13 @@ fn asked(replay: &RefCell<Replay>) -> Vec<String> {
         .sent
         .iter()
         .filter_map(|c| match c {
-            Command::CreateTab { tab: SWEEPER, url, jar } => {
+            Command::CreateTab { tab: PageKey::Sweeper, url, jar } => {
                 assert_eq!(url, PAGE_URL);
                 Some(format!("open {jar}"))
             }
-            Command::Cdp { tab: SWEEPER, params, .. } => Some(params.clone()),
-            Command::CloseTab(SWEEPER) => Some("close".into()),
-            Command::Reload(SWEEPER) => Some("again".into()),
+            Command::Cdp { tab: PageKey::Sweeper, params, .. } => Some(params.clone()),
+            Command::CloseTab(PageKey::Sweeper) => Some("close".into()),
+            Command::Reload(PageKey::Sweeper) => Some("again".into()),
             _ => None,
         })
         .collect()
@@ -57,7 +57,7 @@ fn asked(replay: &RefCell<Replay>) -> Vec<String> {
 /// Chromium loads the page in the next profile, answers its script with `value`, and closes it.
 fn answer(rt: &mut Runtime<State>, replay: &RefCell<Replay>, value: &str) {
     say(rt, replay, value);
-    replay.borrow_mut().deliver(Event::Closed(SWEEPER));
+    replay.borrow_mut().deliver(Event::Closed(PageKey::Sweeper));
     settle(rt);
 }
 
@@ -67,9 +67,9 @@ fn say(rt: &mut Runtime<State>, replay: &RefCell<Replay>, value: &str) {
         replay.borrow_mut().deliver(e);
         settle(rt);
     };
-    tell(rt, Event::Loading { tab: SWEEPER, loading: false, back: false, forward: false, secure: false });
-    let id = replay.borrow().sent.iter().rev().find_map(|c| if let Command::Cdp { id, tab: SWEEPER, .. } = c { Some(*id) } else { None }).expect("the script runs once the page loaded");
-    tell(rt, Event::CdpResult { id, tab: SWEEPER, ok: true, result: format!(r#"{{"result":{{"value":"{value}"}}}}"#) });
+    tell(rt, Event::Loading { tab: PageKey::Sweeper, loading: false, back: false, forward: false, secure: false });
+    let id = replay.borrow().sent.iter().rev().find_map(|c| if let Command::Cdp { id, tab: PageKey::Sweeper, .. } = c { Some(*id) } else { None }).expect("the script runs once the page loaded");
+    tell(rt, Event::CdpResult { id, tab: PageKey::Sweeper, ok: true, result: format!(r#"{{"result":{{"value":"{value}"}}}}"#) });
 }
 
 fn let_undo_go(rt: &mut Runtime<State>) {
@@ -170,7 +170,7 @@ fn a_page_opened_too_early_is_loaded_again() {
     }
     assert_eq!(asked(&replay).iter().filter(|a| *a == "again").count(), 31);
     assert_eq!(asked(&replay).last().unwrap(), "close", "it gives up");
-    replay.borrow_mut().deliver(Event::Closed(SWEEPER));
+    replay.borrow_mut().deliver(Event::Closed(PageKey::Sweeper));
     settle(&mut rt);
     assert!(left(&rt), "for the next start to do");
 }

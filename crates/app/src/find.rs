@@ -9,7 +9,7 @@
 //! `find`/`find-next` steps and the find line of `dump`.
 
 use crate::look::Text;
-use lointain_engine::Command;
+use lointain_engine::{Command, PageKey};
 use lointain_ui::button::IconButton;
 use rune::{El, Key, KeyEvent, Tx, el, icon, row, text, text_input};
 
@@ -71,7 +71,7 @@ pub fn step(s: &mut State, forward: bool) {
     if let Some(t) = s.b.current().active
         && !s.find.searched.is_empty()
     {
-        s.engine.send(Command::Find { tab: t.0, text: s.find.searched.clone(), forward, next: true });
+        s.engine.send(Command::Find { tab: t.into(), text: s.find.searched.clone(), forward, next: true });
     }
 }
 
@@ -79,7 +79,7 @@ pub fn step(s: &mut State, forward: bool) {
 pub fn stop_active(s: &mut State) {
     let target = s.find.tab.take().or_else(|| s.find.found.and_then(|_| s.b.current().active));
     if let Some(t) = target {
-        s.engine.send(Command::StopFinding(t.0));
+        s.engine.send(Command::StopFinding(t.into()));
     }
     s.find.found = None;
 }
@@ -123,13 +123,13 @@ pub fn poll(s: &mut State) -> bool {
     s.find.found = None;
     if let Some(t) = active {
         s.find.tab = Some(t);
-        s.engine.send(Command::Find { tab: t.0, text: s.find.searched.clone(), forward: true, next: false });
+        s.engine.send(Command::Find { tab: t.into(), text: s.find.searched.clone(), forward: true, next: false });
     }
     true
 }
 
-pub fn on_found(s: &mut State, tab: u64, count: u32, active: u32, last: bool) {
-    if s.b.current().active.map(|t| t.0) == Some(tab) {
+pub fn on_found(s: &mut State, page: PageKey, count: u32, active: u32, last: bool) {
+    if s.b.current().active.map(PageKey::from) == Some(page) {
         // PDFs report an intermediate (0, 0, last=false) before the real count on each keystroke;
         // ignore it so the find pill does not flash red "No matches".
         if count == 0 && !last {
@@ -199,7 +199,7 @@ pub fn field_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 pub fn close(s: &mut State, tx: &mut Tx) {
     if let Some(t) = s.find.tab.take().or(s.b.current().active) {
-        s.engine.send(Command::StopFinding(t.0));
+        s.engine.send(Command::StopFinding(t.into()));
     }
     s.find.found = None;
     s.close_bar(tx);

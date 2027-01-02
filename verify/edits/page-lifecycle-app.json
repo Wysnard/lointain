@@ -61,13 +61,13 @@
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",
-    "find": "        if self.b.tab_jar(id) == made_in {\n            self.note_page_jar(id, made_in);\n            self.pages.set_secure(id, secure);\n            self.engine.send(Command::PromoteTab { from, to: id.0 });\n        } else {",
-    "replace": "        if true {\n            self.note_page_jar(id, made_in);\n            self.pages.set_secure(id, secure);\n            self.engine.send(Command::PromoteTab { from, to: id.0 });\n        } else {",
+    "find": "        if self.b.tab_jar(id) == made_in {\n            self.note_page_jar(id, made_in);\n            self.pages.set_secure(id, secure);\n            self.engine.send(Command::PromoteTab { from, to: id.into() });\n        } else {",
+    "replace": "        if true {\n            self.note_page_jar(id, made_in);\n            self.pages.set_secure(id, secure);\n            self.engine.send(Command::PromoteTab { from, to: id.into() });\n        } else {",
     "why": "promote_preview_page ignores jar mismatch"
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",
-    "find": "        for id in view.into_iter().flatten().filter(|id| moved.contains(id)) {\n            self.ensure_engine_tab(id);\n            self.engine.send(Command::FocusPage(id.0));\n        }",
+    "find": "        for id in view.into_iter().flatten().filter(|id| moved.contains(id)) {\n            self.ensure_engine_tab(id);\n            self.engine.send(Command::FocusPage(id.into()));\n        }",
     "replace": "        let _ = view;",
     "why": "rehome_pages drops visible moved tabs without recreating them in their new jar"
   },
@@ -79,14 +79,14 @@
   },
   {
     "file": "crates/app/src/state/events.rs",
-    "find": "                let id = TabId(k);\n                if !self.has_live_page(id) {\n                    return false;\n                }\n                if std::env::var_os(\"LOINTAIN_DEBUG\")",
-    "replace": "                let id = TabId(k);\n                if std::env::var_os(\"LOINTAIN_DEBUG\")",
+    "find": "                let Some(id) = self.live_page(k) else { return false };\n                if std::env::var_os(\"LOINTAIN_DEBUG\")",
+    "replace": "                let Some(id) = k.tab() else { return false };\n                if std::env::var_os(\"LOINTAIN_DEBUG\")",
     "why": "late Event::Url for a slept or closed tab is no longer ignored"
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",
-    "find": "        if self.pages.take_live(id).is_none() {\n            return false;\n        }\n        self.engine.send(Command::CloseTab(id.0));",
-    "replace": "        let Some(taken) = self.pages.take_live(id) else {\n            return false;\n        };\n        if let Some(rec) = taken.meta.recovery {\n            self.pages.set_recovery(id, rec);\n        }\n        self.engine.send(Command::CloseTab(id.0));",
+    "find": "        if self.pages.take_live(id).is_none() {\n            return false;\n        }\n        self.engine.send(Command::CloseTab(id.into()));",
+    "replace": "        let Some(taken) = self.pages.take_live(id) else {\n            return false;\n        };\n        if let Some(rec) = taken.meta.recovery {\n            self.pages.set_recovery(id, rec);\n        }\n        self.engine.send(Command::CloseTab(id.into()));",
     "why": "sleep_live_page leaks recovery state instead of clearing it"
   },
   {
@@ -133,8 +133,8 @@
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",
-    "find": "            self.note_page_jar(id, made_in);\n            self.pages.set_secure(id, secure);\n            self.engine.send(Command::PromoteTab { from, to: id.0 });",
-    "replace": "            self.note_page_jar(id, made_in);\n            self.engine.send(Command::PromoteTab { from, to: id.0 });",
+    "find": "            self.note_page_jar(id, made_in);\n            self.pages.set_secure(id, secure);\n            self.engine.send(Command::PromoteTab { from, to: id.into() });",
+    "replace": "            self.note_page_jar(id, made_in);\n            self.engine.send(Command::PromoteTab { from, to: id.into() });",
     "why": "promote_preview_page drops promoted preview's secure lock"
   },
   {

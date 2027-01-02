@@ -126,9 +126,9 @@ impl Browser {
     }
 
     /// Appends a persisted archived space during session restore, preserving its stable `ArchiveId`
-    /// when non-zero and unique, and advancing `next_id` past it.
+    /// when non-zero, unique and below [`ID_LIMIT`], and advancing `next_id` past it.
     pub(crate) fn push_restored_archive(&mut self, mut arch: ArchivedSpace) {
-        let taken = arch.id.0 == 0 || self.archived.iter().any(|a| a.id == arch.id) || self.archived_folders.iter().any(|a| a.id == arch.id);
+        let taken = arch.id.0 == 0 || arch.id.0 >= ID_LIMIT || self.archived.iter().any(|a| a.id == arch.id) || self.archived_folders.iter().any(|a| a.id == arch.id);
         if taken {
             arch.id = ArchiveId(self.fresh());
         } else if arch.id.0 >= self.next_id {
@@ -140,7 +140,7 @@ impl Browser {
     /// Appends a folder archive read from a save, keeping its id when free (as
     /// `push_restored_archive`).
     pub(crate) fn push_restored_folder_archive(&mut self, mut entry: ArchivedFolderEntry) {
-        let taken = entry.id.0 == 0 || self.archived.iter().any(|a| a.id == entry.id) || self.archived_folders.iter().any(|a| a.id == entry.id);
+        let taken = entry.id.0 == 0 || entry.id.0 >= ID_LIMIT || self.archived.iter().any(|a| a.id == entry.id) || self.archived_folders.iter().any(|a| a.id == entry.id);
         if taken {
             entry.id = ArchiveId(self.fresh());
         } else if entry.id.0 >= self.next_id {

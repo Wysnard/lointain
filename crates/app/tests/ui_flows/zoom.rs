@@ -63,12 +63,12 @@ fn badge_hidden_at_100_and_never_faked_until_cef_reports_zoom() {
     // Pressing Cmd+= sends Command::Zoom and reveals popover, but does NOT fake percentage!
     rt.key(KeyEvent { key: Key::Command('='), mods: Mods { cmd: true, ..Default::default() } });
     rt.frame(1.0 / 60.0);
-    assert!(replay.borrow().sent.contains(&Command::Zoom { tab: tab.0, dir: 1 }));
+    assert!(replay.borrow().sent.contains(&Command::Zoom { tab: tab.into(), dir: 1 }));
     assert!(rect_of(&rt, "zoom-popover").is_some(), "shortcut reveals zoom popover");
     assert!(rect_of(&rt, "zoom-badge").is_none(), "still 100% until CEF reports real zoom");
 
     // CEF reports real 125% zoom -> badge appears at trailing edge inside address field.
-    replay.borrow_mut().deliver(Event::Zoom { tab: tab.0, percent: 125, can_in: true, can_out: true });
+    replay.borrow_mut().deliver(Event::Zoom { tab: tab.into(), percent: 125, can_in: true, can_out: true });
     for _ in 0..20 {
         rt.frame(1.0 / 60.0);
     }
@@ -83,7 +83,7 @@ fn badge_hidden_at_100_and_never_faked_until_cef_reports_zoom() {
     assert!(pop[1] >= addr[1] + addr[3] + 5.0, "popover anchored below address field");
 
     // Returning to 100% hides badge again.
-    replay.borrow_mut().deliver(Event::Zoom { tab: tab.0, percent: 100, can_in: true, can_out: true });
+    replay.borrow_mut().deliver(Event::Zoom { tab: tab.into(), percent: 100, can_in: true, can_out: true });
     rt.frame(1.0 / 60.0);
     assert!(rect_of(&rt, "zoom-badge").is_none(), "badge disappears at 100%");
 }
@@ -92,7 +92,7 @@ fn badge_hidden_at_100_and_never_faked_until_cef_reports_zoom() {
 fn badge_click_toggles_and_escape_or_outside_click_closes() {
     let (mut rt, replay) = app_with((1280.0, 1024.0), |_| {});
     let tab = rt.state.b.current().active.unwrap();
-    replay.borrow_mut().deliver(Event::Zoom { tab: tab.0, percent: 125, can_in: true, can_out: true });
+    replay.borrow_mut().deliver(Event::Zoom { tab: tab.into(), percent: 125, can_in: true, can_out: true });
     rt.frame(1.0 / 60.0);
 
     // Click badge opens popover (manual mode: does NOT auto-dismiss after 2s).
@@ -138,7 +138,7 @@ fn shortcut_auto_dismisses_after_1_5s_restarts_on_repeat_and_pauses_on_hover() {
     rt.key(KeyEvent { key: Key::Command('+'), mods: Mods { cmd: true, shift: true, ..Default::default() } });
     rt.frame(1.0 / 60.0);
     assert!(rt.state.zoom_popover.is_some());
-    assert!(replay.borrow().sent.contains(&Command::Zoom { tab: tab.0, dir: 1 }));
+    assert!(replay.borrow().sent.contains(&Command::Zoom { tab: tab.into(), dir: 1 }));
 
     // After 1.0s it is still open.
     rt.frame(1.0);
@@ -175,7 +175,7 @@ fn cef_shortcut_and_dismiss_events_work_with_page_focus() {
     replay.borrow_mut().deliver(Event::Shortcut("page.zoom_in".into()));
     rt.frame(1.0 / 60.0);
     assert!(rt.state.zoom_popover.is_some());
-    assert!(replay.borrow().sent.contains(&Command::Zoom { tab: tab.0, dir: 1 }));
+    assert!(replay.borrow().sent.contains(&Command::Zoom { tab: tab.into(), dir: 1 }));
     assert!(replay.borrow().host.contains(&Host::ZoomPopoverOpen(true)));
 
     // Escape arriving from CEF while page has focus closes popover cleanly.
@@ -199,8 +199,8 @@ fn context_menu_targets_clicked_split_pane() {
     assert!(rt.state.pages.is_live(second), "split partner page is created before context menu event");
 
     // User right-clicked Zoom on the second split pane!
-    replay.borrow_mut().deliver(Event::Zoom { tab: second.0, percent: 150, can_in: true, can_out: true });
-    replay.borrow_mut().deliver(Event::ZoomMenu { tab: second.0 });
+    replay.borrow_mut().deliver(Event::Zoom { tab: second.into(), percent: 150, can_in: true, can_out: true });
+    replay.borrow_mut().deliver(Event::ZoomMenu { tab: second.into() });
     rt.frame(1.0 / 60.0);
 
     assert_eq!(rt.state.b.current().active, Some(second), "split pane targeted by context menu becomes active");
@@ -217,7 +217,7 @@ fn focused_mode_peek_right_sidebar_and_compact_window_layout() {
         let _ = s.set_setting("sidebar.side", lointain_core::config_edit::TomlValue::Str("right".into()));
     });
     let tab = rt.state.b.current().active.unwrap();
-    replay.borrow_mut().deliver(Event::Zoom { tab: tab.0, percent: 110, can_in: true, can_out: true });
+    replay.borrow_mut().deliver(Event::Zoom { tab: tab.into(), percent: 110, can_in: true, can_out: true });
     rt.frame(1.0 / 60.0);
     assert!(rect_of(&rt, "strip-zoom-badge").is_some(), "focused strip shows compact zoom pill when != 100%");
 
@@ -246,7 +246,7 @@ fn a_crash_or_a_failed_load_closes_the_zoom_popover_of_that_tab() {
         rt.update(|s, tx| s.open_zoom_popover(tab, false, tx));
         rt.frame(1.0 / 60.0);
         assert!(rt.state.zoom_popover.is_some());
-        replay.borrow_mut().deliver(if crash { Event::Crashed(tab.0) } else { Event::LoadFailed(tab.0, url) });
+        replay.borrow_mut().deliver(if crash { Event::Crashed(tab.into()) } else { Event::LoadFailed(tab.into(), url) });
         rt.frame(1.0 / 60.0);
         assert!(rt.state.zoom_popover.is_none(), "the popover of a tab that {} closes", if crash { "crashed" } else { "failed to load" });
     }

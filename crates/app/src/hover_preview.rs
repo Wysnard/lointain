@@ -773,7 +773,7 @@ fn dispatch_capture(s: &mut State, id: TabId, url: String, nav_gen: u64) -> u64 
     .to_string();
     let cmd = Command::Cdp {
         id: cdp_id,
-        tab: id.0,
+        tab: id.into(),
         method: "Page.captureScreenshot".into(),
         params,
     };

@@ -249,7 +249,7 @@ fn dismissal_on_navigation_tab_space_overlay_and_focus_changes() {
     advance(&mut rt, DELAY_SECS + 0.1);
     assert!(rt.state.copy_hint.is_visible());
     let active = rt.state.b.current().active.unwrap();
-    replay.borrow_mut().deliver(Event::Url(active.0, "https://fieldnotes.travel/austria".into()));
+    replay.borrow_mut().deliver(Event::Url(active.into(), "https://fieldnotes.travel/austria".into()));
     rt.frame(1.0 / 60.0);
     assert!(!rt.state.copy_hint.is_visible());
 
@@ -291,8 +291,8 @@ fn dismissal_on_navigation_tab_space_overlay_and_focus_changes() {
     advance(&mut rt, DELAY_SECS + 0.1);
     assert!(rt.state.copy_hint.is_visible());
     let cur = rt.state.b.current().active.unwrap();
-    replay.borrow_mut().world.key_page = Some(cur.0);
-    replay.borrow_mut().deliver(Event::PageFocused(cur.0));
+    replay.borrow_mut().world.key_page = Some(cur.into());
+    replay.borrow_mut().deliver(Event::PageFocused(cur.into()));
     rt.frame(1.0 / 60.0);
     assert!(!rt.state.copy_hint.is_visible());
 }
