@@ -1,0 +1,38 @@
+[
+  {
+    "file": "crates/engine/src/popover.rs",
+    "find": "                JarStatus::Missing => OpenPlan::Refused { emit_closed: had_previous },",
+    "replace": "                JarStatus::Missing => OpenPlan::Launch { tile, had_previous },",
+    "why": "a Space with a missing jar falls back instead of refusing"
+  },
+  {
+    "file": "crates/engine/src/popover.rs",
+    "find": "        if self.jar() == Some(jar) { self.take_state() } else { (None, false) }",
+    "replace": "        let _ = jar; (None, false)",
+    "why": "dropping a Space jar leaves its waiting or open popup alive"
+  },
+  {
+    "file": "crates/engine/src/popover.rs",
+    "find": "        let matches = matches!(&self.state, PopoverState::WaitingForJar { jar: w, .. } if *w == jar);",
+    "replace": "        let matches = matches!(&self.state, PopoverState::WaitingForJar { .. });",
+    "why": "an unrelated Space jar becoming ready wakes another Space's waiting popup"
+  },
+  {
+    "file": "crates/engine/src/popover.rs",
+    "find": "        id.is_none_or(|got| got == self.browser_id)",
+    "replace": "        let _ = id; true",
+    "why": "a stale callback from a replaced popup browser closes or mutates the new popup"
+  },
+  {
+    "file": "crates/engine/src/popover.rs",
+    "find": "        if self.fits_shown(shown) { (None, false) } else { self.take_state() }",
+    "replace": "        let _ = shown; (None, false)",
+    "why": "an open or waiting popup survives after what it opened over leaves the screen"
+  },
+  {
+    "file": "crates/engine/src/popover.rs",
+    "find": "            TileSource::Explicit(t) => t,",
+    "replace": "            TileSource::Explicit(t) => t.or_else(|| self.next_tile.take()),",
+    "why": "a tile-less waiting popup steals a later queued sidebar tile"
+  }
+]

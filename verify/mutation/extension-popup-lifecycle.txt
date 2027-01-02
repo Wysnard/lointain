@@ -1,0 +1,21 @@
+$ sh verify/cargo-test.sh -q -p lointain-engine --lib popover::
+mutate extension-popup-lifecycle
+files crates/engine/src/popover.rs
+planted 6 edits from the list you wrote.
+killed    6. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
+invalid   0. The edited code could not be parsed or built.
+score     6 of 6 caught of the defects that ran, 100%.
+
+What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
+A count is about the defects planted and says nothing about the ones that were not.
+Edits are single and come from a fixed list, so a defect that needs two is not measured.
+The automatic edits cover JavaScript, TypeScript and Rust (cargo-mutants). --edits supplies a custom list.
+
+every defect
+  killed    crates/engine/src/popover.rs:292  edit: a Space with a missing jar falls back instead of refusing. exit 101
+  killed    crates/engine/src/popover.rs:345  edit: dropping a Space jar leaves its waiting or open popup alive. exit 101
+  killed    crates/engine/src/popover.rs:332  edit: an unrelated Space jar becoming ready wakes another Space's waiting popup. exit 101
+  killed    crates/engine/src/popover.rs:102  edit: a stale callback from a replaced popup browser closes or mutates the new popup. exit 101
+  killed    crates/engine/src/popover.rs:327  edit: an open or waiting popup survives after what it opened over leaves the screen. exit 101
+  killed    crates/engine/src/popover.rs:258  edit: a tile-less waiting popup steals a later queued sidebar tile. exit 101
