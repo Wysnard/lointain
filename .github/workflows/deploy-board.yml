@@ -43,7 +43,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # test.yml's packages, then cwebp and ImageMagick for the pictures.
+      # What Rune draws with and libcef.so loads, then cwebp and ImageMagick for the pictures.
       - name: Install system libraries
         run: |
           sudo apt-get update
@@ -68,14 +68,14 @@ jobs:
       - name: Prepare CEF cache directory
         run: mkdir -p "$CEF_PATH"
 
-      # test.yml's cache: the app links CEF even to draw without it.
+      # check.yml's cache: the app links CEF even to draw without it.
       - name: Cache CEF binaries
         uses: actions/cache@v6
         with:
           path: ${{ env.CEF_PATH }}
           key: ${{ runner.os }}-x64-cef-test-${{ hashFiles('Cargo.lock') }}
 
-      # libcef.so is loaded from the folder its build script downloaded (scripts/ci-test.sh).
+      # libcef.so is loaded from the folder its build script downloaded.
       - name: Build, and say where CEF is
         run: |
           cargo build -p lointain --features tooling

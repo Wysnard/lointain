@@ -2165,8 +2165,8 @@ mod section_banner_tests {
         assert!(missing.is_empty(), "source files not named in docs/agents/code-map.md (add a clause for each):\n{}", missing.join("\n"));
     }
 
-    /// Both the workspace `Cargo.lock` and `crates/trial/Cargo.lock` (tested with `--locked` in
-    /// `scripts/ci-test.sh`) must list `lointain-core` at the current workspace version, and
+    /// Both the workspace `Cargo.lock` and `crates/trial/Cargo.lock` (built with `--locked` in
+    /// CI) must list `lointain-core` at the current workspace version, and
     /// `scripts/next-release.py` must update both when cutting a release.
     #[test]
     fn workspace_and_trial_lockfiles_match_workspace_version() {

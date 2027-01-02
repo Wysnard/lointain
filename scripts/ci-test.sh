@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The whole test suite as GitHub runs it: on Linux for every pull request (.github/workflows/test.yml)
-# and on a Mac after each merge (test-mac.yml).
+# The whole test suite as GitHub runs it, on a Mac after each merge (.github/workflows/test-mac.yml).
+# A pull request only compiles and lints (check.yml).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -16,19 +16,9 @@ targets=$(cargo metadata --no-deps --format-version 1 | jq -r '
       elif .kind == ["bin"] then "--bin " + .name
       else "--lib" end] | unique | join(" ")')
 
-# Built first: on Linux the test binaries load CEF from the folder its build script downloaded, and
-# a restored cache does not hold the copy that script puts beside them.
 echo "cargo test --workspace --locked --no-fail-fast $targets"
-# shellcheck disable=SC2086 # one word per flag
-cargo test --workspace --locked --no-run $targets
-if [ "$(uname)" = Linux ]; then
-  cef=$(find "${CEF_PATH:?}" -name libcef.so -print -quit)
-  [ -n "$cef" ] || { echo "ci-test.sh: no libcef.so under $CEF_PATH" >&2; exit 1; }
-  export LD_LIBRARY_PATH="$(dirname "$cef")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-fi
-
 failed=0
-# shellcheck disable=SC2086
+# shellcheck disable=SC2086 # one word per flag
 cargo test --workspace --locked --no-fail-fast $targets || failed=1
 # The component stories are only in `tooling` builds, which nothing above compiles.
 cargo test -p lointain --locked --features tooling --lib stories || failed=1
@@ -40,8 +30,5 @@ node verify/board-math-check.mjs || failed=1
 node verify/board-finder-check.mjs || failed=1
 node site/check-tour.cjs || failed=1
 python3 -I verify/check-test-sites.py || failed=1
-# Profile copy script uses macOS APFS clones & BSD stat.
-if [ "$(uname)" = Darwin ]; then
-  bash scripts/check-copy-profile.sh || failed=1
-fi
+bash scripts/check-copy-profile.sh || failed=1
 exit $failed

@@ -1437,8 +1437,8 @@ pub fn ready() -> bool {
 
 // ---- Tabs: page windows & the parent window -----------------------------------------------------
 
-/// An AppKit window. Lointain runs on macOS only; this crate also compiles on Linux, where CI runs
-/// the headless tests (`.github/workflows/test.yml`): there no such window ever exists.
+/// An AppKit window. Lointain runs on macOS only; this crate also compiles on Linux, where CI
+/// checks pull requests (`.github/workflows/check.yml`): there no such window ever exists.
 #[cfg(target_os = "macos")]
 pub(crate) type NsWindow = objc2::rc::Retained<objc2_app_kit::NSWindow>;
 #[cfg(not(target_os = "macos"))]
