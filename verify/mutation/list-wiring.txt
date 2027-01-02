@@ -15,8 +15,8 @@ The automatic edits read JavaScript and TypeScript. --edits takes a list of edit
 every defect
   killed    crates/app/src/nav_history.rs:621  edit: a Back list under the mouse takes letters from the page. exit 101
   killed    crates/app/src/nav_history.rs:616  edit: the Back list takes the tab switcher's keys. exit 101
-  killed    crates/app/src/site_info.rs:550  edit: Left closes the permission options. exit 101
-  killed    crates/app/src/site_info.rs:546  edit: the permission options take the browser's shortcuts. exit 101
+  killed    crates/app/src/site_info.rs:545  edit: Left closes the permission options. exit 101
+  killed    crates/app/src/site_info.rs:541  edit: the permission options take the browser's shortcuts. exit 101
   killed    crates/app/src/history/mod.rs:872  edit: the Filters menu stops at its ends. exit 101
   killed    crates/app/src/history/mod.rs:176  edit: History's menu takes a shortcut. exit 101
   killed    crates/app/src/history/mod.rs:187  edit: History's menu eats every key it has no use for. exit 101

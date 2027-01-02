@@ -19,4 +19,4 @@ every defect
   killed    crates/app/src/state/folders.rs:43  edit: a kept folder cannot be un-kept with the same key. exit 101
   killed    crates/app/src/state/folders.rs:788  edit: the menu and the bar set no colour. exit 101
   killed    crates/app/src/state/bar.rs:280  edit: an everyday word answers the waiting folder the person is in. exit 101
-  killed    crates/app/src/ipc.rs:2188  edit: lointain folders keep keeps nothing. exit 101
+  killed    crates/app/src/ipc.rs:2195  edit: lointain folders keep keeps nothing. exit 101

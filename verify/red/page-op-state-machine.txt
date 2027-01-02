@@ -2,7 +2,7 @@
 # command: sh verify/cargo-test.sh -q -p lointain-core --lib page_op::
 # defect: crates/core/src/page_op.rs:477 edit: Type+submit ignores failed Input.insertText and still dispatches Enter
 # exit: 101
-# digest: 28d4d1a4cc474c1d
+# digest: 1c83a857798bb891
 FAIL  page-op-state-machine. a planted defect made the check fail at crates/core/src/page_op.rs:477: edit: Type+submit ignores failed Input.insertText and still dispatches Enter (exit 101)
 running 16 tests
 ............... 15/16
@@ -12,7 +12,7 @@ failures:
 
 ---- page_op::tests::a_refused_step_ends_the_command_and_sends_nothing_more stdout ----
 
-thread 'page_op::tests::a_refused_step_ends_the_command_and_sends_nothing_more' (64634073) panicked at crates/core/src/page_op.rs:738:13:
+thread 'page_op::tests::a_refused_step_ends_the_command_and_sends_nothing_more' (65866683) panicked at crates/core/src/page_op.rs:738:13:
 assertion failed: self.op.is_none()
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 

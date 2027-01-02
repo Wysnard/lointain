@@ -28,7 +28,7 @@ every defect
   killed    crates/app/src/jars.rs:168  edit: the wait for a silent page arms no wake. exit 101
   killed    crates/app/src/jars.rs:133  edit: a move whose destination went still asks. exit 101
   killed    crates/app/src/jars.rs:138  edit: a closed tab's move still asks. exit 101
-  killed    crates/app/src/jars.rs:203  edit: a second sign-in question overwrites the first. exit 101
+  killed    crates/app/src/jars.rs:213  edit: an answer with another number is taken for the question a page is waiting on. exit 101
   killed    crates/app/src/jars.rs:195  edit: a page out of view is never asked again. exit 101
   killed    crates/engine/src/jars.rs:243  edit: the first Space's reset wipes the cookies of sign-ins made after it at the next start. exit 101
   killed    crates/app/src/jars.rs:87  edit: a move made while another waits is dropped (finding 9). exit 101
@@ -48,5 +48,5 @@ every defect
   killed    crates/app/src/files.rs:644  edit: a plain save in a burst drops the burst's jars.json write (targeted review, finding 1). exit 101
   killed    crates/app/src/jars.rs:478  edit: an app write undoes a forget recorded on disk (targeted review, finding 3). exit 101
   killed    crates/app/src/jars.rs:446  edit: jars.json writers take no lock (targeted review, finding 3). exit 101
-  killed    crates/app/src/cli.rs:2148  edit: a stale socket file counts as a running app (targeted review, finding 3). exit 101
+  killed    crates/app/src/cli.rs:2063  edit: a stale socket file counts as a running app (targeted review, finding 3). exit 101
   killed    crates/app/src/files.rs:732  edit: a flush answers before anything is written. exit 101

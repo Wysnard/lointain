@@ -1,36 +1,91 @@
 # made by 100x verify mutate
-# command: cargo test -q -p lointain-engine seam::tests
-# defect: crates/engine/src/seam.rs:124 edit: events delivered out of trace order
+# command: sh verify/cargo-test.sh -q -p lointain-engine seam::tests
+# defect: crates/engine/src/seam.rs:620 edit: events delivered out of trace order
 # exit: 101
-# digest: 435700d9094e894d
-FAIL  seam-replay. a planted defect made the check fail at crates/engine/src/seam.rs:124: edit: events delivered out of trace order (exit 101)
-running 5 tests
-... 3/5
-seam::tests::the_expected_command_releases_exactly_its_answer_in_order --- FAILED
+# digest: bd5934268a6cf156
+FAIL  seam-replay. a planted defect made the check fail at crates/engine/src/seam.rs:620: edit: events delivered out of trace order (exit 101)
+running 22 tests
+..... 5/22
 seam::tests::a_recording_replays_to_the_same_steps --- FAILED
-
+.... 10/22
+seam::tests::the_expected_command_releases_exactly_its_answer_in_order --- FAILED
+seam::tests::record_keeps_each_answer_after_its_command --- FAILED
+.. 14/22
+seam::tests::check_allows_extra_events --- FAILED
+seam::tests::check_holds_the_order --- FAILED
+seam::tests::check_passes_when_the_engine_answers_as_recorded --- FAILED
+seam::tests::check_does_not_ask_for_focus_events --- FAILED
+. 19/22
+seam::tests::check_sees_a_crash_after_the_last_event --- FAILED
+..
 failures:
-
----- seam::tests::the_expected_command_releases_exactly_its_answer_in_order stdout ----
-
-thread 'seam::tests::the_expected_command_releases_exactly_its_answer_in_order' (17362464) panicked at crates/engine/src/seam.rs:242:9:
-assertion `left == right` failed
-  left: [Title(1, "Example Domain"), Url(1, "https://example.com/")]
- right: [Url(1, "https://example.com/"), Title(1, "Example Domain")]
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 ---- seam::tests::a_recording_replays_to_the_same_steps stdout ----
 
-thread 'seam::tests::a_recording_replays_to_the_same_steps' (17362461) panicked at crates/engine/src/seam.rs:290:9:
+thread 'seam::tests::a_recording_replays_to_the_same_steps' (66383426) panicked at crates/engine/src/seam.rs:1277:9:
 assertion `left == right` failed
-  left: [Got(Ready), Sent(CreateTab { tab: 1, url: "https://example.com/" }), Got(Title(1, "Example Domain")), Got(Url(1, "https://example.com/")), Sent(Reload(1)), Got(Loading { tab: 1, loading: false, back: false, forward: false })]
- right: [Got(Ready), Sent(CreateTab { tab: 1, url: "https://example.com/" }), Got(Url(1, "https://example.com/")), Got(Title(1, "Example Domain")), Sent(Reload(1)), Got(Loading { tab: 1, loading: false, back: false, forward: false })]
+  left: [Got(Ready), Sent(CreateTab { tab: 1, url: "https://example.com/", jar: 0 }), Got(Title(1, "Example Domain")), Got(Url(1, "https://example.com/")), Sent(Reload(1)), Got(Loading { tab: 1, loading: false, back: false, forward: false, secure: false })]
+ right: [Got(Ready), Sent(CreateTab { tab: 1, url: "https://example.com/", jar: 0 }), Got(Url(1, "https://example.com/")), Got(Title(1, "Example Domain")), Sent(Reload(1)), Got(Loading { tab: 1, loading: false, back: false, forward: false, secure: false })]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- seam::tests::the_expected_command_releases_exactly_its_answer_in_order stdout ----
+
+thread 'seam::tests::the_expected_command_releases_exactly_its_answer_in_order' (66383443) panicked at crates/engine/src/seam.rs:1229:9:
+assertion `left == right` failed
+  left: [Title(1, "Example Domain"), Url(1, "https://example.com/")]
+ right: [Url(1, "https://example.com/"), Title(1, "Example Domain")]
+
+---- seam::tests::record_keeps_each_answer_after_its_command stdout ----
+
+thread 'seam::tests::record_keeps_each_answer_after_its_command' (66383440) panicked at crates/engine/src/seam.rs:1360:9:
+assertion `left == right` failed
+  left: [Got(Ready), Sent(CreateTab { tab: 1, url: "https://example.com/", jar: 0 }), Got(Loading { tab: 1, loading: false, back: false, forward: false, secure: false }), Got(Title(1, "Example Domain")), Got(Url(1, "https://example.com/")), Sent(Reload(1)), Got(Loading { tab: 1, loading: false, back: false, forward: false, secure: false }), Got(Loading { tab: 1, loading: false, back: false, forward: false, secure: false })]
+ right: [Got(Ready), Sent(CreateTab { tab: 1, url: "https://example.com/", jar: 0 }), Got(Url(1, "https://example.com/")), Got(Title(1, "Example Domain")), Got(Loading { tab: 1, loading: false, back: false, forward: false, secure: false }), Sent(Reload(1)), Got(Loading { tab: 1, loading: false, back: false, forward: false, secure: false }), Got(Loading { tab: 1, loading: false, back: false, forward: false, secure: false })]
+
+---- seam::tests::check_allows_extra_events stdout ----
+
+thread 'seam::tests::check_allows_extra_events' (66383429) panicked at crates/engine/src/seam.rs:1308:9:
+assertion `left == right` failed
+  left: Some(Missing { after: Some(CreateTab { tab: 1, url: "https://example.com/", jar: 0 }), expected: Title(1, "Example Domain") })
+ right: None
+
+---- seam::tests::check_holds_the_order stdout ----
+
+thread 'seam::tests::check_holds_the_order' (66383434) panicked at crates/engine/src/seam.rs:1338:9:
+assertion failed: check(&steps, &mut engine, || {}, ms(50)).missing.is_some()
+
+---- seam::tests::check_passes_when_the_engine_answers_as_recorded stdout ----
+
+thread 'seam::tests::check_passes_when_the_engine_answers_as_recorded' (66383436) panicked at crates/engine/src/seam.rs:1296:9:
+assertion `left == right` failed: [Ready, Title(1, "Example Domain"), Url(1, "https://example.com/")]
+  left: Some(Missing { after: Some(CreateTab { tab: 1, url: "https://example.com/", jar: 0 }), expected: Title(1, "Example Domain") })
+ right: None
+
+---- seam::tests::check_does_not_ask_for_focus_events stdout ----
+
+thread 'seam::tests::check_does_not_ask_for_focus_events' (66383431) panicked at crates/engine/src/seam.rs:1347:9:
+assertion `left == right` failed
+  left: Some(Missing { after: Some(CreateTab { tab: 1, url: "https://example.com/", jar: 0 }), expected: Title(1, "Example Domain") })
+ right: None
+
+---- seam::tests::check_sees_a_crash_after_the_last_event stdout ----
+
+thread 'seam::tests::check_sees_a_crash_after_the_last_event' (66383438) panicked at crates/engine/src/seam.rs:1491:9:
+assertion `left == right` failed
+  left: None
+ right: Some(Crashed(1))
 
 
 failures:
     seam::tests::a_recording_replays_to_the_same_steps
+    seam::tests::check_allows_extra_events
+    seam::tests::check_does_not_ask_for_focus_events
+    seam::tests::check_holds_the_order
+    seam::tests::check_passes_when_the_engine_answers_as_recorded
+    seam::tests::check_sees_a_crash_after_the_last_event
+    seam::tests::record_keeps_each_answer_after_its_command
     seam::tests::the_expected_command_releases_exactly_its_answer_in_order
 
-test result: FAILED. 3 passed; 2 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+test result: FAILED. 14 passed; 8 failed; 0 ignored; 0 measured; 101 filtered out; finished in 0.11s
 
 error: test failed, to rerun pass `-p lointain-engine --lib`

@@ -2,15 +2,10 @@ $ sh verify/cargo-test.sh -q -p lointain --test engine_replay --test ui_flows
 mutate seam-events-sweep
 files crates/app/src/state/events.rs, crates/app/src/downloads.rs, crates/app/src/find.rs
 planted 123 edits from the list you wrote.
-killed    122. The check failed on a planted defect.
-survived  1. The check passed with the defect in place.
+killed    123. The check failed on a planted defect.
+survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     122 of 123 caught of the defects that ran, 99.2%.
-
-survivors. Each is a defect the check did not notice.
-  crates/app/src/state/events.rs:97  edit: crates/app/src/state/events.rs:97 if !self.is_failed(id) turned round
-
-next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
+score     123 of 123 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -18,91 +13,91 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/state/events.rs:28  edit: crates/app/src/state/events.rs:28 if self.on_held_event(&e) turned round. exit 101
-  killed    crates/app/src/state/events.rs:36  edit: crates/app/src/state/events.rs:36 E::Ready ignored. exit 101
-  killed    crates/app/src/state/events.rs:45  edit: crates/app/src/state/events.rs:45 E::Url(k, u) ignored. exit 101
-  killed    crates/app/src/state/events.rs:58  edit: crates/app/src/state/events.rs:58 if was_active turned round. exit 101
-  killed    crates/app/src/state/events.rs:65  edit: crates/app/src/state/events.rs:66 if menu_on_tab turned round. exit 101
-  killed    crates/app/src/state/events.rs:72  edit: crates/app/src/state/events.rs:72 if left_failed_page turned round. exit 101
-  killed    crates/app/src/state/events.rs:81  edit: crates/app/src/state/events.rs:81 if old_host != new_host turned round. exit 101
-  killed    crates/app/src/state/events.rs:91  edit: crates/app/src/state/events.rs:91 if self.is_failed(id) turned round. exit 101
-  killed    crates/app/src/state/events.rs:93  edit: crates/app/src/state/events.rs:93 if !self.b.is_private(id) turned round. exit 101
-  survived  crates/app/src/state/events.rs:97  edit: crates/app/src/state/events.rs:97 if !self.is_failed(id) turned round
-  killed    crates/app/src/state/events.rs:102  edit: crates/app/src/state/events.rs:102 E::Title(k, title) ignored. exit 101
-  killed    crates/app/src/state/events.rs:104  edit: crates/app/src/state/events.rs:104 if !title.is_empty() turned round. exit 101
-  killed    crates/app/src/state/events.rs:106  edit: crates/app/src/state/events.rs:107 if !self.has_live_page(id) turned round. exit 101
-  killed    crates/app/src/state/events.rs:115  edit: crates/app/src/state/events.rs:115 if self.b.tab(id).is_some_and(|t| t.title == title && (kept_out || session::titled(&self.history, &t.url, &title))) turned round. exit 101
-  killed    crates/app/src/state/events.rs:120  edit: crates/app/src/state/events.rs:120 if t.saved_url.is_some() && !t.is_away() && t.saved_title.is_none() && !title.trim().is_empty() turned round. exit 101
-  killed    crates/app/src/state/events.rs:124  edit: crates/app/src/state/events.rs:124 if !kept_out turned round. exit 101
-  killed    crates/app/src/state/events.rs:130  edit: crates/app/src/state/events.rs:130 E::Loading { tab, loading, back, forward, secure } ignored. exit 101
-  killed    crates/app/src/state/events.rs:137  edit: crates/app/src/state/events.rs:138 if !loading turned round. exit 101
-  killed    crates/app/src/state/events.rs:156  edit: crates/app/src/state/events.rs:156 if unchanged turned round. exit 101
-  killed    crates/app/src/state/events.rs:167  edit: crates/app/src/state/events.rs:168 if !loading turned round. exit 101
-  killed    crates/app/src/state/events.rs:175  edit: crates/app/src/state/events.rs:175 if menu_on_tab turned round. exit 101
-  killed    crates/app/src/state/events.rs:181  edit: crates/app/src/state/events.rs:181 if loading && self.nothing_loaded && self.first_load.is_none() turned round. exit 101
-  killed    crates/app/src/state/events.rs:183  edit: crates/app/src/state/events.rs:183 if !loading turned round. exit 101
-  killed    crates/app/src/state/events.rs:195  edit: crates/app/src/state/events.rs:195 if menu_stale turned round. exit 101
-  killed    crates/app/src/state/events.rs:208  edit: crates/app/src/state/events.rs:208 E::Favicon(k, u) ignored. exit 101
-  killed    crates/app/src/state/events.rs:209  edit: crates/app/src/state/events.rs:209 if self.live_page(k).is_none() turned round. exit 101
-  killed    crates/app/src/state/events.rs:214  edit: crates/app/src/state/events.rs:214 E::FaviconRgba(k, w, h, rgba) ignored. exit 101
-  killed    crates/app/src/state/events.rs:248  edit: crates/app/src/state/events.rs:248 E::OpenTab { from, url, foreground, private } ignored. exit 101
-  killed    crates/app/src/state/events.rs:250  edit: crates/app/src/state/events.rs:250 if url::is_internal(&url) turned round. exit 101
-  killed    crates/app/src/state/events.rs:256  edit: crates/app/src/state/events.rs:256 if foreground turned round. exit 101
-  killed    crates/app/src/state/events.rs:320  edit: crates/app/src/state/events.rs:320 if foreground && space == self.b.active_space turned round. exit 101
-  killed    crates/app/src/state/events.rs:328  edit: crates/app/src/state/events.rs:328 E::Shortcut(s) ignored. exit 101
-  killed    crates/app/src/state/events.rs:329  edit: crates/app/src/state/events.rs:329 E::PopoverClosed ignored. exit 101
-  killed    crates/app/src/state/events.rs:330  edit: crates/app/src/state/events.rs:330 E::DownloadRefused { tab } ignored. exit 101
-  killed    crates/app/src/state/events.rs:335  edit: crates/app/src/state/events.rs:335 E::Download(d) ignored. exit 101
-  killed    crates/app/src/state/events.rs:337  edit: crates/app/src/state/events.rs:337 if d.private && self.b.private_space().is_none() turned round. exit 101
-  killed    crates/app/src/state/events.rs:342  edit: crates/app/src/state/events.rs:342 E::CdpResult { id, tab, ok, result } ignored. exit 101
-  killed    crates/app/src/state/events.rs:355  edit: crates/app/src/state/events.rs:355 E::SitePermissions { tab, origin, req, permissions, error } ignored. exit 101
-  killed    crates/app/src/state/events.rs:358  edit: crates/app/src/state/events.rs:358 E::SiteCookies { tab, origin, req, count } ignored. exit 101
-  killed    crates/app/src/state/events.rs:361  edit: crates/app/src/state/events.rs:361 E::SiteStorage { tab, origin, req, bytes } ignored. exit 101
-  killed    crates/app/src/state/events.rs:364  edit: crates/app/src/state/events.rs:364 E::SiteDataCleared { tab, origin, req, ok, cookies_deleted, storage_cleared, error } ignored. exit 101
-  killed    crates/app/src/state/events.rs:367  edit: crates/app/src/state/events.rs:367 E::Found { tab, count, active, last } ignored. exit 101
-  killed    crates/app/src/state/events.rs:368  edit: crates/app/src/state/events.rs:368 E::PageFocused(k) ignored. exit 101
-  killed    crates/app/src/state/events.rs:369  edit: crates/app/src/state/events.rs:369 if self.engine.page_is_key(k) && crate::sidebar_keys::page_took_keys(self, tx) turned round. exit 101
-  killed    crates/app/src/state/events.rs:372  edit: crates/app/src/state/events.rs:372 if !self.bar.open && self.tab_menu.is_none() && self.page_menu.is_none() && self.engine.page_is_key(k) && (crate::agent_pill::page_took_keys(self, tx) || crate::report::page_took_keys(self, tx)) turned round. exit 101
-  killed    crates/app/src/state/events.rs:377  edit: crates/app/src/state/events.rs:377 if self.bar.open && self.bar.blurred.is_none() && self.engine.page_is_key(k) turned round. exit 101
-  killed    crates/app/src/state/events.rs:386  edit: crates/app/src/state/events.rs:386 if !self.bar.open && self.tab_menu.is_none() && self.page_menu.is_none() && self.engine.page_is_key(k) turned round. exit 101
-  killed    crates/app/src/state/events.rs:405  edit: crates/app/src/state/events.rs:405 E::Crashed(k) ignored. exit 101
-  killed    crates/app/src/state/events.rs:409  edit: crates/app/src/state/events.rs:410 if self.site_info.as_ref().is_some_and(|i| i.tab == id) turned round. exit 101
-  killed    crates/app/src/state/events.rs:410  edit: crates/app/src/state/events.rs:413 if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) turned round. exit 101
-  killed    crates/app/src/state/events.rs:427  edit: crates/app/src/state/events.rs:427 E::CrashedDetail { tab, status, code, error } ignored. exit 101
-  killed    crates/app/src/state/events.rs:435  edit: crates/app/src/state/events.rs:435 E::Loaded(k) ignored. exit 101
-  killed    crates/app/src/state/events.rs:437  edit: crates/app/src/state/events.rs:438 if !self.has_live_page(id) turned round. exit 101
-  killed    crates/app/src/state/events.rs:446  edit: crates/app/src/state/events.rs:446 E::LoadFailed(k, u) ignored. exit 101
-  killed    crates/app/src/state/events.rs:448  edit: crates/app/src/state/events.rs:448 if self.is_stale_load_failure(id, &u) turned round. exit 101
-  killed    crates/app/src/state/events.rs:452  edit: crates/app/src/state/events.rs:453 if self.site_info.as_ref().is_some_and(|i| i.tab == id) turned round. exit 101
-  killed    crates/app/src/state/events.rs:453  edit: crates/app/src/state/events.rs:456 if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) turned round. exit 101
-  killed    crates/app/src/state/events.rs:481  edit: crates/app/src/state/events.rs:481 E::LoadFailedDetail { tab, url, code, error } ignored. exit 101
-  killed    crates/app/src/state/events.rs:483  edit: crates/app/src/state/events.rs:483 if self.is_stale_load_failure(id, &url) turned round. exit 101
-  killed    crates/app/src/state/events.rs:492  edit: crates/app/src/state/events.rs:492 E::OpenUrl(u) ignored. exit 101
-  killed    crates/app/src/state/events.rs:511  edit: crates/app/src/state/events.rs:511 E::LinkPreview { from, url, private } ignored. exit 101
-  killed    crates/app/src/state/events.rs:514  edit: crates/app/src/state/events.rs:514 E::LinkPreviewEscape { key } ignored. exit 101
-  killed    crates/app/src/state/events.rs:517  edit: crates/app/src/state/events.rs:517 E::LinkStatus { tab, url, pointer } ignored. exit 101
-  killed    crates/app/src/state/events.rs:520  edit: crates/app/src/state/events.rs:520 E::LinkStatusDodge { tab, dodge } ignored. exit 101
-  killed    crates/app/src/state/events.rs:523  edit: crates/app/src/state/events.rs:523 E::Closed(k) ignored. exit 101
-  killed    crates/app/src/state/events.rs:529  edit: crates/app/src/state/events.rs:530 if !self.has_live_page(id) turned round. exit 101
-  killed    crates/app/src/state/events.rs:536  edit: crates/app/src/state/events.rs:536 if !self.quitting && !rune::quitting() && self.b.tab(id).is_some() turned round. exit 101
-  killed    crates/app/src/state/events.rs:540  edit: crates/app/src/state/events.rs:540 E::Peek(sig) ignored. exit 101
-  killed    crates/app/src/state/events.rs:543  edit: crates/app/src/state/events.rs:543 E::CookiesElsewhere { tab, req, jars } ignored. exit 101
-  killed    crates/app/src/state/events.rs:546  edit: crates/app/src/state/events.rs:546 E::SessionCookies { req, origin, has_httponly } ignored. exit 101
-  killed    crates/app/src/state/events.rs:550  edit: crates/app/src/state/events.rs:550 E::BusyReason { tab, req, why } ignored. exit 101
-  killed    crates/app/src/state/events.rs:554  edit: crates/app/src/state/events.rs:554 E::Busy { tab, req, busy } ignored. exit 101
-  killed    crates/app/src/state/events.rs:556  edit: crates/app/src/state/events.rs:556 if self.pending_move.as_ref().is_some_and(|p| p.req == req) turned round. exit 101
-  killed    crates/app/src/state/events.rs:561  edit: crates/app/src/state/events.rs:561 E::Audio { tab, playing } ignored. exit 101
-  killed    crates/app/src/state/events.rs:564  edit: crates/app/src/state/events.rs:564 E::Zoom { tab, percent, can_in, can_out } ignored. exit 101
-  killed    crates/app/src/state/events.rs:567  edit: crates/app/src/state/events.rs:567 E::ZoomMenu { tab } ignored. exit 101
-  killed    crates/app/src/state/events.rs:570  edit: crates/app/src/state/events.rs:570 E::ZoomDismiss ignored. exit 101
-  killed    crates/app/src/state/events.rs:573  edit: crates/app/src/state/events.rs:573 E::NavHistory { tab, req, current_index, entries } ignored. exit 101
-  killed    crates/app/src/state/events.rs:576  edit: crates/app/src/state/events.rs:576 E::NavHistoryDismiss ignored. exit 101
-  killed    crates/app/src/state/events.rs:579  edit: crates/app/src/state/events.rs:579 E::SwitcherStep { reverse } ignored. exit 101
-  killed    crates/app/src/state/events.rs:582  edit: crates/app/src/state/events.rs:582 E::SwitcherCommit ignored. exit 101
-  killed    crates/app/src/state/events.rs:585  edit: crates/app/src/state/events.rs:585 E::SwitcherCancel ignored. exit 101
-  killed    crates/app/src/state/events.rs:588  edit: crates/app/src/state/events.rs:588 E::CommandHeld { held } ignored. exit 101
-  killed    crates/app/src/state/events.rs:591  edit: crates/app/src/state/events.rs:591 E::PageContextMenu(ctx) ignored. exit 101
-  killed    crates/app/src/state/events.rs:594  edit: crates/app/src/state/events.rs:594 E::PageContextMenuDismiss { req } ignored. exit 101
+  killed    crates/app/src/state/events.rs:29  edit: crates/app/src/state/events.rs:29 if self.on_held_event(&e) turned round. exit 101
+  killed    crates/app/src/state/events.rs:37  edit: crates/app/src/state/events.rs:37 E::Ready ignored. exit 101
+  killed    crates/app/src/state/events.rs:46  edit: crates/app/src/state/events.rs:46 E::Url(k, u) ignored. exit 101
+  killed    crates/app/src/state/events.rs:59  edit: crates/app/src/state/events.rs:59 if was_active turned round. exit 101
+  killed    crates/app/src/state/events.rs:66  edit: crates/app/src/state/events.rs:67 if menu_on_tab turned round. exit 101
+  killed    crates/app/src/state/events.rs:73  edit: crates/app/src/state/events.rs:73 if left_failed_page turned round. exit 101
+  killed    crates/app/src/state/events.rs:82  edit: crates/app/src/state/events.rs:82 if old_host != new_host turned round. exit 101
+  killed    crates/app/src/state/events.rs:92  edit: crates/app/src/state/events.rs:92 if self.is_failed(id) turned round. exit 101
+  killed    crates/app/src/state/events.rs:94  edit: crates/app/src/state/events.rs:94 if !self.b.is_private(id) turned round. exit 101
+  killed    crates/app/src/state/events.rs:98  edit: crates/app/src/state/events.rs:98 if !self.is_failed(id) turned round. exit 101
+  killed    crates/app/src/state/events.rs:103  edit: crates/app/src/state/events.rs:103 E::Title(k, title) ignored. exit 101
+  killed    crates/app/src/state/events.rs:105  edit: crates/app/src/state/events.rs:105 if !title.is_empty() turned round. exit 101
+  killed    crates/app/src/state/events.rs:107  edit: crates/app/src/state/events.rs:108 if !self.has_live_page(id) turned round. exit 101
+  killed    crates/app/src/state/events.rs:116  edit: crates/app/src/state/events.rs:116 if self.b.tab(id).is_some_and(|t| t.title == title && (kept_out || session::titled(&self.history, &t.url, &title))) turned round. exit 101
+  killed    crates/app/src/state/events.rs:121  edit: crates/app/src/state/events.rs:121 if t.saved_url.is_some() && !t.is_away() && t.saved_title.is_none() && !title.trim().is_empty() turned round. exit 101
+  killed    crates/app/src/state/events.rs:125  edit: crates/app/src/state/events.rs:125 if !kept_out turned round. exit 101
+  killed    crates/app/src/state/events.rs:131  edit: crates/app/src/state/events.rs:131 E::Loading { tab, loading, back, forward, secure } ignored. exit 101
+  killed    crates/app/src/state/events.rs:138  edit: crates/app/src/state/events.rs:139 if !loading turned round. exit 101
+  killed    crates/app/src/state/events.rs:157  edit: crates/app/src/state/events.rs:157 if unchanged turned round. exit 101
+  killed    crates/app/src/state/events.rs:168  edit: crates/app/src/state/events.rs:169 if !loading turned round. exit 101
+  killed    crates/app/src/state/events.rs:176  edit: crates/app/src/state/events.rs:176 if menu_on_tab turned round. exit 101
+  killed    crates/app/src/state/events.rs:182  edit: crates/app/src/state/events.rs:182 if loading && self.nothing_loaded && self.first_load.is_none() turned round. exit 101
+  killed    crates/app/src/state/events.rs:184  edit: crates/app/src/state/events.rs:184 if !loading turned round. exit 101
+  killed    crates/app/src/state/events.rs:196  edit: crates/app/src/state/events.rs:196 if menu_stale turned round. exit 101
+  killed    crates/app/src/state/events.rs:209  edit: crates/app/src/state/events.rs:209 E::Favicon(k, u) ignored. exit 101
+  killed    crates/app/src/state/events.rs:210  edit: crates/app/src/state/events.rs:210 if self.live_page(k).is_none() turned round. exit 101
+  killed    crates/app/src/state/events.rs:215  edit: crates/app/src/state/events.rs:215 E::FaviconRgba(k, w, h, rgba) ignored. exit 101
+  killed    crates/app/src/state/events.rs:249  edit: crates/app/src/state/events.rs:249 E::OpenTab { from, url, foreground, private } ignored. exit 101
+  killed    crates/app/src/state/events.rs:251  edit: crates/app/src/state/events.rs:251 if url::is_internal(&url) turned round. exit 101
+  killed    crates/app/src/state/events.rs:257  edit: crates/app/src/state/events.rs:257 if foreground turned round. exit 101
+  killed    crates/app/src/state/events.rs:321  edit: crates/app/src/state/events.rs:321 if foreground && space == self.b.active_space turned round. exit 101
+  killed    crates/app/src/state/events.rs:329  edit: crates/app/src/state/events.rs:329 E::Shortcut(s) ignored. exit 101
+  killed    crates/app/src/state/events.rs:330  edit: crates/app/src/state/events.rs:330 E::PopoverClosed ignored. exit 101
+  killed    crates/app/src/state/events.rs:331  edit: crates/app/src/state/events.rs:331 E::DownloadRefused { tab } ignored. exit 101
+  killed    crates/app/src/state/events.rs:336  edit: crates/app/src/state/events.rs:336 E::Download(d) ignored. exit 101
+  killed    crates/app/src/state/events.rs:338  edit: crates/app/src/state/events.rs:338 if d.private && self.b.private_space().is_none() turned round. exit 101
+  killed    crates/app/src/state/events.rs:343  edit: crates/app/src/state/events.rs:343 E::CdpResult { id, tab, ok, result } ignored. exit 101
+  killed    crates/app/src/state/events.rs:356  edit: crates/app/src/state/events.rs:356 E::SitePermissions { tab, origin, req, permissions, error } ignored. exit 101
+  killed    crates/app/src/state/events.rs:359  edit: crates/app/src/state/events.rs:359 E::SiteCookies { tab, origin, req, count } ignored. exit 101
+  killed    crates/app/src/state/events.rs:362  edit: crates/app/src/state/events.rs:362 E::SiteStorage { tab, origin, req, bytes } ignored. exit 101
+  killed    crates/app/src/state/events.rs:365  edit: crates/app/src/state/events.rs:365 E::SiteDataCleared { tab, origin, req, ok, cookies_deleted, storage_cleared, error } ignored. exit 101
+  killed    crates/app/src/state/events.rs:368  edit: crates/app/src/state/events.rs:368 E::Found { tab, count, active, last } ignored. exit 101
+  killed    crates/app/src/state/events.rs:369  edit: crates/app/src/state/events.rs:369 E::PageFocused(k) ignored. exit 101
+  killed    crates/app/src/state/events.rs:370  edit: crates/app/src/state/events.rs:370 if self.engine.page_is_key(k) && crate::sidebar_keys::page_took_keys(self, tx) turned round. exit 101
+  killed    crates/app/src/state/events.rs:373  edit: crates/app/src/state/events.rs:373 if !self.bar.open && self.tab_menu.is_none() && self.page_menu.is_none() && self.engine.page_is_key(k) && (crate::agent_pill::page_took_keys(self, tx) || crate::report::page_took_keys(self, tx)) turned round. exit 101
+  killed    crates/app/src/state/events.rs:378  edit: crates/app/src/state/events.rs:378 if self.bar.open && self.bar.blurred.is_none() && self.engine.page_is_key(k) turned round. exit 101
+  killed    crates/app/src/state/events.rs:387  edit: crates/app/src/state/events.rs:387 if !self.bar.open && self.tab_menu.is_none() && self.page_menu.is_none() && self.engine.page_is_key(k) turned round. exit 101
+  killed    crates/app/src/state/events.rs:406  edit: crates/app/src/state/events.rs:406 E::Crashed(k) ignored. exit 101
+  killed    crates/app/src/state/events.rs:410  edit: crates/app/src/state/events.rs:411 if self.site_info.as_ref().is_some_and(|i| i.tab == id) turned round. exit 101
+  killed    crates/app/src/state/events.rs:411  edit: crates/app/src/state/events.rs:414 if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) turned round. exit 101
+  killed    crates/app/src/state/events.rs:428  edit: crates/app/src/state/events.rs:428 E::CrashedDetail { tab, status, code, error } ignored. exit 101
+  killed    crates/app/src/state/events.rs:436  edit: crates/app/src/state/events.rs:436 E::Loaded(k) ignored. exit 101
+  killed    crates/app/src/state/events.rs:438  edit: crates/app/src/state/events.rs:439 if !self.has_live_page(id) turned round. exit 101
+  killed    crates/app/src/state/events.rs:447  edit: crates/app/src/state/events.rs:447 E::LoadFailed(k, u) ignored. exit 101
+  killed    crates/app/src/state/events.rs:449  edit: crates/app/src/state/events.rs:449 if self.is_stale_load_failure(id, &u) turned round. exit 101
+  killed    crates/app/src/state/events.rs:453  edit: crates/app/src/state/events.rs:454 if self.site_info.as_ref().is_some_and(|i| i.tab == id) turned round. exit 101
+  killed    crates/app/src/state/events.rs:454  edit: crates/app/src/state/events.rs:457 if self.zoom_popover.as_ref().is_some_and(|p| p.tab == id) turned round. exit 101
+  killed    crates/app/src/state/events.rs:482  edit: crates/app/src/state/events.rs:482 E::LoadFailedDetail { tab, url, code, error } ignored. exit 101
+  killed    crates/app/src/state/events.rs:484  edit: crates/app/src/state/events.rs:484 if self.is_stale_load_failure(id, &url) turned round. exit 101
+  killed    crates/app/src/state/events.rs:493  edit: crates/app/src/state/events.rs:493 E::OpenUrl(u) ignored. exit 101
+  killed    crates/app/src/state/events.rs:512  edit: crates/app/src/state/events.rs:512 E::LinkPreview { from, url, private } ignored. exit 101
+  killed    crates/app/src/state/events.rs:515  edit: crates/app/src/state/events.rs:515 E::LinkPreviewEscape { key } ignored. exit 101
+  killed    crates/app/src/state/events.rs:518  edit: crates/app/src/state/events.rs:518 E::LinkStatus { tab, url, pointer } ignored. exit 101
+  killed    crates/app/src/state/events.rs:521  edit: crates/app/src/state/events.rs:521 E::LinkStatusDodge { tab, dodge } ignored. exit 101
+  killed    crates/app/src/state/events.rs:524  edit: crates/app/src/state/events.rs:524 E::Closed(k) ignored. exit 101
+  killed    crates/app/src/state/events.rs:530  edit: crates/app/src/state/events.rs:531 if !self.has_live_page(id) turned round. exit 101
+  killed    crates/app/src/state/events.rs:537  edit: crates/app/src/state/events.rs:537 if !self.quitting && !rune::quitting() && self.b.tab(id).is_some() turned round. exit 101
+  killed    crates/app/src/state/events.rs:541  edit: crates/app/src/state/events.rs:541 E::Peek(sig) ignored. exit 101
+  killed    crates/app/src/state/events.rs:544  edit: crates/app/src/state/events.rs:544 E::CookiesElsewhere { tab, req, jars } ignored. exit 101
+  killed    crates/app/src/state/events.rs:547  edit: crates/app/src/state/events.rs:547 E::SessionCookies { req, origin, has_httponly } ignored. exit 101
+  killed    crates/app/src/state/events.rs:551  edit: crates/app/src/state/events.rs:551 E::BusyReason { tab, req, why } ignored. exit 101
+  killed    crates/app/src/state/events.rs:555  edit: crates/app/src/state/events.rs:555 E::Busy { tab, req, busy } ignored. exit 101
+  killed    crates/app/src/state/events.rs:557  edit: crates/app/src/state/events.rs:557 if self.pending_move.as_ref().is_some_and(|p| p.req == req) turned round. exit 101
+  killed    crates/app/src/state/events.rs:562  edit: crates/app/src/state/events.rs:562 E::Audio { tab, playing } ignored. exit 101
+  killed    crates/app/src/state/events.rs:565  edit: crates/app/src/state/events.rs:565 E::Zoom { tab, percent, can_in, can_out } ignored. exit 101
+  killed    crates/app/src/state/events.rs:568  edit: crates/app/src/state/events.rs:568 E::ZoomMenu { tab } ignored. exit 101
+  killed    crates/app/src/state/events.rs:571  edit: crates/app/src/state/events.rs:571 E::ZoomDismiss ignored. exit 101
+  killed    crates/app/src/state/events.rs:574  edit: crates/app/src/state/events.rs:574 E::NavHistory { tab, req, current_index, entries } ignored. exit 101
+  killed    crates/app/src/state/events.rs:577  edit: crates/app/src/state/events.rs:577 E::NavHistoryDismiss ignored. exit 101
+  killed    crates/app/src/state/events.rs:580  edit: crates/app/src/state/events.rs:580 E::SwitcherStep { reverse } ignored. exit 101
+  killed    crates/app/src/state/events.rs:583  edit: crates/app/src/state/events.rs:583 E::SwitcherCommit ignored. exit 101
+  killed    crates/app/src/state/events.rs:586  edit: crates/app/src/state/events.rs:586 E::SwitcherCancel ignored. exit 101
+  killed    crates/app/src/state/events.rs:589  edit: crates/app/src/state/events.rs:589 E::CommandHeld { held } ignored. exit 101
+  killed    crates/app/src/state/events.rs:592  edit: crates/app/src/state/events.rs:592 E::PageContextMenu(ctx) ignored. exit 101
+  killed    crates/app/src/state/events.rs:595  edit: crates/app/src/state/events.rs:595 E::PageContextMenuDismiss { req } ignored. exit 101
   killed    crates/app/src/downloads.rs:186  edit: crates/app/src/downloads.rs:186 if prev_state.is_some_and(is_terminal) && !is_terminal(d.state) turned round. exit 101
   killed    crates/app/src/downloads.rs:191  edit: crates/app/src/downloads.rs:191 if s.downloads.iter().any(|i| i.id == d.id && i.private != d.private) turned round. exit 101
   killed    crates/app/src/downloads.rs:201  edit: crates/app/src/downloads.rs:201 if !d.name.is_empty() turned round. exit 101
@@ -132,12 +127,12 @@ every defect
   killed    crates/app/src/find.rs:173  edit: crates/app/src/find.rs:174 if !tx.key_repeat() turned round. exit 101
   killed    crates/app/src/find.rs:180  edit: crates/app/src/find.rs:181 if !tx.key_repeat() turned round. exit 101
   killed    crates/app/src/find.rs:186  edit: crates/app/src/find.rs:187 if !tx.key_repeat() turned round. exit 101
-  killed    crates/app/src/state/events.rs:19  edit: crates/app/src/state/events.rs the manager page's news does not reach ext_bridge. exit 101
-  killed    crates/app/src/state/events.rs:20  edit: crates/app/src/state/events.rs the sweeper page's news does not reach history_sweep. exit 101
-  killed    crates/app/src/state/events.rs:21  edit: crates/app/src/state/events.rs the mirror page's news does not reach ext_mirror. exit 101
-  killed    crates/app/src/state/events.rs:46  edit: crates/app/src/state/events.rs:46 news of a page the tab no longer has is taken, and of its live page dropped. exit 101
-  killed    crates/app/src/state/events.rs:130  edit: crates/app/src/state/events.rs:130 news of a page the tab no longer has is taken, and of its live page dropped. exit 101
-  killed    crates/app/src/state/events.rs:208  edit: crates/app/src/state/events.rs:208 news of a page the tab no longer has is taken, and of its live page dropped. exit 101
-  killed    crates/app/src/state/events.rs:215  edit: crates/app/src/state/events.rs:215 news of a page the tab no longer has is taken, and of its live page dropped. exit 101
-  killed    crates/app/src/state/events.rs:405  edit: crates/app/src/state/events.rs:405 news of a page the tab no longer has is taken, and of its live page dropped. exit 101
-  killed    crates/app/src/state/events.rs:427  edit: crates/app/src/state/events.rs:427 news of a page the tab no longer has is taken, and of its live page dropped. exit 101
+  killed    crates/app/src/state/events.rs:20  edit: crates/app/src/state/events.rs the manager page's news does not reach ext_bridge. exit 101
+  killed    crates/app/src/state/events.rs:21  edit: crates/app/src/state/events.rs the sweeper page's news does not reach history_sweep. exit 101
+  killed    crates/app/src/state/events.rs:22  edit: crates/app/src/state/events.rs the mirror page's news does not reach ext_mirror. exit 101
+  killed    crates/app/src/state/events.rs:47  edit: crates/app/src/state/events.rs:46 news of a page the tab no longer has is taken, and of its live page dropped. exit 101
+  killed    crates/app/src/state/events.rs:131  edit: crates/app/src/state/events.rs:130 news of a page the tab no longer has is taken, and of its live page dropped. exit 101
+  killed    crates/app/src/state/events.rs:209  edit: crates/app/src/state/events.rs:208 news of a page the tab no longer has is taken, and of its live page dropped. exit 101
+  killed    crates/app/src/state/events.rs:216  edit: crates/app/src/state/events.rs:215 news of a page the tab no longer has is taken, and of its live page dropped. exit 101
+  killed    crates/app/src/state/events.rs:406  edit: crates/app/src/state/events.rs:405 news of a page the tab no longer has is taken, and of its live page dropped. exit 101
+  killed    crates/app/src/state/events.rs:428  edit: crates/app/src/state/events.rs:427 news of a page the tab no longer has is taken, and of its live page dropped. exit 101

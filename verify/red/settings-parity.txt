@@ -2,35 +2,35 @@
 # command: sh verify/cargo-test.sh -q -p lointain-core settings::tests && sh verify/cargo-test.sh -q -p lointain-core cli::tests && sh verify/cargo-test.sh -q -p lointain --lib cli::tests && sh verify/cargo-test.sh -q -p lointain --lib settings::tests::command_bar_modifies_every_config_parameter_and_shortcut_preserving_comments
 # defect: crates/core/src/settings.rs:888 edit: SettingId::IconLabels => TomlValue::Bool(cfg.icon_labels), becomes SettingId::IconLabels => TomlValue::Bool(!cfg.icon_labels),
 # exit: 101
-# digest: b30428851a35b769
+# digest: 42bbfa7b21d41feb
 FAIL  settings-parity. a planted defect made the check fail at crates/core/src/settings.rs:888: edit: SettingId::IconLabels => TomlValue::Bool(cfg.icon_labels), becomes SettingId::IconLabels => TomlValue::Bool(!cfg.icon_labels), (exit 101)
 running 13 tests
-........... 11/13
+.......... 10/13
 settings::tests::defaults_round_trip_to_config_default --- FAILED
 settings::tests::a_hidden_section_is_offered_nowhere_and_keeps_its_values --- FAILED
-
+.
 failures:
 
 ---- settings::tests::defaults_round_trip_to_config_default stdout ----
 
-thread 'settings::tests::defaults_round_trip_to_config_default' (63027814) panicked at crates/core/src/settings.rs:1194:9:
+thread 'settings::tests::defaults_round_trip_to_config_default' (65675700) panicked at crates/core/src/settings.rs:1194:9:
 assertion `left == right` failed
   left: Config { transparency: "medium", text_size: "default", search: Search { name: "DuckDuckGo", url: "https://duckduckgo.com/?q={}", suggest: Auto }, extensions: [], sidebar: Sidebar { side: "left", visible: true, extensions: true, extension_open: "popover", popup: "right", pinned_extensions: [], swipe_spaces: true }, restore_session: true, icon_labels: true, downloads: Downloads { folder: "~/Downloads", sidebar: true, preview_pdfs: true }, pages: Pages { scheme: "system" }, ai: Ai { provider: "", model: "", endpoint: "" }, tabs: Tabs { sleep_after: 120, max_awake: 0 }, shelf: Shelf { keep_days: 30 }, history: History { keep_days: 365 }, privacy: Privacy { save_passwords: false }, agents: Agents { ask: true, program: "claude" } }
  right: Config { transparency: "medium", text_size: "default", search: Search { name: "DuckDuckGo", url: "https://duckduckgo.com/?q={}", suggest: Auto }, extensions: [], sidebar: Sidebar { side: "left", visible: true, extensions: true, extension_open: "popover", popup: "right", pinned_extensions: [], swipe_spaces: true }, restore_session: true, icon_labels: false, downloads: Downloads { folder: "~/Downloads", sidebar: true, preview_pdfs: true }, pages: Pages { scheme: "system" }, ai: Ai { provider: "", model: "", endpoint: "" }, tabs: Tabs { sleep_after: 120, max_awake: 0 }, shelf: Shelf { keep_days: 30 }, history: History { keep_days: 365 }, privacy: Privacy { save_passwords: false }, agents: Agents { ask: true, program: "claude" } }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 ---- settings::tests::a_hidden_section_is_offered_nowhere_and_keeps_its_values stdout ----
 
-thread 'settings::tests::a_hidden_section_is_offered_nowhere_and_keeps_its_values' (63027811) panicked at crates/core/src/settings.rs:1098:9:
+thread 'settings::tests::a_hidden_section_is_offered_nowhere_and_keeps_its_values' (65675697) panicked at crates/core/src/settings.rs:1098:9:
 assertion `left == right` failed
   left: Config { transparency: "medium", text_size: "default", search: Search { name: "DuckDuckGo", url: "https://duckduckgo.com/?q={}", suggest: Auto }, extensions: [], sidebar: Sidebar { side: "left", visible: true, extensions: true, extension_open: "popover", popup: "right", pinned_extensions: [], swipe_spaces: true }, restore_session: true, icon_labels: true, downloads: Downloads { folder: "~/Downloads", sidebar: true, preview_pdfs: true }, pages: Pages { scheme: "system" }, ai: Ai { provider: "ollama", model: "llama3.2", endpoint: "http://127.0.0.1:11434" }, tabs: Tabs { sleep_after: 120, max_awake: 0 }, shelf: Shelf { keep_days: 30 }, history: History { keep_days: 365 }, privacy: Privacy { save_passwords: false }, agents: Agents { ask: true, program: "claude" } }
  right: Config { transparency: "medium", text_size: "default", search: Search { name: "DuckDuckGo", url: "https://duckduckgo.com/?q={}", suggest: Auto }, extensions: [], sidebar: Sidebar { side: "left", visible: true, extensions: true, extension_open: "popover", popup: "right", pinned_extensions: [], swipe_spaces: true }, restore_session: true, icon_labels: false, downloads: Downloads { folder: "~/Downloads", sidebar: true, preview_pdfs: true }, pages: Pages { scheme: "system" }, ai: Ai { provider: "ollama", model: "llama3.2", endpoint: "http://127.0.0.1:11434" }, tabs: Tabs { sleep_after: 120, max_awake: 0 }, shelf: Shelf { keep_days: 30 }, history: History { keep_days: 365 }, privacy: Privacy { save_passwords: false }, agents: Agents { ask: true, program: "claude" } }
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
     settings::tests::a_hidden_section_is_offered_nowhere_and_keeps_its_values
     settings::tests::defaults_round_trip_to_config_default
 
-test result: FAILED. 11 passed; 2 failed; 0 ignored; 0 measured; 460 filtered out; finished in 0.00s
+test result: FAILED. 11 passed; 2 failed; 0 ignored; 0 measured; 470 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

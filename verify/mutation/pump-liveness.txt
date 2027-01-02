@@ -1,4 +1,4 @@
-$ cargo test -q -p lointain-engine --lib pump::tests::every_ask_is_served_by_its_deadline
+$ sh verify/cargo-test.sh -q -p lointain-engine --lib pump::tests::every_ask_is_served_by_its_deadline
 mutate pump-liveness
 files crates/engine/src/pump.rs
 planted 6 edits from the list you wrote.

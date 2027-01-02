@@ -1,9 +1,17 @@
 # made by 100x verify mutate
-# command: cargo test -q -p lointain-engine --lib -- the_app_class_answers only_a_closed_tab
+# command: sh verify/cargo-test.sh -q -p lointain-engine --lib -- the_app_class_answers only_a_closed_tab
 # defect: crates/engine/src/handlers.rs:128 edit: an open tab's page is left without asking
 # exit: 101
-# digest: 73e820e2d3f11e90
+# digest: 9c69d60fcb5dc329
 FAIL  leave-site-dialogs. a planted defect made the check fail at crates/engine/src/handlers.rs:128: edit: an open tab's page is left without asking (exit 101)
+warning: unused variable: `page_kept`
+   --> crates/engine/src/handlers.rs:123:31
+    |
+123 | fn leaving_page(key: PageKey, page_kept: bool) -> bool {
+    |                               ^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_page_kept`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
 warning: unused variable: `page_kept`
    --> crates/engine/src/handlers.rs:123:31
     |
@@ -20,7 +28,7 @@ failures:
 
 ---- handlers::unload_tests::only_a_closed_tab_s_leave_site_is_answered_without_asking stdout ----
 
-thread 'handlers::unload_tests::only_a_closed_tab_s_leave_site_is_answered_without_asking' (59638334) panicked at crates/engine/src/handlers.rs:140:9:
+thread 'handlers::unload_tests::only_a_closed_tab_s_leave_site_is_answered_without_asking' (66015450) panicked at crates/engine/src/handlers.rs:140:9:
 an open tab's page asks the person
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -28,6 +36,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     handlers::unload_tests::only_a_closed_tab_s_leave_site_is_answered_without_asking
 
-test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 121 filtered out; finished in 0.01s
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 121 filtered out; finished in 0.59s
 
 error: test failed, to rerun pass `-p lointain-engine --lib`

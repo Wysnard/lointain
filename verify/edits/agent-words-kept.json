@@ -9,7 +9,7 @@
   "file": "crates/app/src/agent_pill.rs",
   "find": "            (k.answers, k.sel) = (None, usize::MAX);\n        }\n        k.was = is;",
   "replace": "            k.answers = None;\n        }\n        k.was = is;",
-  "why": "the tab that was chosen becomes the yes"
+  "why": "a row chosen on one question answers the next"
  },
  {
   "file": "crates/app/src/agent_pill.rs",

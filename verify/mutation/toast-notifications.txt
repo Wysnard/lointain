@@ -17,4 +17,4 @@ every defect
   killed    crates/core/src/toast.rs:242  edit: hovering a notice does not pause it. exit 101
   killed    crates/core/src/toast.rs:249  edit: an unread error is lost behind a confirmation. exit 101
   killed    crates/core/src/toast.rs:10  edit: Undo is offered for less time. exit 101
-  killed    crates/app/src/toast.rs:41  edit: the notice's words take the colour of its ground. exit 101
+  killed    crates/app/src/toast.rs:41  edit: the notice's words fade to a grey just under 4.5:1 on its ground. exit 101

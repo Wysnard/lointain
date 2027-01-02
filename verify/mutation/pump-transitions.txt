@@ -1,4 +1,4 @@
-$ cargo test -q -p lointain-engine --lib -- pump::tests::a_sooner_request_replaces_a_later_timer pump::tests::a_later_request_rides_on_an_earlier_timer pump::tests::now_requests_coalesce_until_the_pump_runs pump::tests::delays_are_capped
+$ sh verify/cargo-test.sh -q -p lointain-engine --lib -- pump::tests::a_sooner_request_replaces_a_later_timer pump::tests::a_later_request_rides_on_an_earlier_timer pump::tests::now_requests_coalesce_until_the_pump_runs pump::tests::delays_are_capped
 mutate pump-transitions
 files crates/engine/src/pump.rs
 planted 6 edits from the list you wrote.

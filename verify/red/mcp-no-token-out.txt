@@ -2,7 +2,7 @@
 # command: sh verify/cargo-test.sh -q -p lointain-core --lib mcp::tests::no_answer_of_a_tool
 # defect: crates/core/src/mcp.rs:468 edit: answers are not scrubbed
 # exit: 101
-# digest: 584c5514728019bb
+# digest: af4abf83a89cd17b
 FAIL  mcp-no-token-out. a planted defect made the check fail at crates/core/src/mcp.rs:468: edit: answers are not scrubbed (exit 101)
 warning: method `scrub` is never used
    --> crates/core/src/mcp.rs:480:8
@@ -34,7 +34,7 @@ failures:
 
 ---- mcp::tests::no_answer_of_a_tool_holds_the_token stdout ----
 
-thread 'mcp::tests::no_answer_of_a_tool_holds_the_token' (62642361) panicked at crates/core/src/mcp/tests.rs:122:13:
+thread 'mcp::tests::no_answer_of_a_tool_holds_the_token' (65655003) panicked at crates/core/src/mcp/tests.rs:122:13:
 open (fail: true): Error("broke near abababababababababababababababababababababababababababababababab"){"content":[{"text":"broke near abababababababababababababababababababababababababababababababab","type":"text"}],"isError":true}
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -42,6 +42,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     mcp::tests::no_answer_of_a_tool_holds_the_token
 
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 472 filtered out; finished in 0.00s
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 482 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

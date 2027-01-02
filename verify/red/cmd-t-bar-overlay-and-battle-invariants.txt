@@ -1,9 +1,9 @@
 # made by 100x verify mutate
-# command: sh verify/cargo-test.sh -q -p lointain --lib -- overlay::tests::the_bar overlay::tests::an_open_bar overlay::tests::a_bar_closed && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- command_bar::bar_window_on_key command_bar::rapid_cmd_t command_bar::unicode_and_multibyte command_bar::stale_bar_scopes find:: overlays::modal_collision random_sequences::randomized_rapid
-# defect: crates/app/src/overlay.rs:374 edit: Skip ordering out a bar closed before its window had a number or after macOS did not place it
+# command: sh verify/cargo-test.sh -q -p lointain --lib -- overlay::tests::the_bar overlay::tests::an_open_bar overlay::tests::a_bar_closed && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- command_bar::bar_window_on_key command_bar::rapid_cmd_t command_bar::unicode_and_multibyte command_bar::stale_bar_scopes find:: surface_matrix:: random_sequences::randomized_rapid
+# defect: crates/app/src/overlay.rs:389 edit: Skip ordering out a bar closed before its window had a number or after macOS did not place it
 # exit: 101
-# digest: daf1100383bf4191
-FAIL  cmd-t-bar-overlay-and-battle-invariants. a planted defect made the check fail at crates/app/src/overlay.rs:374: edit: Skip ordering out a bar closed before its window had a number or after macOS did not place it (exit 101)
+# digest: 0e7cdadcb52cd783
+FAIL  cmd-t-bar-overlay-and-battle-invariants. a planted defect made the check fail at crates/app/src/overlay.rs:389: edit: Skip ordering out a bar closed before its window had a number or after macOS did not place it (exit 101)
 running 4 tests
 ... 3/4
 overlay::tests::a_bar_closed_and_opened_while_its_window_is_made_still_comes_up --- FAILED
@@ -12,7 +12,7 @@ failures:
 
 ---- overlay::tests::a_bar_closed_and_opened_while_its_window_is_made_still_comes_up stdout ----
 
-thread 'overlay::tests::a_bar_closed_and_opened_while_its_window_is_made_still_comes_up' (56158624) panicked at crates/app/src/overlay.rs:897:9:
+thread 'overlay::tests::a_bar_closed_and_opened_while_its_window_is_made_still_comes_up' (65966546) panicked at crates/app/src/overlay.rs:916:9:
 assertion `left == right` failed: closed, it must not come up later
   left: []
  right: [Place(Bar, None, false)]
@@ -22,6 +22,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     overlay::tests::a_bar_closed_and_opened_while_its_window_is_made_still_comes_up
 
-test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 359 filtered out; finished in 0.00s
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 360 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain --lib`

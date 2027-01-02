@@ -1,18 +1,17 @@
 # made by 100x verify mutate
-# command: cargo test -q -p lointain downloads::tests
-# defect: crates/app/src/downloads.rs:511 edit: time left rounds down
+# command: sh verify/cargo-test.sh -q -p lointain downloads::tests
+# defect: crates/app/src/downloads.rs:583 edit: time left rounds down
 # exit: 101
-# digest: 577e87ae8da99536
-FAIL  downloads-text. a planted defect made the check fail at crates/app/src/downloads.rs:511: edit: time left rounds down (exit 101)
+# digest: 32439822e877bfe1
+FAIL  downloads-text. a planted defect made the check fail at crates/app/src/downloads.rs:583: edit: time left rounds down (exit 101)
 running 4 tests
-. 1/4
 downloads::tests::status_lines --- FAILED
-..
+...
 failures:
 
 ---- downloads::tests::status_lines stdout ----
 
-thread 'downloads::tests::status_lines' (5049503) panicked at crates/app/src/downloads.rs:1052:9:
+thread 'downloads::tests::status_lines' (65991326) panicked at crates/app/src/downloads.rs:1084:9:
 assertion `left == right` failed
   left: "2.4 of 8.1 MB · 5s"
  right: "2.4 of 8.1 MB · 6s"
@@ -22,6 +21,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     downloads::tests::status_lines
 
-test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 229 filtered out; finished in 0.05s
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 360 filtered out; finished in 0.05s
 
 error: test failed, to rerun pass `-p lointain --lib`
