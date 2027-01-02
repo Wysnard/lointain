@@ -11332,3 +11332,6 @@ ts	id	event	commit	hash	note	result
 2027-01-02T06:22:17Z	seam-sweep	sync	fa9a0841	9a202165741d6f3e	Merge of main (#297: two tables say what opens over what) into the one-command fix: read both diffs; they touch different code and the check passes on the result	holds
 2027-01-02T06:22:18Z	ui-idle-no-work	run	fa9a0841	e8b1671695376169	exit 0, 22.1 s	holds
 2027-01-02T06:22:40Z	ui-idle-no-work	sync	fa9a0841	e8b1671695376169	Merge of main (#297: two tables say what opens over what) into the one-command fix: read both diffs; they touch different code and the check passes on the result	holds
+2027-01-02T06:47:48Z	seam-sweep	run	2831e547	a925159c2e483d60	exit 0, 44.3 s	holds
+2027-01-02T06:48:32Z	seam-sweep	sync	2831e547	a925159c2e483d60	Merge of #296 and the surface tables (#297): the merged code is the page command cleanup plus the diff of #297, no file holds both	holds
+2027-01-02T06:48:32Z	seam-sweep	run	2831e547	a925159c2e483d60	exit 0, 39.8 s	holds
