@@ -92,19 +92,14 @@ pub(crate) struct OpenPopup<W> {
     pub tile: Option<PopoverTile>,
     pub size: (i32, i32),
     pub reveal: Reveal,
-    pub browser_id: Option<i32>,
+    pub browser_id: i32,
     pub handle: W,
 }
 
 impl<W> OpenPopup<W> {
-    /// True when `id` belongs to this popup's browser (or when no browser id was reported).
-    /// A known stale browser id never matches a different or still-unbound popup.
+    /// True when `id` belongs to this popup's browser (or when CEF passed no browser handle).
     fn matches_browser(&self, id: Option<i32>) -> bool {
-        match (self.browser_id, id) {
-            (Some(mine), Some(got)) => mine == got,
-            (None, Some(_)) => false,
-            (_, None) => true,
-        }
+        id.is_none_or(|got| got == self.browser_id)
     }
 }
 
@@ -306,7 +301,7 @@ impl<W> PopoverMachine<W> {
         jar: u64,
         url: String,
         tile: Option<PopoverTile>,
-        browser_id: Option<i32>,
+        browser_id: i32,
         handle: W,
         now: f64,
     ) {
@@ -608,21 +603,46 @@ fn open_popover_with_tile(over: PopoverOver, url: &str, tile_source: TileSource)
         m.borrow_mut().resolve_open(over, url, tile, had_previous, jar_status, has_target)
     }) {
         OpenPlan::Refused { emit_closed } => {
-            if emit_closed {
-                emit(Event::PopoverClosed);
-            }
+            finish_close((None, emit_closed));
             return false;
         }
         OpenPlan::WaitForJar => return true,
         OpenPlan::Launch { tile, had_previous } => (tile, had_previous),
     };
 
+    let Some((browser_id, handle, ns)) = create_live_popup(over, jar_id, jar_ctx, url, &target_str) else {
+        finish_close((None, had_previous));
+        return false;
+    };
+    MACHINE.with(|m| {
+        m.borrow_mut().install_open(over, jar_id, url.to_string(), tile, browser_id, handle, now_secs());
+    });
+    place_popover();
+    #[cfg(target_os = "macos")]
+    schedule_popup_frame();
+    #[cfg(target_os = "macos")]
+    if !HIDDEN.load(Ordering::SeqCst)
+        && !BACKGROUND.load(Ordering::Relaxed)
+        && let Some(n) = ns
+    {
+        n.makeKeyAndOrderFront(None);
+    }
+    true
+}
+
+fn create_live_popup(
+    over: PopoverOver,
+    jar_id: u64,
+    jar_ctx: Option<cef::RequestContext>,
+    url: &str,
+    target_str: &str,
+) -> Option<(i32, LiveHandle, Option<NsWindow>)> {
     ensure_anchor_window(jar_id, jar_ctx.clone());
     let mut extra = dictionary_value_create();
     if let Some(d) = extra.as_mut() {
         d.set_string(
             Some(&CefString::from("lointain_target")),
-            Some(&CefString::from(target_str.as_str())),
+            Some(&CefString::from(target_str)),
         );
     }
     let mut client = LointainClient::new(SharedKey::new(PageKey::Popover));
@@ -631,27 +651,22 @@ fn open_popover_with_tile(over: PopoverOver, url: &str, tile_source: TileSource)
     // With no jar of its own, the original profile, named (see `create_tab_in`: no context means
     // the profile Chrome used last).
     let mut ctx = jar_ctx.or_else(request_context_get_global_context);
-    let Some(view) = browser_view_create(
+    let view = browser_view_create(
         Some(&mut client),
         Some(&CefString::from(url)),
         Some(&settings),
         extra.as_mut(),
         ctx.as_mut(),
         Some(&mut delegate),
-    ) else {
-        if had_previous {
-            emit(Event::PopoverClosed);
-        }
-        return false;
-    };
+    )?;
     let mut wdel = LointainWindowDelegate::new(PageKey::Popover, RefCell::new(Some(view.clone())));
-    let Some(window) = window_create_top_level(Some(&mut wdel)) else {
-        if had_previous {
-            emit(Event::PopoverClosed);
-        }
-        return false;
+    let window = window_create_top_level(Some(&mut wdel))?;
+    let Some(browser_id) = view.browser().map(|b| b.identifier()) else {
+        debug_assert!(false, "extension popup window created without a Chromium browser");
+        eprintln!("lointain: refusing extension popup without a Chromium browser");
+        window.close();
+        return None;
     };
-    let browser_id = view.browser().map(|b| b.identifier());
     #[cfg(target_os = "macos")]
     let ns = {
         let ns = mac::window_of_view(window.window_handle() as *mut c_void);
@@ -672,21 +687,7 @@ fn open_popover_with_tile(over: PopoverOver, url: &str, tile_source: TileSource)
     if debug() {
         eprintln!("[popover] open {url} over {over:?} target={target_str}");
     }
-    let handle = LiveHandle { window, view, ns: ns.clone() };
-    MACHINE.with(|m| {
-        m.borrow_mut().install_open(over, jar_id, url.to_string(), tile, browser_id, handle, now_secs());
-    });
-    place_popover();
-    #[cfg(target_os = "macos")]
-    schedule_popup_frame();
-    #[cfg(target_os = "macos")]
-    if !HIDDEN.load(Ordering::SeqCst)
-        && !BACKGROUND.load(Ordering::Relaxed)
-        && let Some(n) = ns
-    {
-        n.makeKeyAndOrderFront(None);
-    }
-    true
+    Some((browser_id, LiveHandle { window, view, ns: ns.clone() }, ns))
 }
 
 pub fn popover_open() -> bool {
@@ -1028,7 +1029,7 @@ mod tests {
         assert!(matches!(m.state(), PopoverState::Closed));
 
         // Install an open popup in jar 2; dropping jar 3 leaves it alone, dropping jar 2 closes it.
-        m.install_open(PopoverOver::Space(2), 2, "chrome-extension://ext/pop.html".into(), Some(tile), Some(20), 200, 0.0);
+        m.install_open(PopoverOver::Space(2), 2, "chrome-extension://ext/pop.html".into(), Some(tile), 20, 200, 0.0);
         assert_eq!(m.close_for_jar(3), (None, false));
         assert!(m.is_open());
         assert_eq!(m.close_for_jar(2), (Some(200), true));
@@ -1052,7 +1053,7 @@ mod tests {
         assert!(matches!(m.state(), PopoverState::Closed));
 
         // Clicking same tile while open stops in prepare_open and returns its handle + emit_closed = true.
-        m.install_open(PopoverOver::Page(tab(5)), 0, url.into(), None, Some(50), 500, 1.0);
+        m.install_open(PopoverOver::Page(tab(5)), 0, url.into(), None, 50, 500, 1.0);
         assert!(matches!(
             m.prepare_open(PopoverOver::Page(tab(5)), url, TileSource::Queued, true),
             OpenPrep::Stop { closing: Some(500), emit_closed: true }
@@ -1082,14 +1083,14 @@ mod tests {
         let url_b = "chrome-extension://b/pop.html";
 
         // Open popup A with browser_id 10.
-        m.install_open(PopoverOver::Page(tab(1)), 0, url_a.into(), None, Some(10), 100, 0.0);
+        m.install_open(PopoverOver::Page(tab(1)), 0, url_a.into(), None, 10, 100, 0.0);
 
         // Open popup B over the same page: closes A (handle 100) and launches B (browser_id 11).
         assert_eq!(
             open_step(&mut m, PopoverOver::Page(tab(1)), url_b, TileSource::Queued, true, JarStatus::Ready, true),
             Ok((Some(100), OpenPlan::Launch { tile: None, had_previous: true }))
         );
-        m.install_open(PopoverOver::Page(tab(1)), 0, url_b.into(), None, Some(11), 200, 0.1);
+        m.install_open(PopoverOver::Page(tab(1)), 0, url_b.into(), None, 11, 200, 0.1);
 
         // Late resize, load, crash, and on_before_close from old browser 10 must NEVER affect B.
         assert!(!m.on_resized(Some(10), 123, 456, 0.2));
@@ -1100,13 +1101,7 @@ mod tests {
         assert_eq!(m.open_ref().unwrap().handle, 200);
         assert_eq!(m.open_ref().unwrap().size, INITIAL_SIZE);
 
-        // Even if a replacement popup has no browser_id yet, a known stale id (10) still cannot close it.
-        m.install_open(PopoverOver::Page(tab(1)), 0, url_b.into(), None, None, 201, 0.2);
-        assert_eq!(m.on_browser_gone(Some(10)), (None, false));
-        assert_eq!(m.open_ref().unwrap().handle, 201);
-
         // Matching browser id closes cleanly.
-        m.install_open(PopoverOver::Page(tab(1)), 0, url_b.into(), None, Some(11), 200, 0.3);
         assert_eq!(m.on_browser_gone(Some(11)), (Some(200), true));
         assert!(!m.is_open());
     }
@@ -1114,7 +1109,7 @@ mod tests {
     #[test]
     fn reveal_lifecycle_progresses_waiting_to_showing_to_shown_and_honors_reduced_motion() {
         let mut m: PopoverMachine<u32> = PopoverMachine::default();
-        m.install_open(PopoverOver::Page(tab(1)), 0, "chrome-extension://a/pop.html".into(), None, Some(1), 10, 10.0);
+        m.install_open(PopoverOver::Page(tab(1)), 0, "chrome-extension://a/pop.html".into(), None, 1, 10, 10.0);
 
         // Not loaded yet: keeps ticking.
         assert_eq!(m.tick_reveal(10.05, 0.14), TickStep::KeepTicking);
@@ -1136,7 +1131,7 @@ mod tests {
 
         // Reduced motion skips Showing and jumps straight to Shown on RevealNow.
         let tile = PopoverTile { reduced_motion: true, ..sample_tile() };
-        m.install_open(PopoverOver::Page(tab(1)), 0, "chrome-extension://a/pop.html".into(), Some(tile), Some(2), 20, 20.0);
+        m.install_open(PopoverOver::Page(tab(1)), 0, "chrome-extension://a/pop.html".into(), Some(tile), 2, 20, 20.0);
         assert!(m.on_loaded(Some(2), 20.0));
         assert_eq!(
             m.tick_reveal(20.08, 0.14),
@@ -1158,7 +1153,7 @@ mod tests {
     }
 
     #[test]
-    fn begin_open_guards_engine_ready_target_bounds_and_explicit_none_tile() {
+    fn open_guards_engine_ready_target_bounds_and_explicit_none_tile() {
         let mut m: PopoverMachine<u32> = PopoverMachine::default();
         let tile = sample_tile();
         let url = "chrome-extension://a/pop.html";
@@ -1188,7 +1183,7 @@ mod tests {
         );
 
         // Missing target bounds refuses and closes any previously open popup.
-        m.install_open(PopoverOver::Page(tab(1)), 0, url.into(), None, Some(1), 10, 0.0);
+        m.install_open(PopoverOver::Page(tab(1)), 0, url.into(), None, 1, 10, 0.0);
         assert_eq!(
             open_step(&mut m, PopoverOver::Page(tab(2)), "chrome-extension://b/pop.html", TileSource::Queued, true, JarStatus::Ready, false),
             Ok((Some(10), OpenPlan::Refused { emit_closed: true }))
@@ -1232,7 +1227,7 @@ mod tests {
         let mut m: PopoverMachine<u32> = PopoverMachine::default();
         let tile = sample_tile();
         let page = [260., 10., 800., 500.];
-        m.install_open(PopoverOver::Page(tab(1)), 0, "chrome-extension://a/pop.html".into(), Some(tile), Some(1), 10, 5.0);
+        m.install_open(PopoverOver::Page(tab(1)), 0, "chrome-extension://a/pop.html".into(), Some(tile), 1, 10, 5.0);
 
         // While Waiting: starts offset by -22px and alpha 0.0.
         let (r0, a0) = compute_placement(m.open_ref().unwrap(), page, false, 0.14, 5.02);
