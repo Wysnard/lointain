@@ -976,9 +976,17 @@ fn question_on_the_card(before: impl FnOnce(&mut Runtime<State>)) -> (Runtime<St
 
 #[test]
 fn what_was_meant_for_something_else_never_answers_a_question() {
-    // A tab was chosen, and the question took its place under the hand.
-    let (mut rt, _, rx) = question_on_the_card(|rt| press(rt, Key::Down));
+    // The yes to one question was chosen as its agent gave up on it, and the next took its place under the hand.
+    let (mut rt, fid, first) = question_on_the_card(|_| {});
     frames(&mut rt, 120);
+    press(&mut rt, Key::Down);
+    assert_eq!(lointain::agent_pill::chosen(&rt.state), Some(0));
+    rt.update(|s, _| {
+        s.agent_rows.desk.sweep(s.agent_rows.now_ms, |_| true, |_| true);
+    });
+    let rx = question(&mut rt, fid, "Pay the £280 now?");
+    frames(&mut rt, 120);
+    assert_eq!(answer_of(&first), None);
     press(&mut rt, Key::Enter);
     frames(&mut rt, 5);
     assert_eq!(answer_of(&rx), None, "nothing stays chosen");

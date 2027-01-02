@@ -1,4 +1,4 @@
-$ cargo test -q -p lointain --test engine_replay find_in_page
+$ sh verify/cargo-test.sh -q -p lointain --test engine_replay find_in_page
 mutate seam-find
 files crates/app/src/find.rs
 planted 4 edits from the list you wrote.

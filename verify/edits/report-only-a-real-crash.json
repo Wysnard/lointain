@@ -1,19 +1,19 @@
 [
  {
   "file": "crates/core/src/report.rs",
-  "find": "panic.filter(|p| p.pid == running.pid)",
-  "replace": "panic.filter(|_| true)",
+  "find": "panic.filter(|p| p.pid == running.pid && p.main_thread)",
+  "replace": "panic.filter(|p| p.main_thread)",
   "why": "another run's panic counts"
  },
  {
   "file": "crates/core/src/report.rs",
-  "find": "facts.filter(|f| f.pid == running.pid)",
-  "replace": "facts.filter(|_| true)",
+  "find": "facts.filter(|f| f.pid == running.pid && f.process == ProcessKind::Browser)",
+  "replace": "facts.filter(|f| f.process == ProcessKind::Browser)",
   "why": "another process's crash counts"
  },
  {
   "file": "crates/core/src/report.rs",
-  "find": "(panic.is_some() || facts.is_some()).then(||",
+  "find": "(panic.is_some() || signal.is_some() || facts.is_some()).then(||",
   "replace": "(true).then(||",
   "why": "a force quit is called a crash"
  },
@@ -25,8 +25,8 @@
  },
  {
   "file": "crates/app/src/report.rs",
-  "find": "        for f in [RUNNING, PANIC, RECENT] {",
-  "replace": "        for f in [PANIC, RECENT] {",
+  "find": "        for f in [RUNNING, PANIC, SIGNAL, RECENT] {",
+  "replace": "        for f in [PANIC, SIGNAL, RECENT] {",
   "why": "a quit leaves the mark of a run"
  },
  {

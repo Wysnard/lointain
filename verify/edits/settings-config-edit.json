@@ -19,8 +19,8 @@
  },
  {
   "file": "crates/app/src/settings/mod.rs",
-  "find": "        && other != id\n    {\n        let other_title",
-  "replace": "        && other != id && other.is_empty()\n    {\n        let other_title",
+  "find": "KeyChange::Bind { id: id.to_string(), chords: vec![chord.text()], replace: false },",
+  "replace": "KeyChange::Bind { id: id.to_string(), chords: vec![chord.text()], replace: true },",
   "why": "a chord in use is taken without a word"
  }
 ]

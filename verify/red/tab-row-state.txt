@@ -1,9 +1,9 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-ui --lib tab_row::
-# defect: crates/ui/src/tab_row.rs:210 edit: a page that failed looks asleep
+# defect: crates/ui/src/tab_row.rs:210 edit: a page that failed keeps the ink of one that loaded
 # exit: 101
-# digest: 430aeaf400462ce4
-FAIL  tab-row-state. a planted defect made the check fail at crates/ui/src/tab_row.rs:210: edit: a page that failed looks asleep (exit 101)
+# digest: fb239f2ac2237afa
+FAIL  tab-row-state. a planted defect made the check fail at crates/ui/src/tab_row.rs:210: edit: a page that failed keeps the ink of one that loaded (exit 101)
 running 2 tests
 tab_row::tests::the_title_follows_the_state --- FAILED
 .
@@ -11,16 +11,16 @@ failures:
 
 ---- tab_row::tests::the_title_follows_the_state stdout ----
 
-thread 'tab_row::tests::the_title_follows_the_state' (3254917) panicked at crates/ui/src/tab_row.rs:494:17:
-assertion `left == right` failed: 00110000
-  left: Color { r: 0.084376216, g: 0.084376216, b: 0.095307484, a: 0.84 }
- right: Color { r: 0.084376216, g: 0.084376216, b: 0.095307484, a: 1.0 }
+thread 'tab_row::tests::the_title_follows_the_state' (62771006) panicked at crates/ui/src/tab_row.rs:413:17:
+assertion `left == right` failed: 00100000
+  left: Color { r: 0.008803433, g: 0.008803434, b: 0.008803433, a: 1.0 }
+ right: Color { r: 0.082743995, g: 0.08273831, b: 0.09615689, a: 1.0 }
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
     tab_row::tests::the_title_follows_the_state
 
-test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 40 filtered out; finished in 0.00s
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 74 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-ui --lib`

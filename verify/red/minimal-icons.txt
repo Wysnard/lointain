@@ -1,18 +1,17 @@
 # made by 100x verify mutate
-# command: cargo test -q -p lointain --lib -- icons::tests welcome::tests
-# defect: crates/app/src/icons.rs:126 edit: docs sites get GitHub's icon
+# command: sh verify/cargo-test.sh -q -p lointain --lib -- icons::tests welcome::tests
+# defect: crates/app/src/icons.rs:185 edit: docs sites get GitHub's icon
 # exit: 101
-# digest: 29aa5a9cfe2acf86
-FAIL  minimal-icons. a planted defect made the check fail at crates/app/src/icons.rs:126: edit: docs sites get GitHub's icon (exit 101)
-running 8 tests
-. 1/8
+# digest: 45a92808317dc461
+FAIL  minimal-icons. a planted defect made the check fail at crates/app/src/icons.rs:185: edit: docs sites get GitHub's icon (exit 101)
+running 20 tests
 icons::tests::every_browser_preset_site_ai_and_action_resolves_to_valid_svg --- FAILED
-......
+...................
 failures:
 
 ---- icons::tests::every_browser_preset_site_ai_and_action_resolves_to_valid_svg stdout ----
 
-thread 'icons::tests::every_browser_preset_site_ai_and_action_resolves_to_valid_svg' (4871667) panicked at crates/app/src/icons.rs:317:9:
+thread 'icons::tests::every_browser_preset_site_ai_and_action_resolves_to_valid_svg' (66021191) panicked at crates/app/src/icons.rs:386:9:
 github.io docs must not get GitHub favicon
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -20,6 +19,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     icons::tests::every_browser_preset_site_ai_and_action_resolves_to_valid_svg
 
-test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 225 filtered out; finished in 0.14s
+test result: FAILED. 19 passed; 1 failed; 0 ignored; 0 measured; 344 filtered out; finished in 1.25s
 
 error: test failed, to rerun pass `-p lointain --lib`

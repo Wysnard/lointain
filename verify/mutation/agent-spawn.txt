@@ -1,4 +1,4 @@
-$ cargo test -q -p lointain --lib agent_spawn::
+$ sh verify/cargo-test.sh -q -p lointain --lib agent_spawn::
 mutate agent-spawn
 files crates/app/src/agent_spawn.rs
 planted 7 edits from the list you wrote.
@@ -18,5 +18,5 @@ every defect
   killed    crates/app/src/agent_spawn.rs:189  edit: held back signals stay held back. exit 101
   killed    crates/app/src/agent_spawn.rs:189  edit: no group of its own. exit 101
   killed    crates/app/src/agent_spawn.rs:175  edit: started in this process's folder. exit 101
-  killed    crates/app/src/agent_spawn.rs:71  edit: waits without closing its input. timed out after 500 s
+  killed    crates/app/src/agent_spawn.rs:71  edit: waits without closing its input. timed out after 600 s
   killed    crates/app/src/agent_spawn.rs:93  edit: how it ended is forgotten. exit 101

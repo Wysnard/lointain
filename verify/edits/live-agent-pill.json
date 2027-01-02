@@ -49,8 +49,8 @@
  },
  {
   "file": "crates/docs/src/live_pill.rs",
-  "find": "matches!(rows[*i], Row::Page(_)) && char::from_digit",
-  "replace": "char::from_digit",
+  "find": "            _ => return false,\n        }\n        true\n",
+  "replace": "            _ if ev.is_command('0') => self.answer(Answer::Yes),\n            _ => return false,\n        }\n        true\n",
   "why": "⌘0 answers a question"
  },
  {
@@ -74,7 +74,7 @@
  {
   "file": "crates/docs/src/live_pill.rs",
   "find": "if self.keys { self.leave() } else { self.open() }",
-  "replace": "self.open()",
+  "replace": "self.open();",
   "why": "⌥↵ does not go back to the page"
  },
  {

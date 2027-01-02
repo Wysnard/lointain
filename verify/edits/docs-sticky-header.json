@@ -31,8 +31,8 @@
   },
   {
     "file": "crates/docs/index.html",
-    "find": "          document.querySelector(\"canvas\")?.dispatchEvent(new KeyboardEvent(\"keydown\", { key: \"Escape\", code: \"Escape\" }));",
-    "replace": "          // popover left open on scroll",
+    "find": "            themeOpenedAtY = null;\n            closeThemeCanvas();\n",
+    "replace": "            themeOpenedAtY = null;\n",
     "why": "Theme popover stays open and scrolls behind header"
   },
   {
@@ -40,5 +40,17 @@
     "find": "      [data-rune-a11y]:has([role=dialog][aria-label=\"Theme\"]) :is(#top, #top :is(a, button), #components, #contents),\n      html.header-scrolled [data-rune-a11y]:has([role=dialog][aria-label=\"Theme\"]) :is(#top, #top :is(a, button), #components, #contents) { pointer-events: none !important; }",
     "replace": "      /* sidebars block dismiss clicks */",
     "why": "clicking #contents while Theme is open does not close popover"
+  },
+  {
+    "file": "crates/docs/index.html",
+    "find": "        color: var(--muted-foreground) !important;\n        letter-spacing: normal !important;\n",
+    "replace": "        color: var(--muted-foreground) !important;\n",
+    "why": "scrolled, the word by the wordmark is drawn wider than at the top"
+  },
+  {
+    "file": "crates/docs/index.html",
+    "find": "        color: inherit !important;\n        letter-spacing: normal !important;\n",
+    "replace": "        color: inherit !important;\n",
+    "why": "scrolled, the link in the header is drawn wider than at the top"
   }
 ]

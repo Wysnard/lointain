@@ -1,27 +1,28 @@
 # made by 100x verify mutate
-# command: cargo test -q -p lointain-docs
-# defect: crates/docs/src/pages.rs:394 edit: fragment #hash is not stripped from URL slug lookup
+# command: sh verify/cargo-test.sh -q -p lointain-docs
+# defect: crates/docs/src/pages.rs:814 edit: fragment #hash is not stripped from URL slug lookup
 # exit: 101
-# digest: 17210c4ef177b5d2
-FAIL  docs-routing-cache. a planted defect made the check fail at crates/docs/src/pages.rs:394: edit: fragment #hash is not stripped from URL slug lookup (exit 101)
-running 11 tests
-..... 5/11
+# digest: 3ce48768557fcd0f
+FAIL  docs-routing-cache. a planted defect made the check fail at crates/docs/src/pages.rs:814: edit: fragment #hash is not stripped from URL slug lookup (exit 101)
+running 60 tests
+.........rune: unkeyed sibling shift under "page/#1/card-page/play-frame/#0/#0/#0" (3 -> 2 unkeyed children; reused "page/#1/card-page/play-frame/#0/#0/#0/#2"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
+.................rune: unkeyed sibling shift under "page/#1/sidebar-page/#2/live-frame/#0/side-window/side/side-space/side-list" (5 -> 3 unkeyed children; reused "page/#1/sidebar-page/#2/live-frame/#0/side-window/side/side-space/side-list/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
+................ 42/60
 tests::client_navigation_updates_url_and_handles_popstate --- FAILED
-.....
+.................
 failures:
 
 ---- tests::client_navigation_updates_url_and_handles_popstate stdout ----
 
-thread 'tests::client_navigation_updates_url_and_handles_popstate' (14857671) panicked at crates/docs/src/lib.rs:350:9:
+thread 'tests::client_navigation_updates_url_and_handles_popstate' (62801012) panicked at crates/docs/src/lib.rs:1043:9:
 assertion `left == right` failed
-  left: "button"
+  left: "command-bar"
  right: "dropdown"
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
     tests::client_navigation_updates_url_and_handles_popstate
 
-test result: FAILED. 10 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test result: FAILED. 59 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.97s
 
 error: test failed, to rerun pass `-p lointain-docs --lib`

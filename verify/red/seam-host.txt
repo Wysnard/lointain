@@ -1,9 +1,9 @@
 # made by 100x verify mutate
-# command: cargo test -q -p lointain --test engine_replay -- page_window_sits window_comes_back
-# defect: crates/app/src/lib.rs:877 edit: the page does not follow a hidden sidebar
+# command: sh verify/cargo-test.sh -q -p lointain --test engine_replay -- page_window_sits window_comes_back
+# defect: crates/app/src/lib.rs:966 edit: the page does not follow a hidden sidebar
 # exit: 101
-# digest: 23bad6c5648cceb2
-FAIL  seam-host. a planted defect made the check fail at crates/app/src/lib.rs:877: edit: the page does not follow a hidden sidebar (exit 101)
+# digest: 0dba80b337468c06
+FAIL  seam-host. a planted defect made the check fail at crates/app/src/lib.rs:966: edit: the page does not follow a hidden sidebar (exit 101)
 running 2 tests
 . 1/2
 core_flows::the_page_window_sits_on_the_card --- FAILED
@@ -11,9 +11,8 @@ core_flows::the_page_window_sits_on_the_card --- FAILED
 failures:
 
 ---- core_flows::the_page_window_sits_on_the_card stdout ----
-rune: unkeyed sibling shift under "inline-root/main-layer" (3 -> 2 unkeyed children; reused "inline-root/main-layer/#2"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
 
-thread 'core_flows::the_page_window_sits_on_the_card' (5001868) panicked at crates/app/tests/engine_replay/core_flows.rs:183:5:
+thread 'core_flows::the_page_window_sits_on_the_card' (66376907) panicked at crates/app/tests/engine_replay/core_flows.rs:185:5:
 hiding the sidebar widens the page: [252.0, 8.0, 1060.0, 844.0] -> [260.0, 38.0, 1052.0, 814.0]
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -21,6 +20,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     core_flows::the_page_window_sits_on_the_card
 
-test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 228 filtered out; finished in 0.11s
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 304 filtered out; finished in 0.08s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

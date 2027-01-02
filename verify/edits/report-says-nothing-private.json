@@ -19,14 +19,14 @@
  },
  {
   "file": "crates/core/src/report.rs",
-  "find": "let error = error.map(|e| token(&Value::from(e))).filter(|e| !e.is_empty());",
-  "replace": "let error = error.map(String::from);",
+  "find": "    let error = error\n        .map(|e| token(&Value::from(e)))\n        .filter(|e| !e.is_empty() && !e.bytes().all(|b| b.is_ascii_digit()));\n",
+  "replace": "    let error = error.map(String::from);\n",
   "why": "Chromium's error is sent unchecked"
  },
  {
   "file": "crates/core/src/report.rs",
-  "find": "Some(\"lointain\") {",
-  "replace": "Some(\"lointain\") && false {",
+  "find": "Self::read_any(file).filter(|f| f.process == ProcessKind::Browser)",
+  "replace": "Self::read_any(file)",
   "why": "a page process's file is read"
  },
  {

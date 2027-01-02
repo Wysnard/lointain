@@ -1,23 +1,25 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --lib extensions::tests && sh verify/cargo-test.sh -q -p lointain --test engine_replay -- extension
-# defect: crates/app/src/extensions.rs:406 edit: Ignore sidebar.extension_open = popover setting
+# defect: crates/app/src/extensions.rs:617 edit: Ignore sidebar.extension_open = popover setting
 # exit: 101
-# digest: e74059fe2c9badba
-FAIL  extensions-tiles. a planted defect made the check fail at crates/app/src/extensions.rs:406: edit: Ignore sidebar.extension_open = popover setting (exit 101)
-running 25 tests
-.........................
-test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 208 filtered out; finished in 1.27s
+# digest: 2db2efb79f98aac3
+FAIL  extensions-tiles. a planted defect made the check fail at crates/app/src/extensions.rs:617: edit: Ignore sidebar.extension_open = popover setting (exit 101)
+running 28 tests
+i...........................
+test result: ok. 27 passed; 0 failed; 1 ignored; 0 measured; 351 filtered out; finished in 0.68s
 
 
-running 7 tests
+running 10 tests
+.... 4/10
 core_flows::an_extension_popup_opens_over_the_page --- FAILED
+. 6/10
 core_flows::an_extension_popup_picked_again_closes --- FAILED
-.....
+...
 failures:
 
 ---- core_flows::an_extension_popup_opens_over_the_page stdout ----
 
-thread 'core_flows::an_extension_popup_opens_over_the_page' (4997500) panicked at crates/app/tests/engine_replay/core_flows.rs:240:5:
+thread 'core_flows::an_extension_popup_opens_over_the_page' (62930412) panicked at crates/app/tests/engine_replay/core_flows.rs:242:5:
 assertion `left == right` failed: the popup is open over tab 3
   left: None
  right: Some("abcdefghijklmnopabcdefghijklmnop")
@@ -25,7 +27,7 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 ---- core_flows::an_extension_popup_picked_again_closes stdout ----
 
-thread 'core_flows::an_extension_popup_picked_again_closes' (4997501) panicked at crates/app/tests/engine_replay/core_flows.rs:469:5:
+thread 'core_flows::an_extension_popup_picked_again_closes' (62930413) panicked at crates/app/tests/engine_replay/core_flows.rs:471:5:
 assertion `left == right` failed
   left: None
  right: Some("abcdefghijklmnopabcdefghijklmnop")
@@ -35,6 +37,6 @@ failures:
     core_flows::an_extension_popup_opens_over_the_page
     core_flows::an_extension_popup_picked_again_closes
 
-test result: FAILED. 5 passed; 2 failed; 0 ignored; 0 measured; 223 filtered out; finished in 0.15s
+test result: FAILED. 8 passed; 2 failed; 0 ignored; 0 measured; 307 filtered out; finished in 0.11s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`

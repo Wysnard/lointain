@@ -465,6 +465,9 @@ if need_core_all:
 elif core_filters:
     flts = sorted(core_filters)
     test_specs.append(("core", "lointain-core", "crates/core", ["--lib"], flts, ["cargo", "test", "-q", "-p", "lointain-core", "--lib", "--"] + flts))
+# The planted defects in verify/edits quote code anywhere in crates/: any change may move one's text.
+if any(f.startswith(("crates/", "verify/edits/")) for f in files):
+    test_specs.append(("records", "lointain-core", "crates/core", ["--test", "verify_records"], [], ["cargo", "test", "-q", "-p", "lointain-core", "--test", "verify_records"]))
 
 if need_ui_lib:
     test_specs.append(("ui", "lointain-ui", "crates/ui", ["--lib"], [], ["cargo", "test", "-q", "-p", "lointain-ui"]))

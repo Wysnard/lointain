@@ -1,18 +1,18 @@
 # made by 100x verify mutate
-# command: cargo test -q -p lointain-core --lib -- commands:: picks::
-# defect: crates/core/src/commands.rs:1210 edit: commands.rs: on a tie the history title (with highlights) wins over the address
+# command: sh verify/cargo-test.sh -q -p lointain-core --lib -- commands:: picks:: --skip rank_perf
+# defect: crates/core/src/commands.rs:1389 edit: commands.rs: on a tie the history title (with highlights) wins over the address
 # exit: 101
-# digest: f118ef45efb70dbf
-FAIL  rank-equivalence. a planted defect made the check fail at crates/core/src/commands.rs:1210: edit: commands.rs: on a tie the history title (with highlights) wins over the address (exit 101)
+# digest: e82aac65a160106e
+FAIL  rank-equivalence. a planted defect made the check fail at crates/core/src/commands.rs:1389: edit: commands.rs: on a tie the history title (with highlights) wins over the address (exit 101)
 running 43 tests
-...............i.... 20/43
+....................... 23/43
 commands::tests::rank_history_rows_match_the_plain_full_sort --- FAILED
-......................
+...................
 failures:
 
 ---- commands::tests::rank_history_rows_match_the_plain_full_sort stdout ----
 
-thread 'commands::tests::rank_history_rows_match_the_plain_full_sort' (5379681) panicked at crates/core/src/commands/tests.rs:762:9:
+thread 'commands::tests::rank_history_rows_match_the_plain_full_sort' (62143208) panicked at crates/core/src/commands/tests.rs:765:9:
 assertion `left == right` failed: "rust"
   left: [(20046, "Rust tie xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "rust.example/x", [0, 1, 2, 3])]
  right: [(20046, "Rust tie xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "rust.example/x", [])]
@@ -22,6 +22,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     commands::tests::rank_history_rows_match_the_plain_full_sort
 
-test result: FAILED. 41 passed; 1 failed; 1 ignored; 0 measured; 214 filtered out; finished in 1.81s
+test result: FAILED. 42 passed; 1 failed; 0 ignored; 0 measured; 430 filtered out; finished in 0.02s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

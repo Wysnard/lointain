@@ -1,58 +1,57 @@
 # made by 100x verify mutate
-# command: cargo test -q -p lointain-core -- model::tests::invariants_hold_and_refusals_are_noops model::tests::placing model::tests::moving_the_active_tab_away model::tests::a_reorder_selects_nothing
-# defect: crates/core/src/model/mod.rs:870 edit: the end of a list is refused
+# command: sh verify/cargo-test.sh -q -p lointain-core -- model::tests::invariants_hold_and_refusals_are_noops model::tests::placing model::tests::moving_the_active_tab_away model::tests::a_reorder_selects_nothing
+# defect: crates/core/src/model/mod.rs:924 edit: the end of a list is refused
 # exit: 101
-# digest: 344c737e8133b344
-FAIL  model-place-tab. a planted defect made the check fail at crates/core/src/model/mod.rs:870: edit: the end of a list is refused (exit 101)
+# digest: f1e2196eb5c6c252
+FAIL  model-place-tab. a planted defect made the check fail at crates/core/src/model/mod.rs:924: edit: the end of a list is refused (exit 101)
 running 5 tests
-model::tests::moving_the_active_tab_away_selects_the_close_neighbour --- FAILED
 model::tests::a_reorder_selects_nothing --- FAILED
+model::tests::moving_the_active_tab_away_selects_the_close_neighbour --- FAILED
 model::tests::placing_out_of_range_or_unknown_changes_nothing --- FAILED
 model::tests::placing_reorders_pins_unpins_and_moves_between_spaces --- FAILED
 model::tests::invariants_hold_and_refusals_are_noops --- FAILED
 
 failures:
 
----- model::tests::moving_the_active_tab_away_selects_the_close_neighbour stdout ----
-
-thread 'model::tests::moving_the_active_tab_away_selects_the_close_neighbour' (4910576) panicked at crates/core/src/model/tests.rs:551:41:
-called `Result::unwrap()` on an `Err` value: IndexOutOfRange
-
 ---- model::tests::a_reorder_selects_nothing stdout ----
 
-thread 'model::tests::a_reorder_selects_nothing' (4910574) panicked at crates/core/src/model/tests.rs:565:40:
+thread 'model::tests::a_reorder_selects_nothing' (61901626) panicked at crates/core/src/model/tests.rs:588:40:
 called `Result::unwrap()` on an `Err` value: IndexOutOfRange
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- model::tests::moving_the_active_tab_away_selects_the_close_neighbour stdout ----
+
+thread 'model::tests::moving_the_active_tab_away_selects_the_close_neighbour' (61901628) panicked at crates/core/src/model/tests.rs:574:41:
+called `Result::unwrap()` on an `Err` value: IndexOutOfRange
 
 ---- model::tests::placing_out_of_range_or_unknown_changes_nothing stdout ----
 
-thread 'model::tests::placing_out_of_range_or_unknown_changes_nothing' (4910577) panicked at crates/core/src/model/tests.rs:247:41:
+thread 'model::tests::placing_out_of_range_or_unknown_changes_nothing' (61901629) panicked at crates/core/src/model/tests.rs:249:41:
 called `Result::unwrap()` on an `Err` value: IndexOutOfRange
 
 ---- model::tests::placing_reorders_pins_unpins_and_moves_between_spaces stdout ----
 
-thread 'model::tests::placing_reorders_pins_unpins_and_moves_between_spaces' (4910578) panicked at crates/core/src/model/tests.rs:215:40:
+thread 'model::tests::placing_reorders_pins_unpins_and_moves_between_spaces' (61901630) panicked at crates/core/src/model/tests.rs:217:40:
 called `Result::unwrap()` on an `Err` value: IndexOutOfRange
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 ---- model::tests::invariants_hold_and_refusals_are_noops stdout ----
+proptest: Saving this and future failures in <project>/crates/core/proptest-regressions/model/tests.txt
+proptest: If this test was run on a CI system, you may wish to add the following line to your copy of the file.
+cc d21620b7a0920beeec23b6773877670512b11bc30deb1445b609edd1a0a53b1b
 
-thread 'model::tests::invariants_hold_and_refusals_are_noops' (4910575) panicked at crates/core/src/model/tests.rs:251:1:
+thread 'model::tests::invariants_hold_and_refusals_are_noops' (61901627) panicked at crates/core/src/model/tests.rs:253:1:
 Test failed: assertion failed: `(left == right)` 
-  left: `Browser { spaces: [Space { id: SpaceId(1), name: "Personal", hue: 6, color: None, pinned: [], kept: [], folders: [Folder { id: FolderId(4), name: "F2", section: Regular, open: true, tabs: [], color: None, owner: None }], tabs: [TabId(2), TabId(3)], active: Some(TabId(3)), private: false, splits: [], jar: JarId(0) }], tabs: {TabId(2): Tab { id: TabId(2), space: SpaceId(1), url: "https://x.example", title: "", loading: true, last_active: 1, open: true, saved_url: None, saved_title: None }, TabId(3): Tab { id: TabId(3), space: SpaceId(1), url: "https://x.example", title: "", loading: true, last_active: 2, open: true, saved_url: None, saved_title: None }}, active_space: SpaceId(1), private_return: None, archived: [], jar_seeds: [], wipe_original: false, archived_folders: [], next_id: 5, next_jar: 1, clock: 2, shelf_clock: 0 }`, 
- right: `Browser { spaces: [Space { id: SpaceId(1), name: "Personal", hue: 6, color: None, pinned: [], kept: [], folders: [], tabs: [TabId(2), TabId(3)], active: Some(TabId(3)), private: false, splits: [], jar: JarId(0) }], tabs: {TabId(2): Tab { id: TabId(2), space: SpaceId(1), url: "https://x.example", title: "", loading: true, last_active: 1, open: true, saved_url: None, saved_title: None }, TabId(3): Tab { id: TabId(3), space: SpaceId(1), url: "https://x.example", title: "", loading: true, last_active: 2, open: true, saved_url: None, saved_title: None }}, active_space: SpaceId(1), private_return: None, archived: [], jar_seeds: [], wipe_original: false, archived_folders: [], next_id: 4, next_jar: 1, clock: 2, shelf_clock: 0 }`: refused step changed state at crates/core/src/model/tests.rs:389.
+  left: `Browser { spaces: [Space { id: SpaceId(1), name: "Personal", hue: 6, color: None, pinned: [], kept: [], folders: [Folder { id: FolderId(2), name: "Run", section: Regular, open: true, tabs: [], color: None, owner: Some(FolderOwner { agent: "agent", done: false, result: None }), task: None }], tabs: [], active: None, private: false, splits: [], jar: JarId(0) }], tabs: {}, active_space: SpaceId(1), private_return: None, archived: [], jar_seeds: [], wipe_original: false, archived_folders: [], next_id: 4, next_jar: 1, clock: 0, shelf_clock: 0 }`, 
+ right: `Browser { spaces: [Space { id: SpaceId(1), name: "Personal", hue: 6, color: None, pinned: [], kept: [], folders: [Folder { id: FolderId(2), name: "Run", section: Regular, open: true, tabs: [], color: None, owner: Some(FolderOwner { agent: "agent", done: false, result: None }), task: None }], tabs: [], active: None, private: false, splits: [], jar: JarId(0) }], tabs: {}, active_space: SpaceId(1), private_return: None, archived: [], jar_seeds: [], wipe_original: false, archived_folders: [], next_id: 3, next_jar: 1, clock: 0, shelf_clock: 0 }`: refused step changed state at crates/core/src/model/tests.rs:411.
 minimal failing input: ops = [
-    New(
+    AgentFolder(
         0,
     ),
-    New(
-        0,
-    ),
-    NewFolder(
-        3,
-        false,
+    TabInFolder(
+        2,
     ),
 ]
-	successes: 0
+	successes: 1
 	local rejects: 0
 	global rejects: 0
 
@@ -65,6 +64,6 @@ failures:
     model::tests::placing_out_of_range_or_unknown_changes_nothing
     model::tests::placing_reorders_pins_unpins_and_moves_between_spaces
 
-test result: FAILED. 0 passed; 5 failed; 0 ignored; 0 measured; 242 filtered out; finished in 0.01s
+test result: FAILED. 0 passed; 5 failed; 0 ignored; 0 measured; 468 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

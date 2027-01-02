@@ -1,9 +1,9 @@
 # made by 100x verify mutate
-# command: cargo test -q -p lointain --test whole_app -- live_ipc_handlers
-# defect: crates/app/src/ipc.rs:1028 edit: the CLI does not cap a Space name
+# command: sh verify/cargo-test.sh -q -p lointain --test whole_app -- live_ipc_handlers
+# defect: crates/app/src/ipc.rs:1732 edit: the CLI does not cap a Space name
 # exit: 101
-# digest: a37eed64fb13e893
-FAIL  cli-space-name-cap. a planted defect made the check fail at crates/app/src/ipc.rs:1028: edit: the CLI does not cap a Space name (exit 101)
+# digest: c0a64eec4b1b4d80
+FAIL  cli-space-name-cap. a planted defect made the check fail at crates/app/src/ipc.rs:1732: edit: the CLI does not cap a Space name (exit 101)
 running 1 test
 cli_ipc::live_ipc_handlers_control_tabs_spaces_actions_and_color --- FAILED
 
@@ -11,7 +11,7 @@ failures:
 
 ---- cli_ipc::live_ipc_handlers_control_tabs_spaces_actions_and_color stdout ----
 
-thread 'cli_ipc::live_ipc_handlers_control_tabs_spaces_actions_and_color' (4723322) panicked at crates/app/tests/whole_app/cli_ipc.rs:350:5:
+thread 'cli_ipc::live_ipc_handlers_control_tabs_spaces_actions_and_color' (65959824) panicked at crates/app/tests/whole_app/cli_ipc.rs:381:5:
 assertion `left == right` failed: the reply says the name was cut
   left: Some(false)
  right: Some(true)
@@ -21,6 +21,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     cli_ipc::live_ipc_handlers_control_tabs_spaces_actions_and_color
 
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 21 filtered out; finished in 0.04s
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 45 filtered out; finished in 0.02s
 
 error: test failed, to rerun pass `-p lointain --test whole_app`

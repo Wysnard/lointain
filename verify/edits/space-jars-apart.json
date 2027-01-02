@@ -43,20 +43,20 @@
  },
  {
   "file": "crates/core/src/model/jars.rs",
-  "find": "n.trim().to_lowercase() == name && *j != 0 && on_disk.contains(j) && !used.contains(&JarId(*j)));",
-  "replace": "n.trim().to_lowercase() == name && *j != 0 && !used.contains(&JarId(*j)));",
+  "find": "n.trim().to_lowercase() == name && *j != 0 && on_disk.contains(j) && ",
+  "replace": "n.trim().to_lowercase() == name && *j != 0 && ",
   "why": "a space takes a mapped jar whose folder is gone (it would start in an empty folder under an old number)"
  },
  {
   "file": "crates/core/src/model/jars.rs",
-  "find": "n.trim().to_lowercase() == name && *j != 0 && on_disk.contains(j) && !used.contains(&JarId(*j)));",
-  "replace": "*j != 0 && on_disk.contains(j) && !used.contains(&JarId(*j)));",
+  "find": "n.trim().to_lowercase() == name && *j != 0",
+  "replace": "*j != 0",
   "why": "the map is read by place, not by name: a renamed space takes another's folder"
  },
  {
   "file": "crates/core/src/model/jars.rs",
-  "find": "        self.reserve_jars(on_disk);\n        self.jar_seeds.clear();",
-  "replace": "        self.reserve_jars(on_disk);",
+  "find": "        self.reserve_jars(&map.dropped);\n        self.jar_seeds.clear();",
+  "replace": "        self.reserve_jars(&map.dropped);",
   "why": "a start after a crash copies the original profile over the jars again"
  },
  {
@@ -97,8 +97,8 @@
  },
  {
   "file": "crates/core/src/model/jars.rs",
-  "find": "        if gone {\n            for &i in &normal {",
-  "replace": "        if false {\n            for &i in &normal {",
+  "find": "let is_dropped = |j: JarId| (gone && j == JarId::ORIGINAL) || dropped.contains(&j.0);",
+  "replace": "let is_dropped = |j: JarId| j != JarId::ORIGINAL && dropped.contains(&j.0);",
   "why": "a space still naming the let-go original profile keeps reading it"
  },
  {

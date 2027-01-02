@@ -7,7 +7,7 @@
   },
   {
     "file": "crates/docs/src/lib.rs",
-    "find": "let _ = tx.push_url(&format!(\"{}.html\", pages::ALL[page].slug));",
+    "find": "            let _ = tx.push_url(&dest);\n",
     "replace": "",
     "why": "client navigation forgets to push browser URL"
   },

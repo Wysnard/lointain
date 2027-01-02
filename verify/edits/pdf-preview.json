@@ -8,7 +8,7 @@
  {
   "file": "crates/core/src/url.rs",
   "find": "if let Some(file_url) = local_path_to_file_url(s, home) {",
-  "replace": "if false && local_path_to_file_url(s, home).is_some() {",
+  "replace": "if let Some(file_url) = local_path_to_file_url(s, home).filter(|_| false) {",
   "why": "plant defect: stop resolving local POSIX/tilde paths in interpret"
  },
  {

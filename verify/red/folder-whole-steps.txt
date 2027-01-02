@@ -1,28 +1,28 @@
 # made by 100x verify mutate
-# command: cargo test -q -p lointain-core --lib -- model::tests::keeping_a_folder model::tests::archiving_a_folder model::tests::a_folder_restores model::tests::duplicating_a_folder model::tests::splitting_in_a_folder model::tests::an_agent_folder model::tests::a_folder_colour model::tests::invariants_hold session::tests::folder_colour_owner
-# defect: crates/core/src/model/folders.rs:126 edit: keeping a folder leaves its agent run going
+# command: sh verify/cargo-test.sh -q -p lointain-core --lib -- model::tests::keeping_a_folder model::tests::archiving_a_folder model::tests::a_folder_restores model::tests::duplicating_a_folder model::tests::splitting_in_a_folder model::tests::an_agent_folder model::tests::a_folder_colour model::tests::invariants_hold session::tests::folder_colour_owner
+# defect: crates/core/src/model/folders.rs:156 edit: keeping a folder leaves its agent run going
 # exit: 101
-# digest: 414eadb45f6b4003
-FAIL  folder-whole-steps. a planted defect made the check fail at crates/core/src/model/folders.rs:126: edit: keeping a folder leaves its agent run going (exit 101)
+# digest: b7ec52cdf3027ffa
+FAIL  folder-whole-steps. a planted defect made the check fail at crates/core/src/model/folders.rs:156: edit: keeping a folder leaves its agent run going (exit 101)
 running 9 tests
-...... 6/9
-model::tests::an_agent_folder_is_made_filled_handed_back_then_kept_or_let_go --- FAILED
+..... 5/9
 model::tests::keeping_a_folder_converts_its_tabs_and_ends_an_agents_run --- FAILED
-.
+model::tests::an_agent_folder_is_made_filled_handed_back_then_kept_or_let_go --- FAILED
+..
 failures:
-
----- model::tests::an_agent_folder_is_made_filled_handed_back_then_kept_or_let_go stdout ----
-
-thread 'model::tests::an_agent_folder_is_made_filled_handed_back_then_kept_or_let_go' (5348793) panicked at crates/core/src/model/tests.rs:995:5:
-assertion `left == right` failed
-  left: Some(FolderOwner { agent: "claude", done: true })
- right: None
 
 ---- model::tests::keeping_a_folder_converts_its_tabs_and_ends_an_agents_run stdout ----
 
-thread 'model::tests::keeping_a_folder_converts_its_tabs_and_ends_an_agents_run' (5348797) panicked at crates/core/src/model/tests.rs:867:5:
+thread 'model::tests::keeping_a_folder_converts_its_tabs_and_ends_an_agents_run' (62487668) panicked at crates/core/src/model/tests.rs:879:5:
 assertion `left == right` failed: kept means the person's
-  left: Some(FolderOwner { agent: "claude", done: true })
+  left: Some(FolderOwner { agent: "claude", done: true, result: None })
+ right: None
+
+---- model::tests::an_agent_folder_is_made_filled_handed_back_then_kept_or_let_go stdout ----
+
+thread 'model::tests::an_agent_folder_is_made_filled_handed_back_then_kept_or_let_go' (62487664) panicked at crates/core/src/model/tests.rs:1007:5:
+assertion `left == right` failed
+  left: Some(FolderOwner { agent: "claude", done: true, result: None })
  right: None
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -31,6 +31,6 @@ failures:
     model::tests::an_agent_folder_is_made_filled_handed_back_then_kept_or_let_go
     model::tests::keeping_a_folder_converts_its_tabs_and_ends_an_agents_run
 
-test result: FAILED. 7 passed; 2 failed; 0 ignored; 0 measured; 239 filtered out; finished in 0.08s
+test result: FAILED. 7 passed; 2 failed; 0 ignored; 0 measured; 464 filtered out; finished in 0.07s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

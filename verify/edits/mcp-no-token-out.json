@@ -1,8 +1,8 @@
 [
  {
   "file": "crates/core/src/mcp.rs",
-  "find": "        self.scrub(out)\n",
-  "replace": "        out\n",
+  "find": "        let mut out = self.scrub(out);\n",
+  "replace": "        let mut out = out;\n",
   "why": "answers are not scrubbed"
  },
  {

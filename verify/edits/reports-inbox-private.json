@@ -19,8 +19,8 @@
  },
  {
   "file": "inbox/src/index.js",
-  "find": "put.meta.changes ? json({ ok: true }, 201) : no(429",
-  "replace": "true ? json({ ok: true }, 201) : no(429",
+  "find": "  if (!put.meta.changes) return no(429, \"too many reports today\");",
+  "replace": "  if (false) return no(429, \"too many reports today\");",
   "why": "the day's limit is not told"
  },
  {

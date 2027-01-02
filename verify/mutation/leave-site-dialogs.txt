@@ -1,4 +1,4 @@
-$ cargo test -q -p lointain-engine --lib -- the_app_class_answers only_a_closed_tab
+$ sh verify/cargo-test.sh -q -p lointain-engine --lib -- the_app_class_answers only_a_closed_tab
 mutate leave-site-dialogs
 files crates/engine/src/handlers.rs, crates/engine/src/mac/mod.rs
 planted 5 edits from the list you wrote.

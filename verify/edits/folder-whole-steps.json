@@ -1,7 +1,7 @@
 [
  {
   "file": "crates/core/src/model/folders.rs",
-  "find": "        if preserved {\n            f.owner = None;\n        }",
+  "find": "        if preserved {\n            stop_task(f);\n            f.owner = None;\n        }\n",
   "replace": "",
   "why": "keeping a folder leaves its agent run going"
  },

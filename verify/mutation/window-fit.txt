@@ -1,4 +1,4 @@
-$ cargo test -q -p lointain-core window::tests
+$ sh verify/cargo-test.sh -q -p lointain-core window::tests
 mutate window-fit
 files crates/core/src/window.rs
 planted 8 edits from the list you wrote.

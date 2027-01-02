@@ -1,18 +1,23 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --test ui_flows -- history:: nav_history:: site_info:: page_menu:: && sh verify/cargo-test.sh -q -p lointain --lib tab_menu:: && sh verify/cargo-test.sh -q -p lointain-ui --lib behaviour::
-# defect: crates/app/src/nav_history.rs:647 edit: a Back list under the mouse takes letters from the page
+# defect: crates/app/src/nav_history.rs:621 edit: a Back list under the mouse takes letters from the page
 # exit: 101
-# digest: 592a3ec74ae63866
-FAIL  list-wiring. a planted defect made the check fail at crates/app/src/nav_history.rs:647: edit: a Back list under the mouse takes letters from the page (exit 101)
-running 53 tests
-........ 8/53
+# digest: f0d969b8deef44cd
+FAIL  list-wiring. a planted defect made the check fail at crates/app/src/nav_history.rs:621: edit: a Back list under the mouse takes letters from the page (exit 101)
+running 62 tests
+.rune: `poll` blocked 15 ms (CPU 1 ms) on the main thread: move IO off it with `rune::Latest` or a thread. (debug builds only; RUNE_PERF_WARN=0 silences)
+......rune: `on_press` on "inline-root/main-layer/page-area/page/history-root/history-scrim/history-dialog/history-actions/history-clear-confirm" blocked 19 ms (CPU 1 ms) on the main thread: move IO off it with `rune::Latest` or a thread. (debug builds only; RUNE_PERF_WARN=0 silences)
+.rune: `on_press` on "inline-root/main-layer/page-area/page/history-root/#2/history-list/#0/history-rows/item-history-row-1-1797004800/history-row-1-1797004800/history-remove-history-row-1-1797004800" blocked 9 ms (CPU 1 ms) on the main thread: move IO off it with `rune::Latest` or a thread. (debug builds only; RUNE_PERF_WARN=0 silences)
+..rune: `on_press` on "inline-root/main-layer/page-area/page/history-root/history-scrim/history-dialog/history-actions/history-confirm-remove" blocked 9 ms (CPU 1 ms) on the main thread: move IO off it with `rune::Latest` or a thread. (debug builds only; RUNE_PERF_WARN=0 silences)
+..... 15/62
 nav_history::a_list_under_the_mouse_leaves_the_other_keys_alone --- FAILED
-............................................
+..............rune: `on_press` on "inline-root/main-layer/page-area/page/history-root/#p/history-menu/#0/#0/#0/#0/history-menu-item-2" blocked 44 ms (CPU 0 ms) on the main thread: move IO off it with `rune::Latest` or a thread. (debug builds only; RUNE_PERF_WARN=0 silences)
+................................
 failures:
 
 ---- nav_history::a_list_under_the_mouse_leaves_the_other_keys_alone stdout ----
 
-thread 'nav_history::a_list_under_the_mouse_leaves_the_other_keys_alone' (2189528) panicked at crates/app/tests/ui_flows/nav_history.rs:367:9:
+thread 'nav_history::a_list_under_the_mouse_leaves_the_other_keys_alone' (65628147) panicked at crates/app/tests/ui_flows/nav_history.rs:366:9:
 assertion `left == right` failed: Text("b")
   left: Some(1)
  right: None
@@ -22,6 +27,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     nav_history::a_list_under_the_mouse_leaves_the_other_keys_alone
 
-test result: FAILED. 52 passed; 1 failed; 0 ignored; 0 measured; 448 filtered out; finished in 1.58s
+test result: FAILED. 61 passed; 1 failed; 0 ignored; 0 measured; 630 filtered out; finished in 0.68s
 
 error: test failed, to rerun pass `-p lointain --test ui_flows`

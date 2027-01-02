@@ -682,5 +682,68 @@
   "find": "                    \"bar.edit\" => {\n                        if !tx.key_repeat() {\n                            s.open_bar(BarMode::Edit, tx);",
   "replace": "                    \"bar.edit\" => {\n                        if !(!tx.key_repeat()) {\n                            s.open_bar(BarMode::Edit, tx);",
   "why": "crates/app/src/find.rs:187 if !tx.key_repeat() turned round"
+ },
+ {
+  "file": "crates/app/src/state/events.rs",
+  "find": "            Some(PageKey::Manager) => return crate::ext_bridge::on_event(self, &e),",
+  "replace": "            Some(PageKey::Manager) => {}",
+  "why": "crates/app/src/state/events.rs the manager page's news does not reach ext_bridge",
+  "hand": true
+ },
+ {
+  "file": "crates/app/src/state/events.rs",
+  "find": "            Some(PageKey::Sweeper) => return crate::history_sweep::on_event(self, &e),",
+  "replace": "            Some(PageKey::Sweeper) => {}",
+  "why": "crates/app/src/state/events.rs the sweeper page's news does not reach history_sweep",
+  "hand": true
+ },
+ {
+  "file": "crates/app/src/state/events.rs",
+  "find": "            Some(PageKey::Mirror) => return crate::ext_mirror::on_event(self, &e),",
+  "replace": "            Some(PageKey::Mirror) => {}",
+  "why": "crates/app/src/state/events.rs the mirror page's news does not reach ext_mirror",
+  "hand": true
+ },
+ {
+  "file": "crates/app/src/state/events.rs",
+  "find": "                let u = url::strip_pdf_navpanes(&u);\n                let Some(id) = self.live_page(k) else { return false };",
+  "replace": "                let u = url::strip_pdf_navpanes(&u);\n                let Some(id) = k.tab().filter(|id| !self.has_live_page(*id)) else { return false };",
+  "why": "crates/app/src/state/events.rs:46 news of a page the tab no longer has is taken, and of its live page dropped",
+  "hand": true
+ },
+ {
+  "file": "crates/app/src/state/events.rs",
+  "find": "            E::Loading { tab, loading, back, forward, secure } => {\n                let Some(id) = self.live_page(tab) else { return false };",
+  "replace": "            E::Loading { tab, loading, back, forward, secure } => {\n                let Some(id) = tab.tab().filter(|id| !self.has_live_page(*id)) else { return false };",
+  "why": "crates/app/src/state/events.rs:130 news of a page the tab no longer has is taken, and of its live page dropped",
+  "hand": true
+ },
+ {
+  "file": "crates/app/src/state/events.rs",
+  "find": "            E::Favicon(k, u) => {\n                if self.live_page(k).is_none() {\n                    return false;",
+  "replace": "            E::Favicon(k, u) => {\n                if self.live_page(k).is_some() {\n                    return false;",
+  "why": "crates/app/src/state/events.rs:208 news of a page the tab no longer has is taken, and of its live page dropped",
+  "hand": true
+ },
+ {
+  "file": "crates/app/src/state/events.rs",
+  "find": "                // A private page's icon is drawn, never kept: no file, no icon for its site.\n                let Some(id) = self.live_page(k) else { return false };",
+  "replace": "                // A private page's icon is drawn, never kept: no file, no icon for its site.\n                let Some(id) = k.tab().filter(|id| !self.has_live_page(*id)) else { return false };",
+  "why": "crates/app/src/state/events.rs:215 news of a page the tab no longer has is taken, and of its live page dropped",
+  "hand": true
+ },
+ {
+  "file": "crates/app/src/state/events.rs",
+  "find": "            E::Crashed(k) => {\n                let Some(id) = self.live_page(k) else { return false };",
+  "replace": "            E::Crashed(k) => {\n                let Some(id) = k.tab().filter(|id| !self.has_live_page(*id)) else { return false };",
+  "why": "crates/app/src/state/events.rs:405 news of a page the tab no longer has is taken, and of its live page dropped",
+  "hand": true
+ },
+ {
+  "file": "crates/app/src/state/events.rs",
+  "find": "            E::CrashedDetail { tab, status, code, error } => {\n                let Some(id) = self.live_page(tab) else { return false };",
+  "replace": "            E::CrashedDetail { tab, status, code, error } => {\n                let Some(id) = tab.tab().filter(|id| !self.has_live_page(*id)) else { return false };",
+  "why": "crates/app/src/state/events.rs:427 news of a page the tab no longer has is taken, and of its live page dropped",
+  "hand": true
  }
 ]

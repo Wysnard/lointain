@@ -1,63 +1,72 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --lib history_store::tests
-# defect: crates/app/src/history_store.rs:771 edit: a second visit is not counted
+# defect: crates/app/src/history_store.rs:942 edit: a second visit is not counted
 # exit: 101
-# digest: d181b05559b06266
-FAIL  history-store. a planted defect made the check fail at crates/app/src/history_store.rs:771: edit: a second visit is not counted (exit 101)
-running 20 tests
-. 1/20
-history_store::tests::an_expiry_takes_old_visits_and_pages_left_with_none --- FAILED
+# digest: a80b163f5c61b507
+FAIL  history-store. a planted defect made the check fail at crates/app/src/history_store.rs:942: edit: a second visit is not counted (exit 101)
+running 22 tests
+.. 2/22
 history_store::tests::a_failed_visit_goes_alone --- FAILED
-.. 5/20
 history_store::tests::a_visit_has_its_spaces_jar_and_a_private_one_is_not_kept --- FAILED
-.. 8/20
+...... 10/22
+history_store::tests::an_expiry_takes_old_visits_and_pages_left_with_none --- FAILED
 history_store::tests::each_visit_is_kept_with_its_time_and_jar_and_a_page_once --- FAILED
 history_store::tests::any_sequence_agrees_with_a_plain_list --- FAILED
-..........
+... 16/22
+history_store::tests::a_redirect_in_a_new_tab_is_one_visit --- FAILED
+.....
 failures:
-
----- history_store::tests::an_expiry_takes_old_visits_and_pages_left_with_none stdout ----
-
-thread 'history_store::tests::an_expiry_takes_old_visits_and_pages_left_with_none' (5261979) panicked at crates/app/src/history_store.rs:1177:9:
-assertion `left == right` failed
-  left: [HistoryEntry { url: "https://bookmark.example", title: "B", visits: 1, last: 1 }, HistoryEntry { url: "https://both.example", title: "Both", visits: 1, last: 1797117995 }, HistoryEntry { url: "https://edge.example", title: "", visits: 2, last: 1797118000 }]
- right: [HistoryEntry { url: "https://bookmark.example", title: "B", visits: 1, last: 1 }, HistoryEntry { url: "https://visited-bookmark.example", title: "V", visits: 1, last: 1 }, HistoryEntry { url: "https://both.example", title: "Both", visits: 1, last: 1797117995 }, HistoryEntry { url: "https://edge.example", title: "", visits: 2, last: 1797118000 }]
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 ---- history_store::tests::a_failed_visit_goes_alone stdout ----
 
-thread 'history_store::tests::a_failed_visit_goes_alone' (5261967) panicked at crates/app/src/history_store.rs:1102:9:
+thread 'history_store::tests::a_failed_visit_goes_alone' (63092350) panicked at crates/app/src/history_store.rs:1295:9:
 assertion `left == right` failed: a is as it was, the bookmark has no date again, b left no trace
   left: [HistoryEntry { url: "https://a.example", title: "A", visits: 1, last: 1797118000 }]
  right: [HistoryEntry { url: "https://bookmark.example", title: "B", visits: 1, last: 1 }, HistoryEntry { url: "https://a.example", title: "A", visits: 1, last: 1797118000 }]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 ---- history_store::tests::a_visit_has_its_spaces_jar_and_a_private_one_is_not_kept stdout ----
 
-thread 'history_store::tests::a_visit_has_its_spaces_jar_and_a_private_one_is_not_kept' (5261977) panicked at crates/app/src/history_store.rs:1674:9:
-[HistoryEntry { url: "https://a.example/", title: "", visits: 2, last: 1798004816 }]
+thread 'history_store::tests::a_visit_has_its_spaces_jar_and_a_private_one_is_not_kept' (63092362) panicked at crates/app/src/history_store.rs:1877:9:
+[HistoryEntry { url: "https://a.example/", title: "", visits: 2, last: 1798865399 }]
+
+---- history_store::tests::an_expiry_takes_old_visits_and_pages_left_with_none stdout ----
+
+thread 'history_store::tests::an_expiry_takes_old_visits_and_pages_left_with_none' (63092365) panicked at crates/app/src/history_store.rs:1370:9:
+assertion `left == right` failed
+  left: [HistoryEntry { url: "https://bookmark.example", title: "B", visits: 1, last: 1 }, HistoryEntry { url: "https://both.example", title: "Both", visits: 1, last: 1797117995 }, HistoryEntry { url: "https://edge.example", title: "", visits: 2, last: 1797118000 }]
+ right: [HistoryEntry { url: "https://bookmark.example", title: "B", visits: 1, last: 1 }, HistoryEntry { url: "https://visited-bookmark.example", title: "V", visits: 1, last: 1 }, HistoryEntry { url: "https://both.example", title: "Both", visits: 1, last: 1797117995 }, HistoryEntry { url: "https://edge.example", title: "", visits: 2, last: 1797118000 }]
 
 ---- history_store::tests::each_visit_is_kept_with_its_time_and_jar_and_a_page_once stdout ----
 
-thread 'history_store::tests::each_visit_is_kept_with_its_time_and_jar_and_a_page_once' (5261984) panicked at crates/app/src/history_store.rs:1081:9:
+thread 'history_store::tests::each_visit_is_kept_with_its_time_and_jar_and_a_page_once' (63092369) panicked at crates/app/src/history_store.rs:1274:9:
 assertion `left == right` failed
   left: [HistoryEntry { url: "https://a.example", title: "A", visits: 1, last: 1797118005 }, HistoryEntry { url: "https://a.example/x", title: "X", visits: 1, last: 1797118007 }]
  right: [HistoryEntry { url: "https://a.example", title: "A", visits: 2, last: 1797118005 }, HistoryEntry { url: "https://a.example/x", title: "X", visits: 2, last: 1797118007 }]
 
 ---- history_store::tests::any_sequence_agrees_with_a_plain_list stdout ----
 
-thread 'history_store::tests::any_sequence_agrees_with_a_plain_list' (5261983) panicked at crates/app/src/history_store.rs:1450:17:
+thread 'history_store::tests::any_sequence_agrees_with_a_plain_list' (63092368) panicked at crates/app/src/history_store.rs:1651:17:
 assertion `left == right` failed: round 0, step 3 (1)
   left: [HistoryEntry { url: "https://0.example/", title: "Bookmark", visits: 1, last: 1 }, HistoryEntry { url: "https://2.example/", title: "Two", visits: 2, last: 1797121600 }]
  right: [HistoryEntry { url: "https://0.example/", title: "Bookmark", visits: 1, last: 1 }, HistoryEntry { url: "https://2.example/", title: "Two", visits: 3, last: 1797121600 }]
 
+---- history_store::tests::a_redirect_in_a_new_tab_is_one_visit stdout ----
+
+thread 'history_store::tests::a_redirect_in_a_new_tab_is_one_visit' (63092360) panicked at crates/app/src/history_store.rs:1931:9:
+assertion `left == right` failed
+  left: ([("https://new.example/home", 1), ("https://old.example/", 2)], 1)
+ right: ([("https://new.example/home", 1), ("https://old.example/", 3)], 1)
+
 
 failures:
     history_store::tests::a_failed_visit_goes_alone
+    history_store::tests::a_redirect_in_a_new_tab_is_one_visit
     history_store::tests::a_visit_has_its_spaces_jar_and_a_private_one_is_not_kept
     history_store::tests::an_expiry_takes_old_visits_and_pages_left_with_none
     history_store::tests::any_sequence_agrees_with_a_plain_list
     history_store::tests::each_visit_is_kept_with_its_time_and_jar_and_a_page_once
 
-test result: FAILED. 15 passed; 5 failed; 0 ignored; 0 measured; 216 filtered out; finished in 0.38s
+test result: FAILED. 16 passed; 6 failed; 0 ignored; 0 measured; 357 filtered out; finished in 0.11s
 
 error: test failed, to rerun pass `-p lointain --lib`

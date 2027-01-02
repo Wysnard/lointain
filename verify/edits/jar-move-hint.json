@@ -61,9 +61,9 @@
  },
  {
   "file": "crates/app/src/jars.rs",
-  "find": "        let req = MOVE_REQ_BASE + self.next_move_req;\n        self.pages.record_hint_question(req, id);",
-  "replace": "        let req = MOVE_REQ_BASE + 1;\n        self.pages.record_hint_question(req, id);",
-  "why": "a second sign-in question overwrites the first"
+  "find": "        if !self.pages.take_hint_question(req, id) {",
+  "replace": "        if !self.pages.take_hint_question(req, id) && !self.pages.has_hint_question_for(id) {",
+  "why": "an answer with another number is taken for the question a page is waiting on"
  },
  {
   "file": "crates/app/src/jars.rs",
@@ -188,7 +188,7 @@
  {
   "file": "crates/app/src/files.rs",
   "find": "                        Ok(SaverMsg::Flush(answer)) => (Some(answer), false),",
-  "replace": "                        Ok(SaverMsg::Flush(answer)) => { let _ = answer.send(()); continue; }",
+  "replace": "                        Ok(SaverMsg::Flush(answer)) => { let _ = answer.send(()); (Some(answer), false) }",
   "why": "a flush answers before anything is written"
  }
 ]

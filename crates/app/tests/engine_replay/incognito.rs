@@ -325,7 +325,7 @@ fn cmd_n_makes_a_new_space() {
 /// what Enter runs.
 #[test]
 fn quick_new_tab_search_completion_and_suggestions() {
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     let search_url = lointain_core::url::search_url(&Config::default().search.url, "rust async");
     let suggestion_url = lointain_core::url::search_url(&Config::default().search.url, "rust async trait");
@@ -362,9 +362,6 @@ fn quick_new_tab_search_completion_and_suggestions() {
             lointain_core::session::visit(&mut s.history, "https://github.com/anomalyco/rune", "rune", 10 + i, 1000);
         }
         lointain_core::session::visit(&mut s.history, "https://docs.rs/tokio", "Rust async tutorial — Tokio", 20, 1000);
-        s.suggester = Some(lointain::suggest::Suggester::with_fetcher(Duration::from_millis(15), || {}, |_url, q| {
-            vec![format!("{q} trait"), format!("{q} await")]
-        }));
     });
     settle(&mut rt);
 
@@ -394,13 +391,21 @@ fn quick_new_tab_search_completion_and_suggestions() {
     settle(&mut rt);
 
     // 4. Suggestions arrive after debounce under the search row; Down + Enter opens the suggestion.
+    // Only now: one that arrived while "rust" was typed in step 2 would be the row Down selects.
+    let (answered_tx, answered) = std::sync::mpsc::channel();
+    rt.update(|s, _| {
+        let wake = move || _ = answered_tx.send(());
+        s.suggester = Some(lointain::suggest::Suggester::with_fetcher(Duration::from_millis(15), wake, |_url, q| {
+            vec![format!("{q} trait"), format!("{q} await")]
+        }));
+    });
     key(&mut rt, Key::Command('t'), true);
     for c in "rust async".chars() {
         key(&mut rt, Key::Text(c.to_string()), false);
     }
-    let start = Instant::now();
-    while start.elapsed() < Duration::from_secs(2) && rt.state.bar.suggestions.is_empty() {
-        std::thread::sleep(Duration::from_millis(5));
+    // However long the worker takes: the limit is only against a hang.
+    while rt.state.bar.suggestions.is_empty() {
+        answered.recv_timeout(Duration::from_secs(60)).expect("the suggest worker answers");
         rt.frame(1.0 / 60.0);
     }
     assert_eq!(rt.state.bar.suggestions, vec!["rust async trait", "rust async await"]);

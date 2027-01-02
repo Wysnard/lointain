@@ -2,7 +2,7 @@
 # command: sh verify/cargo-test.sh -q -p lointain-core -- url::tests commands::tests::local_pdf_row && sh verify/cargo-test.sh -q -p lointain --lib downloads::tests && sh verify/cargo-test.sh -q -p lointain --test engine_replay -- pdf_ clicking_finished_pdf typing_local_pdf
 # defect: crates/core/src/url.rs:148 edit: plant defect: skip percent-encoding spaces and reserved chars in file:// URLs
 # exit: 101
-# digest: 09b65c129614dd8f
+# digest: 9695fe58ff808e3d
 FAIL  pdf-preview. a planted defect made the check fail at crates/core/src/url.rs:148: edit: plant defect: skip percent-encoding spaces and reserved chars in file:// URLs (exit 101)
 running 5 tests
 ... 3/5
@@ -12,7 +12,7 @@ failures:
 
 ---- url::tests::pdf_detection_and_local_paths stdout ----
 
-thread 'url::tests::pdf_detection_and_local_paths' (4953229) panicked at crates/core/src/url.rs:571:9:
+thread 'url::tests::pdf_detection_and_local_paths' (65771960) panicked at crates/core/src/url.rs:620:9:
 assertion `left == right` failed
   left: Some("file:///Users/me/My Report #1 (2026).pdf")
  right: Some("file:///Users/me/My%20Report%20%231%20%282026%29.pdf")
@@ -22,6 +22,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     url::tests::pdf_detection_and_local_paths
 
-test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 242 filtered out; finished in 0.00s
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 478 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

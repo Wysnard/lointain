@@ -230,7 +230,7 @@
  {
   "file": "crates/app/src/ipc.rs",
   "find": "let pin = TypeOriginPin::weighed(&current_url, page, approved);",
-  "replace": "let pin = TypeOriginPin::weighed(&origin_pin.as_ref().map_or(current_url.clone(), |p| p.expected_url.clone()), page, approved);",
+  "replace": "let pin = TypeOriginPin::weighed(&cmd.origin_pin.as_ref().map_or(current_url.clone(), |p| p.expected_url.clone()), page, approved);",
   "why": "an approved message is held to the page the command came in on, not the one the person was shown"
  },
  {

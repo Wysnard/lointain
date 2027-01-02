@@ -50,7 +50,7 @@
   {
     "file": "crates/app/src/history_store.rs",
     "find": "    p.each.iter().try_for_each(|&(at, jar)| add_visit(tx, page, at, jar))",
-    "replace": "    let _ = page;\n    Ok(())",
+    "replace": "    p.each.iter().take(0).try_for_each(|&(at, jar)| add_visit(tx, page, at, jar))",
     "why": "Undo brings back the page without its visits"
   },
   {
@@ -79,14 +79,14 @@
   },
   {
     "file": "crates/app/src/history_store.rs",
-    "find": "\"SELECT DISTINCT page FROM visit WHERE at >= ?1 AND at < ?2\", &span",
-    "replace": "\"SELECT DISTINCT page FROM visit WHERE at > ?1 AND at < ?2\", &span",
+    "find": "\"SELECT page FROM visit WHERE at >= ?1 AND at < ?2 UNION",
+    "replace": "\"SELECT page FROM visit WHERE at > ?1 AND at < ?2 UNION",
     "why": "the first second of a cleared range stays"
   },
   {
     "file": "crates/app/src/history_store.rs",
-    "find": "if stays { in_part.push(id) } else { whole.push(id) }",
-    "replace": "let _: bool = stays;\n                whole.push(id)",
+    "find": "        if goes && !stays {\n",
+    "replace": "        if goes {\n            let _: bool = stays;\n",
     "why": "clearing a range takes a page's other visits too"
   },
   {
@@ -103,8 +103,8 @@
   },
   {
     "file": "crates/app/src/history_store.rs",
-    "find": "        p.visits -= lose_visits(tx, id, p.each.len() as i64)?;",
-    "replace": "        lose_visits(tx, id, p.each.len() as i64)?;",
+    "find": "p.visits - lose_visits(tx, id, p.each.len() as i64)? };",
+    "replace": "{ lose_visits(tx, id, p.each.len() as i64)?; p.visits } };",
     "why": "Undo of a range counts the visits that stayed twice"
   },
   {
@@ -199,14 +199,14 @@
   },
   {
     "file": "crates/app/src/history_store.rs",
-    "find": "            picked = ids(\"SELECT DISTINCT page FROM pick WHERE at >= ?1 AND at < ?2\", &span)?;",
-    "replace": "            picked = vec![];",
+    "find": " UNION SELECT page FROM pick WHERE at >= ?1 AND at < ?2\", &span)?",
+    "replace": "\", &span)?",
     "why": "a pick of an open tab outlives the range it was made in"
   },
   {
     "file": "crates/app/src/history_store.rs",
-    "find": "        drop_picks.execute([id, span[0], span[1]])?;\n        p.visits",
-    "replace": "        p.visits",
+    "find": "            drop_picks.execute([id, from, to])?;\n",
+    "replace": "",
     "why": "clearing a range leaves what was typed in it, for a page visited before too"
   },
   {
@@ -229,8 +229,8 @@
   },
   {
     "file": "crates/app/src/history_store.rs",
-    "find": "        self.picks.retain(|p| !named.contains(p.page.as_str())",
-    "replace": "        self.picks.retain(|p| named.contains(p.page.as_str())",
+    "find": "        self.picks.retain(|p| !takes(&p.page, p.at));\n",
+    "replace": "        self.picks.retain(|_| true);\n",
     "why": "the list in memory keeps the picks of a removed page"
   }
 ]
