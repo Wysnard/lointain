@@ -10865,3 +10865,75 @@ ts	id	event	commit	hash	note	result
 2027-01-02T04:02:13Z	agent-security-gates	mutate	29e90de0	5d077702bd8e41a9	killed 58, survived 0, invalid 0. 58 planted. Report in verify/mutation/agent-security-gates.txt	killed 58 of 58
 2027-01-02T04:08:10Z	agent-run-tokens	mutate	29e90de0	f84174949b83eaa7	killed 26, survived 0, invalid 0. 26 planted. Report in verify/mutation/agent-run-tokens.txt	killed 26 of 26
 2027-01-02T04:10:33Z	agent-policy-core	mutate	29e90de0	fccc333c765640c4	killed 40, survived 0, invalid 0. 40 planted. Report in verify/mutation/agent-policy-core.txt	killed 40 of 40
+2027-01-02T04:12:33Z	agent-ask-never-hangs	run	9fa47e00	bc17ee2aa73f436c	exit 0, 36 s	holds
+2027-01-02T04:13:09Z	agent-ask-never-hangs	sync	9fa47e00	bc17ee2aa73f436c	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:13:09Z	agent-ask-never-hangs	run	9fa47e00	bc17ee2aa73f436c	exit 0, 5.8 s	holds
+2027-01-02T04:13:15Z	agent-held-press	run	9fa47e00	76aa56b1a5d6fb0b	exit 0, 5.5 s	holds
+2027-01-02T04:13:21Z	agent-held-press	sync	9fa47e00	76aa56b1a5d6fb0b	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:13:21Z	agent-held-press	run	9fa47e00	76aa56b1a5d6fb0b	exit 0, 0.6 s	holds
+2027-01-02T04:13:21Z	agent-policy-core	run	9fa47e00	fccc333c765640c4	exit 0, 0.3 s	holds
+2027-01-02T04:13:22Z	agent-policy-core	sync	9fa47e00	fccc333c765640c4	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:13:22Z	agent-policy-core	run	9fa47e00	fccc333c765640c4	exit 0, 0.2 s	holds
+2027-01-02T04:13:22Z	agent-run-tokens	run	9fa47e00	dc8f24171f0828e4	exit 0, 6.7 s	holds
+2027-01-02T04:13:29Z	agent-run-tokens	sync	9fa47e00	dc8f24171f0828e4	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:13:29Z	agent-run-tokens	run	9fa47e00	dc8f24171f0828e4	exit 0, 6.4 s	holds
+2027-01-02T04:13:36Z	agent-security-gates	run	9fa47e00	cc5c4c24079a4276	exit 0, 25.5 s	holds
+2027-01-02T04:14:01Z	agent-security-gates	sync	9fa47e00	cc5c4c24079a4276	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:14:01Z	agent-security-gates	run	9fa47e00	cc5c4c24079a4276	exit 0, 6.9 s	holds
+2027-01-02T04:14:08Z	app-page-lifecycle	run	9fa47e00	d9d99ad52b1eae2e	exit 0, 13.3 s	holds
+2027-01-02T04:14:22Z	app-page-lifecycle	sync	9fa47e00	d9d99ad52b1eae2e	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:14:22Z	app-page-lifecycle	run	9fa47e00	d9d99ad52b1eae2e	exit 0, 0.3 s	holds
+2027-01-02T04:14:22Z	browser-break-scenarios	run	9fa47e00	f2737e7bd03778b3	exit 0, 0.9 s	holds
+2027-01-02T04:14:23Z	browser-break-scenarios	sync	9fa47e00	f2737e7bd03778b3	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:14:23Z	browser-break-scenarios	run	9fa47e00	f2737e7bd03778b3	exit 0, 0.9 s	holds
+2027-01-02T04:14:24Z	cli-space-name-cap	run	9fa47e00	41d79eb2fa9871e6	exit 0, 0.3 s	holds
+2027-01-02T04:14:24Z	cli-space-name-cap	sync	9fa47e00	41d79eb2fa9871e6	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:14:25Z	cli-space-name-cap	run	9fa47e00	41d79eb2fa9871e6	exit 0, 0.3 s	holds
+2027-01-02T04:14:25Z	folder-app-flows	run	9fa47e00	f19ba4bcea4fb1ea	exit 0, 1 s	holds
+2027-01-02T04:14:26Z	folder-app-flows	sync	9fa47e00	f19ba4bcea4fb1ea	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:14:26Z	folder-app-flows	run	9fa47e00	f19ba4bcea4fb1ea	exit 0, 1.1 s	holds
+2027-01-02T04:14:27Z	jar-move-hint	run	9fa47e00	b9198ff287af6440	exit 0, 4.7 s	holds
+2027-01-02T04:14:32Z	jar-move-hint	sync	9fa47e00	b9198ff287af6440	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:14:32Z	jar-move-hint	run	9fa47e00	b9198ff287af6440	exit 0, 4.6 s	holds
+2027-01-02T04:14:37Z	page-automation-live-headless	run	9fa47e00	ba61acdb6da07c2c	exit 0, 6.8 s	holds
+2027-01-02T04:14:44Z	page-automation-live-headless	sync	9fa47e00	ba61acdb6da07c2c	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:14:44Z	page-automation-live-headless	run	9fa47e00	ba61acdb6da07c2c	exit 0, 6.8 s	holds
+2027-01-02T04:14:51Z	page-lifecycle-app	run	9fa47e00	c454ca73b1a559c1	exit 0, 1.1 s	holds
+2027-01-02T04:14:52Z	page-lifecycle-app	sync	9fa47e00	c454ca73b1a559c1	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:14:52Z	page-lifecycle-app	run	9fa47e00	c454ca73b1a559c1	exit 0, 1 s	holds
+2027-01-02T04:14:53Z	page-op-state-machine	run	9fa47e00	5f68ddf30caef7e6	exit 0, 0.2 s	holds
+2027-01-02T04:14:53Z	page-op-state-machine	sync	9fa47e00	5f68ddf30caef7e6	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:14:53Z	page-op-state-machine	run	9fa47e00	5f68ddf30caef7e6	exit 0, 0.2 s	holds
+2027-01-02T04:14:54Z	page-sanitize-spotlighting	run	9fa47e00	c8f1a0bb3a27afe9	exit 0, 0.2 s	holds
+2027-01-02T04:14:54Z	page-sanitize-spotlighting	sync	9fa47e00	c8f1a0bb3a27afe9	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:14:54Z	page-sanitize-spotlighting	run	9fa47e00	c8f1a0bb3a27afe9	exit 0, 0.2 s	holds
+2027-01-02T04:14:54Z	private-flow	run	9fa47e00	b810d5a994efff9b	exit 0, 0.4 s	holds
+2027-01-02T04:14:55Z	private-flow	sync	9fa47e00	b810d5a994efff9b	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:14:55Z	private-flow	run	9fa47e00	b810d5a994efff9b	exit 0, 0.4 s	holds
+2027-01-02T04:14:56Z	private-no-leak	run	9fa47e00	00cffcc715f2d5cd	exit 0, 7.3 s	holds
+2027-01-02T04:15:03Z	private-no-leak	sync	9fa47e00	00cffcc715f2d5cd	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:15:03Z	private-no-leak	run	9fa47e00	00cffcc715f2d5cd	exit 0, 7 s	holds
+2027-01-02T04:15:10Z	seam-app-side	run	9fa47e00	b1ed5252c731ae0c	exit 0, 0.4 s	holds
+2027-01-02T04:15:11Z	seam-app-side	sync	9fa47e00	b1ed5252c731ae0c	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:15:11Z	seam-app-side	run	9fa47e00	b1ed5252c731ae0c	exit 0, 0.4 s	holds
+2027-01-02T04:15:11Z	seam-events	run	9fa47e00	52ffdabad06dd76d	exit 0, 0.4 s	holds
+2027-01-02T04:15:12Z	seam-events	sync	9fa47e00	52ffdabad06dd76d	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:15:12Z	seam-events	run	9fa47e00	52ffdabad06dd76d	exit 0, 0.4 s	holds
+2027-01-02T04:15:12Z	seam-events-sweep	run	9fa47e00	bb9378bd710d89ea	exit 0, 23.1 s	holds
+2027-01-02T04:15:35Z	seam-events-sweep	sync	9fa47e00	bb9378bd710d89ea	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:15:35Z	seam-events-sweep	run	9fa47e00	bb9378bd710d89ea	exit 0, 23.2 s	holds
+2027-01-02T04:15:59Z	seam-flows	run	9fa47e00	c259790a44d72eec	exit 0, 0.4 s	holds
+2027-01-02T04:15:59Z	seam-flows	sync	9fa47e00	c259790a44d72eec	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:15:59Z	seam-flows	run	9fa47e00	c259790a44d72eec	exit 0, 0.4 s	holds
+2027-01-02T04:16:00Z	seam-open-page	run	9fa47e00	7ba8f7422ed412c8	exit 0, 0.3 s	holds
+2027-01-02T04:16:00Z	seam-open-page	sync	9fa47e00	7ba8f7422ed412c8	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:16:00Z	seam-open-page	run	9fa47e00	7ba8f7422ed412c8	exit 0, 0.3 s	holds
+2027-01-02T04:16:01Z	seam-sweep	run	9fa47e00	cbd73528998157c0	exit 0, 23.6 s	holds
+2027-01-02T04:16:24Z	seam-sweep	sync	9fa47e00	cbd73528998157c0	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:16:24Z	seam-sweep	run	9fa47e00	cbd73528998157c0	exit 0, 23.9 s	holds
+2027-01-02T04:16:48Z	settings-parity	run	9fa47e00	95f684f93169129b	exit 0, 1.2 s	holds
+2027-01-02T04:16:50Z	settings-parity	sync	9fa47e00	95f684f93169129b	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:16:50Z	settings-parity	run	9fa47e00	95f684f93169129b	exit 0, 1.1 s	holds
+2027-01-02T04:16:51Z	ui-idle-no-work	run	9fa47e00	a6e977a213fe28a7	exit 0, 3.7 s	holds
+2027-01-02T04:16:55Z	ui-idle-no-work	sync	9fa47e00	a6e977a213fe28a7	A page command is one record and its step, an agent's command one record and its stage, one script runs on the live and the hidden app: read what changed, what this row promises still holds	holds
+2027-01-02T04:16:55Z	ui-idle-no-work	run	9fa47e00	a6e977a213fe28a7	exit 0, 1 s	holds
