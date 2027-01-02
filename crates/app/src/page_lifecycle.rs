@@ -450,6 +450,7 @@ impl State {
                 }
                 Some(false)
             }
+            // The keys going to a preview change nothing in the main window.
             E::PageFocused(_) => Some(false),
             _ => None,
         }
@@ -508,6 +509,11 @@ mod tests {
         s.find.tab = Some(tab);
         s.find.found = Some(crate::find::Found { count: 3, active: 1 });
         s.link_status.set_demo(tab, "https://hover.test/", false);
+    }
+
+    fn open_preview_from(s: &mut State, tab: TabId) -> PageKey {
+        s.open_link_preview(Some(tab), "https://preview.test/", false, &mut Tx::default());
+        s.link_preview.as_ref().unwrap().key
     }
 
     #[test]
@@ -748,9 +754,10 @@ mod tests {
         s.audio.seed_playing(t);
         s.audio.seed_muted(t);
         s.shown = Some((Some(t), [0.0, 0.0, 800.0, 600.0], None));
-        seed_popovers(&mut s, t);
 
         let from_key = lointain_engine::PageKey::Held(HeldPage(7));
+        let preview = open_preview_from(&mut s, t);
+        seed_popovers(&mut s, t);
         let from = replay.borrow().sent.len();
         s.install_restored_page(
             t,
@@ -777,6 +784,35 @@ mod tests {
         assert!(s.site_info.is_none() && s.zoom_popover.is_none() && s.nav_history.open.is_none());
         assert!(s.find.tab.is_none() && s.link_status.active.is_none());
         assert!(s.shown.is_none(), "in-view restored tab invalidates shown");
+        assert!(sent.contains(&Command::CloseTab(preview)) && s.link_preview.is_none(), "the preview opened from it goes too");
+
+        // With the newer page already set aside, what was open on it still closes.
+        s.pages.take_live(t);
+        seed_popovers(&mut s, t);
+        s.install_restored_page(
+            t,
+            RestoredPage {
+                from: PageKey::Held(HeldPage(8)),
+                page: LivePage::restored(s.b.tab_jar(t), None, None, None),
+                url: "https://restored.test/second".into(),
+                title: String::new(),
+                loading: false,
+                icon: None,
+                icon_origin: None,
+                sound: Default::default(),
+            },
+        );
+        assert!(s.site_info.is_none() && s.zoom_popover.is_none() && s.nav_history.open.is_none());
+        assert!(s.find.tab.is_none() && s.link_status.active.is_none());
+    }
+
+    #[test]
+    fn a_preview_with_no_space_to_become_a_tab_in_is_closed() {
+        let (mut s, replay) = test_state();
+        let (key, tabs) = (PageKey::Preview(3), s.b.tabs.len());
+        assert!(s.preview_to_tab(key, None, false, &PreviewPage::opening(0, "https://gone.test/".into())).is_none());
+        assert_eq!(replay.borrow().sent, [Command::CloseTab(key)]);
+        assert_eq!(s.b.tabs.len(), tabs);
     }
 
     #[test]

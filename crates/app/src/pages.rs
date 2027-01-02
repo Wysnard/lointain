@@ -276,7 +276,9 @@ mod tests {
         p.attach_live(t, Some(JarId(2)));
         assert_eq!(p.jar(t), Some(Some(JarId(2))));
         assert_eq!(p.meta(t).cloned(), before);
-        assert_eq!(p.open_non_original_jars(), BTreeSet::from([2]));
+        p.attach_live(TabId(11), Some(JarId::ORIGINAL));
+        p.attach_live(TabId(12), None);
+        assert_eq!(p.open_non_original_jars(), BTreeSet::from([2]), "not the first Space's, nor the private one");
     }
 
     #[test]

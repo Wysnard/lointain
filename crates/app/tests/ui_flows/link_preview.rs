@@ -232,9 +232,11 @@ fn private_preview_uses_private_context_isolates_history_and_cleans_up_on_end_pr
     assert!(rt.state.link_preview.as_ref().unwrap().private);
     assert!(rt.state.history.is_empty());
 
+    let pages = rt.state.private_pages;
     rt.click("link-preview-open-in-tab");
     settle(&mut rt);
     assert!(rt.state.b.is_private(TabId(5)), "promoted private preview stays in private space");
+    assert_eq!(rt.state.private_pages, pages + 1, "it counts among the session's pages");
     assert!(rt.state.history.is_empty(), "promoted private tab never leaks to history");
 
     // Second private preview cleaned up when ending private browsing.

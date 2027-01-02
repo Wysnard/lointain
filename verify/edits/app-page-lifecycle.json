@@ -106,5 +106,29 @@
     "find": "        if !keep_icon {\n            self.favicons.remove(&id);\n            self.favicon_origin.remove(&id);\n        }\n",
     "replace": "        let _ = keep_icon;\n",
     "why": "a forgotten tab's icon stays"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        if !self.sleep_live_page(id, now) {\n            self.detach_page_ui(id);\n        }",
+    "replace": "        let _ = self.sleep_live_page(id, now);",
+    "why": "install_restored_page skips detach_page_ui when no live page is attached"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        self.close_link_preview_of_tab(id);\n        self.close_link_preview_left_behind();\n",
+    "replace": "",
+    "why": "install_restored_page leaves open LinkPreview over swapped/restored page"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        let Some((space, id)) = space.and_then(|sp| Some((sp, self.b.new_tab(sp, &clean).ok()?))) else {\n            self.engine.send(Command::CloseTab(from));",
+    "replace": "        let Some((space, id)) = space.and_then(|sp| Some((sp, self.b.new_tab(sp, &clean).ok()?))) else {",
+    "why": "a preview with no Space to go to stays open unseen"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        self.close_link_preview_of_tab(id);\n        self.close_link_preview_left_behind();\n",
+    "replace": "        self.close_link_preview_left_behind();\n",
+    "why": "a preview opened from the page replaced stays open while that tab is in view"
   }
 ]

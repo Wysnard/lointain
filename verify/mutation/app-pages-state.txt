@@ -2,10 +2,15 @@ $ sh verify/cargo-test.sh -q -p lointain --lib pages::
 mutate app-pages-state
 files crates/app/src/pages.rs
 planted 9 edits from the list you wrote.
-killed    9. The check failed on a planted defect.
-survived  0. The check passed with the defect in place.
+killed    8. The check failed on a planted defect.
+survived  1. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     9 of 9 caught of the defects that ran, 100%.
+score     8 of 9 caught of the defects that ran, 88.9%.
+
+survivors. Each is a defect the check did not notice.
+  crates/app/src/pages.rs:120  edit: the first Space's jar counts as another one
+
+next. Read each survivor: is it a gap in the check, or an edit that changes nothing? For a gap, add a case that fails with that defect in, then run this again. --min <percent> makes a lower score exit 1.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,12 +18,12 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/app/src/pages.rs:130  edit: attach_live drops pre-page detached metadata (retrying recovery / pending / transient_download). exit 101
-  killed    crates/app/src/pages.rs:135  edit: attach_live over an already-live page leaks old PageMeta instead of starting clean. exit 101
-  killed    crates/app/src/pages.rs:145  edit: attach_live replacing a live page forgets to purge pending hint_questions. exit 101
-  killed    crates/app/src/pages.rs:152  edit: install_live forgets to purge pending hint_questions for replaced tab. exit 101
-  killed    crates/app/src/pages.rs:164  edit: take_live wrongly removes detached headless metadata. exit 101
-  killed    crates/app/src/pages.rs:167  edit: take_live forgets to purge pending hint_questions. exit 101
-  killed    crates/app/src/pages.rs:279  edit: clearing all fields on a detached entry leaves an empty PageEntry::Detached shell. exit 101
-  killed    crates/app/src/pages.rs:375  edit: take_hint_question consumes another tab's in-flight hint request. exit 101
-  killed    crates/app/src/pages.rs:360  edit: take_transient_download leaves an empty PageEntry::Detached shell behind. exit 101
+  killed    crates/app/src/pages.rs:66  edit: what was set before a page is made (an address, a retry) is lost when it is. exit 101
+  killed    crates/app/src/pages.rs:66  edit: a page made over a live one keeps what was known of the other. exit 101
+  killed    crates/app/src/pages.rs:73  edit: a page put back shows what was known of the newer one. exit 101
+  killed    crates/app/src/pages.rs:78  edit: taking a page where there is none forgets what was set before one is made. exit 101
+  killed    crates/app/src/pages.rs:79  edit: a page taken off its tab leaves what was known of it. exit 101
+  killed    crates/app/src/pages.rs:82  edit: a forgotten tab leaves what was known of its page. exit 101
+  killed    crates/app/src/pages.rs:234  edit: another tab's sign-in question is taken. exit 101
+  killed    crates/app/src/pages.rs:234  edit: a sign-in question is answered twice. exit 101
+  survived  crates/app/src/pages.rs:120  edit: the first Space's jar counts as another one

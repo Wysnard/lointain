@@ -1449,9 +1449,14 @@ fn cleanup_parity_put_to_sleep_clears_all_page_state_and_preserves_tab_state() {
 
     rt.update(|s, tx| {
         s.find.tab = Some(sleep_id);
+        s.find.searched = "remembered".into();
+        s.find.found = Some(lointain::find::Found { count: 4, active: 2 });
         s.link_status.set_demo(sleep_id, "https://hover.example/", false);
         assert!(s.pages.is_failed(sleep_id), "precondition: recovery seeded before sleep");
         assert!(s.sleep_tab(sleep_id, tx.clock()));
+        // At once, not at the next frame; the words come back with the next search.
+        assert!(s.find.tab.is_none() && s.find.found.is_none() && s.link_status.active.is_none());
+        assert_eq!(s.find.searched, "remembered");
     });
     settle(&mut rt);
 
