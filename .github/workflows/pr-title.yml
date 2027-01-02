@@ -4,7 +4,7 @@ name: PR title
 # reads that commit for its version and changelog (scripts/next-release.py). So the title has to be a
 # conventional commit: scripts/check-commit-message.sh, the same rule as the commit-msg hook.
 #
-# Apart from test.yml, so that fixing a title does not run the whole suite again. release.yml
+# Apart from check.yml, so that fixing a title does not compile everything again. release.yml
 # records this check itself, as it does `test`, on the commits it makes.
 
 on:

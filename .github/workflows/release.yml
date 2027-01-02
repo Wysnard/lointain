@@ -31,7 +31,7 @@ on:
 
 permissions:
   contents: write
-  statuses: write # the `test` and `pr-title` statuses, on the commits made here (test.yml, pr-title.yml)
+  statuses: write # the `test` and `pr-title` statuses, on the commits made here (check.yml, pr-title.yml)
 
 concurrency:
   group: release-${{ github.ref }}

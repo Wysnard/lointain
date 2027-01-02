@@ -1,7 +1,7 @@
 name: Test on a Mac
 
-# The suite of test.yml on a Mac, after each merge: what only a Mac compiles and runs. No pull
-# request waits for it, because GitHub's Macs are often all taken. When it says "not acquired by
+# The whole test suite, after each merge, on the system Lointain ships for. No pull request waits
+# for it (check.yml only compiles and lints), because GitHub's Macs are often all taken. When it says "not acquired by
 # Runner", no Mac was free and nothing was tested: run it again. Before merging a change to Mac-only
 # code, start it by hand on the branch: `gh workflow run test-mac.yml --ref <branch>`.
 

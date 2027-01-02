@@ -1,0 +1,89 @@
+name: Check
+
+# What a pull request waits for: the code compiles on Linux, in every target and both feature sets,
+# and passes the Clippy lints. It runs no test. Tests belong to the development loop
+# (scripts/check-changed.sh, the pre-commit hook), and test-mac.yml runs the whole suite after each
+# merge. On Linux, because GitHub's Macs are often all taken: code only a Mac compiles
+# (`cfg(target_os = "macos")`, most of it AppKit in crates/engine) is not checked here.
+#
+# The job is still called `test` on GitHub: a ruleset on `main` requires a check of that name before
+# a pull request merges (admins may bypass), so renaming it blocks every merge until the ruleset is
+# changed too. A push to `main` runs it as well, to fill the caches pull requests start from.
+#
+# Commits release.yml makes by itself (the release PR, the Homebrew Cask) start no workflow, since
+# GitHub ignores what its own token does. release.yml records the `test` status on those.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CEF_PATH: /home/runner/cef-cache # in place of the Mac folder in .cargo/config.toml
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        run: rustup show
+
+      # Only `main` saves: a pull request's cache helps no other, and pushes main's own out of the
+      # 10 GB GitHub keeps.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            crates/trial
+          cache-on-failure: true # a failed lint should not cost the next run a full build
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Prepare CEF cache directory
+        run: mkdir -p "$CEF_PATH"
+
+      # CEF's build script needs the files even when nothing is linked. deploy-board.yml reads this
+      # cache too.
+      - name: Cache CEF binaries
+        id: cef
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.CEF_PATH }}
+          key: ${{ runner.os }}-x64-cef-test-${{ hashFiles('Cargo.lock') }}
+
+      - name: Clippy lints, with `tooling`
+        run: scripts/check-lints.sh
+
+      - name: Compile as it ships, without `tooling`
+        if: ${{ !cancelled() }}
+        run: cargo check --workspace --all-targets --locked
+
+      # A workspace of its own. Its own target folder too: inside target/, the cache would drop it.
+      - name: Compile the agent trial
+        if: ${{ !cancelled() }}
+        run: cargo check --manifest-path crates/trial/Cargo.toml --all-targets --locked --target-dir crates/trial/target
+
+      # Before the cache is saved: libcef.so comes with 2.3 GB of debug symbols, and its archive
+      # stays beside it. The times are kept, or CEF's build script would run again.
+      - name: Trim CEF for the cache
+        if: steps.cef.outputs.cache-hit != 'true'
+        run: |
+          rm -f "$CEF_PATH"/*/*.tar.bz2
+          for lib in "$CEF_PATH"/*/*/libcef.so; do
+            dir=$(dirname "$lib")
+            touch -r "$dir" "$CEF_PATH/dir-time"
+            strip --strip-debug --preserve-dates "$lib"
+            touch -r "$CEF_PATH/dir-time" "$dir"
+          done
