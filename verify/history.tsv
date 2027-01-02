@@ -10276,6 +10276,72 @@ ts	id	event	commit	hash	note	result
 2027-01-01T21:02:48Z	ui-idle-no-work	mutate	3c227bd4	c161cc6ab364e5c2	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/ui-idle-no-work.txt	killed 4 of 4
 2027-01-01T21:03:04Z	ui-idle-no-work	run	3c227bd4	c161cc6ab364e5c2	exit 0, 87.7 s	holds
 2027-01-01T21:04:32Z	ui-idle-no-work	sync	3c227bd4	c161cc6ab364e5c2	Gate starts its task off the zero mark; check rerun green	holds
+2027-01-01T21:12:28Z	agent-security-gates	mutate	b7d2167f	8ec646ffb79da3e5	killed 33, survived 0, invalid 0. 33 planted. Report in verify/mutation/agent-security-gates.txt	killed 33 of 33
+2027-01-01T21:15:43Z	page-op-state-machine	mutate	b7d2167f	214e474772e82ac8	killed 25, survived 0, invalid 0. 25 planted. Report in verify/mutation/page-op-state-machine.txt	killed 25 of 25
+2027-01-01T21:15:55Z	agent-policy-core	run	b7d2167f	c45cc9c39bb61e18	exit 0, 5.8 s	holds
+2027-01-01T21:16:01Z	page-op-state-machine	run	b7d2167f	214e474772e82ac8	exit 0, 0.5 s	holds
+2027-01-01T21:16:01Z	mcp-bounded	run	b7d2167f	36b565cc952bd4ad	exit 0, 0.4 s	holds
+2027-01-01T21:16:02Z	mcp-no-token-out	run	b7d2167f	36b565cc952bd4ad	exit 0, 0.5 s	holds
+2027-01-01T21:16:03Z	mcp-run-token	run	b7d2167f	36b565cc952bd4ad	exit 0, 0.9 s	holds
+2027-01-01T21:16:04Z	agent-held-press	run	b7d2167f	8ccab80136f20e95	exit 0, 55 s	holds
+2027-01-01T21:16:59Z	task-run-tabs	run	b7d2167f	11c30e5416381a78	exit 0, 2 s	holds
+2027-01-01T21:17:01Z	agent-security-gates	run	b7d2167f	8ec646ffb79da3e5	exit 0, 45.5 s	holds
+2027-01-01T21:17:47Z	page-automation-live-headless	run	b7d2167f	53c7415f13c6b6c2	exit 0, 4.5 s	holds
+2027-01-01T21:17:52Z	page-lifecycle-app	run	b7d2167f	bc02014cb605c72e	exit 0, 13.7 s	holds
+2027-01-01T21:18:06Z	agent-words-kept	run	b7d2167f	96dd3f4ca6a4eb9f	exit 0, 13.1 s	holds
+2027-01-01T21:18:19Z	agent-run-tokens	run	b7d2167f	a12a63f16ac5283f	exit 0, 25.3 s	holds
+2027-01-01T21:18:45Z	folder-app-flows	run	b7d2167f	fcc01dc2326f5e94	exit 0, 2.4 s	holds
+2027-01-01T21:18:47Z	settings-parity	run	b7d2167f	f5b03c8cc900e76c	exit 0, 42.3 s	holds
+2027-01-01T21:19:36Z	agent-policy-core	sync	b7d2167f	c45cc9c39bb61e18	Read: an approved press keeps the exact page (tab address, where it heads, the page's own answer), a yes to the agent's own question keeps its page, a typed no ends it, ask says to ask from the page with the button. Nothing else this row promises changed	holds
+2027-01-01T21:19:36Z	agent-policy-core	run	b7d2167f	c45cc9c39bb61e18	exit 0, 0.5 s	holds
+2027-01-01T21:19:37Z	page-op-state-machine	sync	b7d2167f	214e474772e82ac8	Read: an approved press keeps the exact page (tab address, where it heads, the page's own answer), a yes to the agent's own question keeps its page, a typed no ends it, ask says to ask from the page with the button. Nothing else this row promises changed	holds
+2027-01-01T21:19:38Z	page-op-state-machine	run	b7d2167f	214e474772e82ac8	exit 0, 0.6 s	holds
+2027-01-01T21:19:38Z	mcp-bounded	sync	b7d2167f	36b565cc952bd4ad	Read: an approved press keeps the exact page (tab address, where it heads, the page's own answer), a yes to the agent's own question keeps its page, a typed no ends it, ask says to ask from the page with the button. Nothing else this row promises changed	holds
+2027-01-01T21:19:39Z	mcp-bounded	run	b7d2167f	36b565cc952bd4ad	exit 0, 0.4 s	holds
+2027-01-01T21:19:39Z	mcp-no-token-out	sync	b7d2167f	36b565cc952bd4ad	Read: an approved press keeps the exact page (tab address, where it heads, the page's own answer), a yes to the agent's own question keeps its page, a typed no ends it, ask says to ask from the page with the button. Nothing else this row promises changed	holds
+2027-01-01T21:19:39Z	mcp-no-token-out	run	b7d2167f	36b565cc952bd4ad	exit 0, 0.3 s	holds
+2027-01-01T21:19:40Z	mcp-run-token	sync	b7d2167f	36b565cc952bd4ad	Read: an approved press keeps the exact page (tab address, where it heads, the page's own answer), a yes to the agent's own question keeps its page, a typed no ends it, ask says to ask from the page with the button. Nothing else this row promises changed	holds
+2027-01-01T21:19:40Z	mcp-run-token	run	b7d2167f	36b565cc952bd4ad	exit 0, 0.3 s	holds
+2027-01-01T21:19:40Z	agent-held-press	sync	b7d2167f	8ccab80136f20e95	Read: an approved press keeps the exact page (tab address, where it heads, the page's own answer), a yes to the agent's own question keeps its page, a typed no ends it, ask says to ask from the page with the button. Nothing else this row promises changed	holds
+2027-01-01T21:19:41Z	agent-held-press	run	b7d2167f	8ccab80136f20e95	exit 0, 1.5 s	holds
+2027-01-01T21:19:42Z	task-run-tabs	sync	b7d2167f	11c30e5416381a78	Read: an approved press keeps the exact page (tab address, where it heads, the page's own answer), a yes to the agent's own question keeps its page, a typed no ends it, ask says to ask from the page with the button. Nothing else this row promises changed	holds
+2027-01-01T21:19:43Z	task-run-tabs	run	b7d2167f	11c30e5416381a78	exit 0, 1.5 s	holds
+2027-01-01T21:19:45Z	agent-security-gates	sync	b7d2167f	8ec646ffb79da3e5	Read: an approved press keeps the exact page (tab address, where it heads, the page's own answer), a yes to the agent's own question keeps its page, a typed no ends it, ask says to ask from the page with the button. Nothing else this row promises changed	holds
+2027-01-01T21:19:45Z	agent-security-gates	run	b7d2167f	8ec646ffb79da3e5	exit 0, 2.6 s	holds
+2027-01-01T21:19:47Z	page-automation-live-headless	sync	b7d2167f	53c7415f13c6b6c2	Read: an approved press keeps the exact page (tab address, where it heads, the page's own answer), a yes to the agent's own question keeps its page, a typed no ends it, ask says to ask from the page with the button. Nothing else this row promises changed	holds
+2027-01-01T21:19:47Z	page-automation-live-headless	run	b7d2167f	53c7415f13c6b6c2	exit 0, 4.1 s	holds
+2027-01-01T21:19:52Z	page-lifecycle-app	sync	b7d2167f	bc02014cb605c72e	Read: an approved press keeps the exact page (tab address, where it heads, the page's own answer), a yes to the agent's own question keeps its page, a typed no ends it, ask says to ask from the page with the button. Nothing else this row promises changed	holds
+2027-01-01T21:19:52Z	page-lifecycle-app	run	b7d2167f	bc02014cb605c72e	exit 0, 1.4 s	holds
+2027-01-01T21:19:54Z	agent-run-tokens	sync	b7d2167f	a12a63f16ac5283f	Read: an approved press keeps the exact page, and a yes to the agent's own question keeps the page it was asked on. This row's part of the covered files is unchanged	holds
+2027-01-01T21:19:54Z	agent-run-tokens	run	b7d2167f	a12a63f16ac5283f	exit 0, 9.5 s	holds
+2027-01-01T21:20:03Z	folder-app-flows	sync	b7d2167f	fcc01dc2326f5e94	Read: an approved press keeps the exact page, and a yes to the agent's own question keeps the page it was asked on. This row's part of the covered files is unchanged	holds
+2027-01-01T21:20:04Z	folder-app-flows	run	b7d2167f	fcc01dc2326f5e94	exit 0, 3.8 s	holds
+2027-01-01T21:20:08Z	settings-parity	sync	b7d2167f	f5b03c8cc900e76c	Read: an approved press keeps the exact page, and a yes to the agent's own question keeps the page it was asked on. This row's part of the covered files is unchanged	holds
+2027-01-01T21:20:08Z	settings-parity	run	b7d2167f	f5b03c8cc900e76c	exit 0, 2 s	holds
+2027-01-01T21:26:13Z	task-run-tabs	run	b90ebe7d	adc3a2031a0e6af9	exit 0, 96.8 s	holds
+2027-01-01T21:27:52Z	agent-held-press	run	b90ebe7d	d7aa2069f26bc716	exit 0, 4.3 s	holds
+2027-01-01T21:27:57Z	agent-words-kept	run	b90ebe7d	05ba62fc21b6cc9c	exit 0, 30.8 s	holds
+2027-01-01T21:28:28Z	agent-run-tokens	sync	b90ebe7d	a12a63f16ac5283f	Read both sides of the merge: an approval keeps its page, and a double click in the bar no longer stops a task. What this row promises holds with both	holds
+2027-01-01T21:28:28Z	agent-run-tokens	run	b90ebe7d	a12a63f16ac5283f	exit 0, 23.3 s	holds
+2027-01-01T21:28:52Z	ui-idle-no-work	run	b90ebe7d	02f2f867988f9ff9	exit 0, 9.3 s	holds
+2027-01-01T21:29:02Z	page-lifecycle-app	run	b90ebe7d	ec17f2ba4709e6a5	exit 0, 1.9 s	holds
+2027-01-01T21:29:13Z	task-run-tabs	sync	6588e75f	adc3a2031a0e6af9	Read both sides of the merge: an approval keeps its page, and a double click in the bar no longer stops a task. What this row promises holds with both	holds
+2027-01-01T21:29:13Z	task-run-tabs	run	6588e75f	adc3a2031a0e6af9	exit 0, 2.1 s	holds
+2027-01-01T21:29:15Z	agent-held-press	sync	6588e75f	d7aa2069f26bc716	Read both sides of the merge: an approval keeps its page, and a double click in the bar no longer stops a task. What this row promises holds with both	holds
+2027-01-01T21:29:16Z	agent-held-press	run	6588e75f	d7aa2069f26bc716	exit 0, 1.7 s	holds
+2027-01-01T21:29:18Z	agent-words-kept	sync	6588e75f	05ba62fc21b6cc9c	Read both sides of the merge: an approval keeps its page, and a double click in the bar no longer stops a task. What this row promises holds with both	holds
+2027-01-01T21:29:18Z	agent-words-kept	run	6588e75f	05ba62fc21b6cc9c	exit 0, 13.5 s	holds
+2027-01-01T21:29:31Z	ui-idle-no-work	sync	6588e75f	02f2f867988f9ff9	Read both sides of the merge: an approval keeps its page, and a double click in the bar no longer stops a task. What this row promises holds with both	holds
+2027-01-01T21:29:32Z	ui-idle-no-work	run	6588e75f	02f2f867988f9ff9	exit 0, 3.8 s	holds
+2027-01-01T21:29:36Z	page-lifecycle-app	sync	6588e75f	ec17f2ba4709e6a5	Read both sides of the merge: an approval keeps its page, and a double click in the bar no longer stops a task. What this row promises holds with both	holds
+2027-01-01T21:29:36Z	page-lifecycle-app	run	6588e75f	ec17f2ba4709e6a5	exit 0, 1.7 s	holds
+2027-01-01T21:52:19Z	agent-policy-core	mutate	8b74958c	d5fb3bc1d5974f40	killed 37, survived 0, invalid 0. 37 planted. Report in verify/mutation/agent-policy-core.txt	killed 37 of 37
+2027-01-01T23:07:43Z	agent-security-gates	mutate	afff3e55	f9f237b95dad3c92	killed 55, survived 0, invalid 0. 55 planted. Report in verify/mutation/agent-security-gates.txt	killed 55 of 55
+2027-01-01T23:09:46Z	agent-held-press	mutate	afff3e55	767e18e57e16400c	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/agent-held-press.txt	killed 8 of 8
+2027-01-01T23:18:16Z	agent-run-tokens	mutate	afff3e55	888921cfc4730ce5	killed 26, survived 1, invalid 0. 27 planted. Report in verify/mutation/agent-run-tokens.txt	killed 26 of 27
+2027-01-01T23:21:02Z	agent-policy-core	mutate	afff3e55	7aa4cfda5b935ce7	killed 40, survived 0, invalid 0. 40 planted. Report in verify/mutation/agent-policy-core.txt	killed 40 of 40
+2027-01-01T23:22:32Z	page-op-state-machine	mutate	afff3e55	aa2f847107eecf8d	killed 26, survived 0, invalid 0. 26 planted. Report in verify/mutation/page-op-state-machine.txt	killed 26 of 26
+2027-01-01T23:24:52Z	agent-security-gates	mutate	afff3e55	f9f237b95dad3c92	killed 1, survived 0, invalid 0. 1 planted. Report in verify/mutation/agent-security-gates.txt	killed 1 of 1
 2027-01-01T21:35:36Z	ui-idle-no-work	amend	923da5df	d0e5cbf1b4bfd464	was {"property":"With a page loaded and nothing changing, frames of the browser UI send no command to Chromium, no host call, and ask for no redraw; the same title or loading state again costs no redraw or session save, while a new title redraws once; an agent's task, working or answered, has a wake due only when something of it is","covers":"crates/app/src/lib.rs,crates/app/src/state/events.rs,crates/app/src/agent_task.rs","command":"sh verify/cargo-test.sh -q -p lointain --test perf_gate","level":"bounded"} evidence: Every fixed delay poll asked for on every frame is keyed and counted; the history test no longer races the writer's 5 s wait	unchecked
 2027-01-01T21:35:38Z	seam-host	run	923da5df	8de5df05d1117f4f	exit 0, 1.7 s	holds
 2027-01-01T21:35:40Z	seam-host	sync	923da5df	8de5df05d1117f4f	Keyed wakes; covered code read, check rerun green	holds
@@ -10345,6 +10411,84 @@ ts	id	event	commit	hash	note	result
 2027-01-01T22:31:53Z	model-liveness	sync	2841dd74	f5c5519aa285b8ea	Read this branch's change to the files this row covers: a page's key is now a type (PageKey) and each test of its kind keeps the same kinds. One rule is new: a restored archive or folder archive numbered at or above ID_LIMIT gets a fresh id, and a tab numbered among the other kinds gets no page. The check passes on it	holds
 2027-01-01T22:31:53Z	downloads-text	run	2841dd74	3145c0b57d31d64a	exit 0, 25.1 s	holds
 2027-01-01T22:32:20Z	ui-idle-no-work	mutate	49f12eb9	1ce48a3a19964104	killed 9, survived 0, invalid 0. 9 planted. Report in verify/mutation/ui-idle-no-work.txt	killed 9 of 9
+2027-01-01T22:47:03Z	ui-idle-no-work	run	28be29bc	f38e93e0047646a1	exit 0, 84.2 s	holds
+2027-01-01T22:48:27Z	folder-app-flows	run	28be29bc	472cfd3d26525652	exit 0, 28.8 s	holds
+2027-01-01T22:48:56Z	agent-run-tokens	run	28be29bc	dd21ada97cd0d2fa	exit 0, 125 s	holds
+2027-01-01T22:51:01Z	cli-space-name-cap	run	28be29bc	6b5a35a1f12589a2	exit 0, 0.7 s	holds
+2027-01-01T22:51:02Z	agent-ask-never-hangs	run	28be29bc	6f82eeea454b0ad4	exit 0, 10.6 s	holds
+2027-01-01T22:51:13Z	task-run-tabs	run	28be29bc	3609bc8acc6d5963	exit 0, 21.4 s	holds
+2027-01-01T22:51:35Z	agent-held-press	run	28be29bc	2630f512733541eb	exit 0, 0.8 s	holds
+2027-01-01T22:51:36Z	agent-words-kept	run	28be29bc	45832449437748a1	exit 0, 6.7 s	holds
+2027-01-01T22:51:42Z	page-lifecycle-app	run	28be29bc	7419132a3c5a87d5	exit 0, 1.5 s	holds
+2027-01-01T22:51:44Z	page-automation-live-headless	run	28be29bc	17c7d4057a4df3df	exit 0, 7.2 s	holds
+2027-01-01T22:51:52Z	agent-security-gates	run	28be29bc	f9f97c439ece2f61	exit 0, 5 s	holds
+2027-01-01T22:51:57Z	ui-idle-no-work	run	28be29bc	f38e93e0047646a1	exit 0, 5.4 s	holds
+2027-01-01T22:52:13Z	ui-idle-no-work	sync	28be29bc	f38e93e0047646a1	Merge of main (#292: one keyed wake per waiting thing) into the approved-page fix: read both diffs; they touch different lines and the check passes on the result	holds
+2027-01-01T22:52:13Z	folder-app-flows	sync	28be29bc	472cfd3d26525652	Merge of main (#292: one keyed wake per waiting thing) into the approved-page fix: read both diffs; they touch different lines and the check passes on the result	holds
+2027-01-01T22:52:13Z	agent-run-tokens	sync	28be29bc	dd21ada97cd0d2fa	Merge of main (#292: one keyed wake per waiting thing) into the approved-page fix: read both diffs; they touch different lines and the check passes on the result	holds
+2027-01-01T22:52:13Z	cli-space-name-cap	sync	28be29bc	6b5a35a1f12589a2	Merge of main (#292: one keyed wake per waiting thing) into the approved-page fix: read both diffs; they touch different lines and the check passes on the result	holds
+2027-01-01T22:52:13Z	agent-ask-never-hangs	sync	28be29bc	6f82eeea454b0ad4	Merge of main (#292: one keyed wake per waiting thing) into the approved-page fix: read both diffs; they touch different lines and the check passes on the result	holds
+2027-01-01T22:52:14Z	task-run-tabs	sync	28be29bc	3609bc8acc6d5963	Merge of main (#292: one keyed wake per waiting thing) into the approved-page fix: read both diffs; they touch different lines and the check passes on the result	holds
+2027-01-01T22:52:14Z	agent-held-press	sync	28be29bc	2630f512733541eb	Merge of main (#292: one keyed wake per waiting thing) into the approved-page fix: read both diffs; they touch different lines and the check passes on the result	holds
+2027-01-01T22:52:14Z	agent-words-kept	sync	28be29bc	45832449437748a1	Merge of main (#292: one keyed wake per waiting thing) into the approved-page fix: read both diffs; they touch different lines and the check passes on the result	holds
+2027-01-01T22:52:14Z	page-lifecycle-app	sync	28be29bc	7419132a3c5a87d5	Merge of main (#292: one keyed wake per waiting thing) into the approved-page fix: read both diffs; they touch different lines and the check passes on the result	holds
+2027-01-01T22:52:14Z	page-automation-live-headless	sync	28be29bc	17c7d4057a4df3df	Merge of main (#292: one keyed wake per waiting thing) into the approved-page fix: read both diffs; they touch different lines and the check passes on the result	holds
+2027-01-01T22:52:15Z	agent-security-gates	sync	28be29bc	f9f97c439ece2f61	Merge of main (#292: one keyed wake per waiting thing) into the approved-page fix: read both diffs; they touch different lines and the check passes on the result	holds
+2027-01-01T23:25:51Z	agent-security-gates	amend	759f156d	018a3b702c4f8053	was {"property":"Every agent page request is authorized before any Chromium command or state change via agent_policy; G1 rejects dangerous explicit schemes before url::interpret while preserving host:port and search operators; G2 taints EgressGuard on every read, on every click, typing, wait or scroll-to-a-selector answer and on a press the weighing refuses and re-taints on mid-read origin change (including thrown exceptions), and a finished snapshot probes the page it names again even on the same origin; G3 refuses raw IPC Press and Eval on bar tasks; G4 pins Type origin and Click exact URL across HeldEgress, Weigh, Held, ClickResolve, TypeFocus, TypeInsert, and StateReadback; G5 cancels ActiveOp::Weigh on caller disconnect; risky presses revalidate target identity, amounts, and page URL after human approval (failing closed on mutation or risky-to-harmless swap), and an approved typing stays on the page the person was shown before the text goes in and before Enter, also when only the page's own answer says it moved, while a typing nobody was asked about goes on within its site; risky cross-origin links approve in two prompts; a link yes is held by the click that asked and never in the run's guard, so no other click can spend it, it ends with that click however it ends, and a newly sensitive read takes it back; HttpOnly cookie probes and MCP Read Spotlighting taint the guard; run end or tab close cancels in-flight ops and drops Asked cleanly","covers":"crates/core/src/agent_policy.rs,crates/app/src/ipc.rs,crates/core/src/agent_run.rs,crates/core/src/agent_risk.rs,crates/core/src/agent_egress.rs,crates/core/src/mcp.rs,crates/core/src/page_sanitize.rs","command":"sh verify/cargo-test.sh -q -p lointain --features tooling --test engine_replay -- agent_pages:: page_automation::security_ page_automation::depth_agent_ page_automation::depth_mcp_","level":"sampled"} evidence: One command that acts on a page at a time in a tab; a yes ends with the words typed after it, and a press counts only on the page that was weighed (#289's older gaps)	unchecked
+2027-01-01T23:25:52Z	agent-policy-core	amend	759f156d	7aa4cfda5b935ce7	was {"property":"Pure agent_policy layer enforces release AsAgent-only envelopes, single-layer WithTimeout unwrap, shape-before-token and folder/space/private/tab authorization, MAX_RUN_TABS cap, G1 pre-interpret dangerous scheme rejection (preserving host:port, site: search, intent: search, and about:blank), G2 unified read tainting with origin-change-only completion re-taint, G3 bar-task raw Press refusal, G4 Click URL and Type origin pinning across HeldEgress/Weigh/ClickResolve/TypeFocus/TypeInsert/StateReadback (with CLICK_JS done:true honesty), G5 caller-disconnect cancellation, an approved press held to the exact address it was approved on (the tab's, where the tab is heading, and the page's own word for it) while any other typing keeps to the origin, risky-to-harmless fail-closed, and a link approval bound to one key, revoked by a newly sensitive read, without approval loops","covers":"crates/core/src/agent_policy.rs","command":"sh verify/cargo-test.sh -q -p lointain-core --lib agent_policy::","level":"sampled"} evidence: One command that acts on a page at a time in a tab; a yes ends with the words typed after it, and a press counts only on the page that was weighed (#289's older gaps)	unchecked
+2027-01-01T23:25:52Z	page-op-state-machine	amend	759f156d	aa2f847107eecf8d	was {"property":"Pure PageOp state machine (zero Instant::now, zero Rune/Chromium) drives Click, Type, Press, Goto, Wait, Eval, Snapshot, Text, Scroll, and Screenshot deterministically over explicit now_ms and next_id: rejects native lointain:// tabs, enforces shared 15s Click/Type and 10s Press budgets and 60s MAX_OP cap, fails Type+submit closed on insertText error with 0 Enter keys, holds GotoWait briefly on LoadFailed for Chromium's paired LoadFailedDetail ERR_* while ignoring pre-saw_loading normalized stale prev_url failures via pub urls_match, fails any tab op fast on Crashed/Closed/Slept (ignoring WaitSpec::Ms tab 0), says the address the page gave before each press that follows its answer (empty when it could not), and terminates every op by deadline_ms","covers":"crates/core/src/page_op.rs","command":"sh verify/cargo-test.sh -q -p lointain-core --lib page_op::","level":"bounded"} evidence: One command that acts on a page at a time in a tab; a yes ends with the words typed after it, and a press counts only on the page that was weighed (#289's older gaps)	unchecked
+2027-01-01T23:25:52Z	agent-held-press	amend	759f156d	e93c5879c9094592	was {"property":"A press that pays, books, sends, publishes or deletes reaches the page only after a yes to that very press on that very page; a no, a changed page, an agent that left or a closed tab presses nothing and leaves no question behind; a yes the agent just asked for covers one press on the page it was asked on","covers":"crates/app/src/ipc.rs,crates/core/src/agent_policy.rs,crates/app/src/agent_task.rs","command":"sh verify/cargo-test.sh -q -p lointain --test engine_replay -- agent_pages::","level":"sampled"} evidence: One command that acts on a page at a time in a tab; a yes ends with the words typed after it, and a press counts only on the page that was weighed (#289's older gaps)	unchecked
+2027-01-01T23:25:52Z	agent-words-kept	amend	759f156d	7f19b07a699e9eaf	was {"property":"What the person types to a task is never lost and never means something else: added words reach the agent once, words typed before a question do not answer it, a chosen tab never becomes a yes, a yes covers only its own step and the page it was asked on, an answer nobody could read yet is not closed, and words typed for one task are kept for it when another takes its place","covers":"crates/app/src/agent_task.rs,crates/app/src/agent_pill.rs","command":"sh verify/cargo-test.sh -q -p lointain --test ui_flows --test engine_replay -- ask_agent:: agent_pages::","level":"sampled"} evidence: One command that acts on a page at a time in a tab; a yes ends with the words typed after it, and a press counts only on the page that was weighed (#289's older gaps)	unchecked
+2027-01-01T23:26:01Z	agent-ask-never-hangs	run	759f156d	57bde4a6ab5b9f72	exit 0, 53.2 s	holds
+2027-01-01T23:26:54Z	agent-ask-never-hangs	sync	759f156d	57bde4a6ab5b9f72	One acting command per tab, a yes ended by words after it, a press held to the page weighed: read what changed, what this row promises still holds	holds
+2027-01-01T23:26:54Z	agent-ask-never-hangs	run	759f156d	57bde4a6ab5b9f72	exit 0, 6.4 s	holds
+2027-01-01T23:27:01Z	agent-held-press	run	759f156d	e93c5879c9094592	exit 0, 5 s	holds
+2027-01-01T23:27:06Z	agent-held-press	sync	759f156d	e93c5879c9094592	One acting command per tab, a yes ended by words after it, a press held to the page weighed: read what changed, what this row promises still holds	holds
+2027-01-01T23:27:06Z	agent-held-press	run	759f156d	e93c5879c9094592	exit 0, 0.5 s	holds
+2027-01-01T23:27:06Z	agent-policy-core	run	759f156d	7aa4cfda5b935ce7	exit 0, 0.4 s	holds
+2027-01-01T23:27:07Z	agent-policy-core	sync	759f156d	7aa4cfda5b935ce7	One acting command per tab, a yes ended by words after it, a press held to the page weighed: read what changed, what this row promises still holds	holds
+2027-01-01T23:27:07Z	agent-policy-core	run	759f156d	7aa4cfda5b935ce7	exit 0, 0.2 s	holds
+2027-01-01T23:27:07Z	agent-risk-words	run	759f156d	cfa1a40db536839f	exit 0, 0.2 s	holds
+2027-01-01T23:27:08Z	agent-risk-words	sync	759f156d	cfa1a40db536839f	One acting command per tab, a yes ended by words after it, a press held to the page weighed: read what changed, what this row promises still holds	holds
+2027-01-01T23:27:08Z	agent-risk-words	run	759f156d	cfa1a40db536839f	exit 0, 0.2 s	holds
+2027-01-01T23:27:08Z	agent-run-tokens	run	759f156d	a6d9d2cb4bb0769c	exit 0, 7.2 s	holds
+2027-01-01T23:27:15Z	agent-run-tokens	sync	759f156d	a6d9d2cb4bb0769c	One acting command per tab, a yes ended by words after it, a press held to the page weighed: read what changed, what this row promises still holds	holds
+2027-01-01T23:27:15Z	agent-run-tokens	run	759f156d	a6d9d2cb4bb0769c	exit 0, 7.4 s	holds
+2027-01-01T23:27:23Z	agent-security-gates	run	759f156d	018a3b702c4f8053	exit 0, 28.9 s	holds
+2027-01-01T23:27:52Z	agent-security-gates	sync	759f156d	018a3b702c4f8053	One acting command per tab, a yes ended by words after it, a press held to the page weighed: read what changed, what this row promises still holds	holds
+2027-01-01T23:27:52Z	agent-security-gates	run	759f156d	018a3b702c4f8053	exit 0, 6.9 s	holds
+2027-01-01T23:27:59Z	agent-words-kept	run	759f156d	7f19b07a699e9eaf	exit 0, 4 s	holds
+2027-01-01T23:28:03Z	agent-words-kept	sync	759f156d	7f19b07a699e9eaf	One acting command per tab, a yes ended by words after it, a press held to the page weighed: read what changed, what this row promises still holds	holds
+2027-01-01T23:28:03Z	agent-words-kept	run	759f156d	7f19b07a699e9eaf	exit 0, 4 s	holds
+2027-01-01T23:28:07Z	cli-space-name-cap	run	759f156d	fa6345dff359ca29	exit 0, 0.3 s	holds
+2027-01-01T23:28:07Z	cli-space-name-cap	sync	759f156d	fa6345dff359ca29	One acting command per tab, a yes ended by words after it, a press held to the page weighed: read what changed, what this row promises still holds	holds
+2027-01-01T23:28:08Z	cli-space-name-cap	run	759f156d	fa6345dff359ca29	exit 0, 0.2 s	holds
+2027-01-01T23:28:08Z	folder-app-flows	run	759f156d	0cc107f935d168f2	exit 0, 0.9 s	holds
+2027-01-01T23:28:09Z	folder-app-flows	sync	759f156d	0cc107f935d168f2	One acting command per tab, a yes ended by words after it, a press held to the page weighed: read what changed, what this row promises still holds	holds
+2027-01-01T23:28:09Z	folder-app-flows	run	759f156d	0cc107f935d168f2	exit 0, 0.9 s	holds
+2027-01-01T23:28:10Z	jar-move-hint	run	759f156d	abaf7c9ab790091e	exit 0, 13.1 s	holds
+2027-01-01T23:28:23Z	jar-move-hint	sync	759f156d	abaf7c9ab790091e	One acting command per tab, a yes ended by words after it, a press held to the page weighed: read what changed, what this row promises still holds	holds
+2027-01-01T23:28:23Z	jar-move-hint	run	759f156d	abaf7c9ab790091e	exit 0, 4.7 s	holds
+2027-01-01T23:28:28Z	page-automation-live-headless	run	759f156d	c8223235fe0e7816	exit 0, 4.1 s	holds
+2027-01-01T23:28:32Z	page-automation-live-headless	sync	759f156d	c8223235fe0e7816	One acting command per tab, a yes ended by words after it, a press held to the page weighed: read what changed, what this row promises still holds	holds
+2027-01-01T23:28:32Z	page-automation-live-headless	run	759f156d	c8223235fe0e7816	exit 0, 4 s	holds
+2027-01-01T23:28:36Z	page-lifecycle-app	run	759f156d	1be2819b03f48965	exit 0, 0.7 s	holds
+2027-01-01T23:28:37Z	page-lifecycle-app	sync	759f156d	1be2819b03f48965	One acting command per tab, a yes ended by words after it, a press held to the page weighed: read what changed, what this row promises still holds	holds
+2027-01-01T23:28:37Z	page-lifecycle-app	run	759f156d	1be2819b03f48965	exit 0, 0.6 s	holds
+2027-01-01T23:28:38Z	page-op-state-machine	run	759f156d	aa2f847107eecf8d	exit 0, 0.2 s	holds
+2027-01-01T23:28:38Z	page-op-state-machine	sync	759f156d	aa2f847107eecf8d	One acting command per tab, a yes ended by words after it, a press held to the page weighed: read what changed, what this row promises still holds	holds
+2027-01-01T23:28:38Z	page-op-state-machine	run	759f156d	aa2f847107eecf8d	exit 0, 0.2 s	holds
+2027-01-01T23:28:38Z	settings-parity	run	759f156d	d3ce03fac939818b	exit 0, 1.1 s	holds
+2027-01-01T23:28:40Z	settings-parity	sync	759f156d	d3ce03fac939818b	One acting command per tab, a yes ended by words after it, a press held to the page weighed: read what changed, what this row promises still holds	holds
+2027-01-01T23:28:40Z	settings-parity	run	759f156d	d3ce03fac939818b	exit 0, 1.1 s	holds
+2027-01-01T23:28:41Z	task-run-tabs	run	759f156d	404550a20d01e280	exit 0, 0.5 s	holds
+2027-01-01T23:28:42Z	task-run-tabs	sync	759f156d	404550a20d01e280	One acting command per tab, a yes ended by words after it, a press held to the page weighed: read what changed, what this row promises still holds	holds
+2027-01-01T23:28:42Z	task-run-tabs	run	759f156d	404550a20d01e280	exit 0, 0.5 s	holds
+2027-01-01T23:28:42Z	ui-idle-no-work	run	759f156d	4ee43b90b616451c	exit 0, 3.7 s	holds
+2027-01-01T23:28:46Z	ui-idle-no-work	sync	759f156d	4ee43b90b616451c	One acting command per tab, a yes ended by words after it, a press held to the page weighed: read what changed, what this row promises still holds	holds
+2027-01-01T23:28:46Z	ui-idle-no-work	run	759f156d	4ee43b90b616451c	exit 0, 1 s	holds
+2027-01-01T23:37:24Z	agent-security-gates	mutate	f9536f8e	018a3b702c4f8053	killed 56, survived 0, invalid 0. 56 planted. Report in verify/mutation/agent-security-gates.txt	killed 56 of 56
+2027-01-01T23:43:04Z	agent-run-tokens	mutate	f9536f8e	a6d9d2cb4bb0769c	killed 26, survived 0, invalid 0. 26 planted. Report in verify/mutation/agent-run-tokens.txt	killed 26 of 26
 2027-01-01T22:32:23Z	downloads-text	sync	2841dd74	3145c0b57d31d64a	Read this branch's change to the files this row covers: a page's key is now a type (PageKey) and each test of its kind keeps the same kinds. One rule is new: a restored archive or folder archive numbered at or above ID_LIMIT gets a fresh id, and a tab numbered among the other kinds gets no page. The check passes on it	holds
 2027-01-01T22:32:23Z	seam-replay	run	2841dd74	5a7af19ad4beb5a1	exit 0, 1.3 s	holds
 2027-01-01T22:32:33Z	seam-replay	sync	2841dd74	5a7af19ad4beb5a1	Read this branch's change to the files this row covers: a page's key is now a type (PageKey) and each test of its kind keeps the same kinds. One rule is new: a restored archive or folder archive numbered at or above ID_LIMIT gets a fresh id, and a tab numbered among the other kinds gets no page. The check passes on it	holds
@@ -10529,6 +10673,92 @@ ts	id	event	commit	hash	note	result
 2027-01-02T00:37:29Z	drag-flows	mutate	daebd440	ec0260e9f4a7d87a	killed 7, survived 0, invalid 0. 7 planted. Report in verify/mutation/drag-flows.txt	killed 7 of 7
 2027-01-02T00:52:19Z	seam-events-sweep	mutate	daebd440	39dee0e1a0dccfdf	killed 99, survived 1, invalid 0. 100 planted. Report in verify/mutation/seam-events-sweep.txt	killed 99 of 100
 2027-01-02T01:09:34Z	seam-sweep	mutate	daebd440	64a70e63b6f98794	killed 70, survived 30, invalid 0. 100 planted. Report in verify/mutation/seam-sweep.txt	killed 70 of 100
+2027-01-02T01:40:18Z	agent-ask-never-hangs	run	769b40fe	e926a8a4a2108ba6	exit 0, 59 s	holds
+2027-01-02T01:41:17Z	agent-ask-never-hangs	sync	769b40fe	e926a8a4a2108ba6	Merged main (page keys, #293): an approved message keeps its page, pages are named by PageKey. Read both sides, what this row promises holds with both	holds
+2027-01-02T01:41:17Z	agent-ask-never-hangs	run	769b40fe	e926a8a4a2108ba6	exit 0, 12.7 s	holds
+2027-01-02T01:41:30Z	agent-held-press	run	769b40fe	e36c3004a05432ff	exit 0, 5.2 s	holds
+2027-01-02T01:41:35Z	agent-held-press	sync	769b40fe	e36c3004a05432ff	Merged main (page keys, #293): an approved message keeps its page, pages are named by PageKey. Read both sides, what this row promises holds with both	holds
+2027-01-02T01:41:35Z	agent-held-press	run	769b40fe	e36c3004a05432ff	exit 0, 0.5 s	holds
+2027-01-02T01:41:36Z	agent-run-tokens	run	769b40fe	03ebca7eaa35c04b	exit 0, 6.8 s	holds
+2027-01-02T01:41:43Z	agent-run-tokens	sync	769b40fe	03ebca7eaa35c04b	Merged main (page keys, #293): an approved message keeps its page, pages are named by PageKey. Read both sides, what this row promises holds with both	holds
+2027-01-02T01:41:43Z	agent-run-tokens	run	769b40fe	03ebca7eaa35c04b	exit 0, 6.9 s	holds
+2027-01-02T01:41:50Z	agent-security-gates	run	769b40fe	b3f2094c8e79900a	exit 0, 1.4 s	holds
+2027-01-02T01:41:51Z	agent-security-gates	sync	769b40fe	b3f2094c8e79900a	Merged main (page keys, #293): an approved message keeps its page, pages are named by PageKey. Read both sides, what this row promises holds with both	holds
+2027-01-02T01:41:51Z	agent-security-gates	run	769b40fe	b3f2094c8e79900a	exit 0, 1.2 s	holds
+2027-01-02T01:41:53Z	agent-words-kept	run	769b40fe	7d27591f3dae4b04	exit 0, 4.8 s	holds
+2027-01-02T01:41:57Z	agent-words-kept	sync	769b40fe	7d27591f3dae4b04	Merged main (page keys, #293): an approved message keeps its page, pages are named by PageKey. Read both sides, what this row promises holds with both	holds
+2027-01-02T01:41:58Z	agent-words-kept	run	769b40fe	7d27591f3dae4b04	exit 0, 6.9 s	holds
+2027-01-02T01:42:05Z	cli-space-name-cap	run	769b40fe	aeff01f433fd05ce	exit 0, 0.5 s	holds
+2027-01-02T01:42:05Z	cli-space-name-cap	sync	769b40fe	aeff01f433fd05ce	Merged main (page keys, #293): an approved message keeps its page, pages are named by PageKey. Read both sides, what this row promises holds with both	holds
+2027-01-02T01:42:05Z	cli-space-name-cap	run	769b40fe	aeff01f433fd05ce	exit 0, 0.6 s	holds
+2027-01-02T01:42:06Z	folder-app-flows	run	769b40fe	5f092d7451a611e7	exit 0, 1.5 s	holds
+2027-01-02T01:42:08Z	folder-app-flows	sync	769b40fe	5f092d7451a611e7	Merged main (page keys, #293): an approved message keeps its page, pages are named by PageKey. Read both sides, what this row promises holds with both	holds
+2027-01-02T01:42:08Z	folder-app-flows	run	769b40fe	5f092d7451a611e7	exit 0, 1.1 s	holds
+2027-01-02T01:42:09Z	page-automation-live-headless	run	769b40fe	766c17abfb913d70	exit 0, 4.1 s	holds
+2027-01-02T01:42:13Z	page-automation-live-headless	sync	769b40fe	766c17abfb913d70	Merged main (page keys, #293): an approved message keeps its page, pages are named by PageKey. Read both sides, what this row promises holds with both	holds
+2027-01-02T01:42:13Z	page-automation-live-headless	run	769b40fe	766c17abfb913d70	exit 0, 4 s	holds
+2027-01-02T01:42:18Z	page-lifecycle-app	run	769b40fe	4b19be196bf0f548	exit 0, 1 s	holds
+2027-01-02T01:42:19Z	page-lifecycle-app	sync	769b40fe	4b19be196bf0f548	Merged main (page keys, #293): an approved message keeps its page, pages are named by PageKey. Read both sides, what this row promises holds with both	holds
+2027-01-02T01:42:19Z	page-lifecycle-app	run	769b40fe	4b19be196bf0f548	exit 0, 0.9 s	holds
+2027-01-02T01:42:20Z	seam-sweep	run	769b40fe	635138f378a94db5	exit 0, 19.7 s	holds
+2027-01-02T01:42:39Z	seam-sweep	sync	769b40fe	635138f378a94db5	Merged main (page keys, #293): an approved message keeps its page, pages are named by PageKey. Read both sides, what this row promises holds with both	holds
+2027-01-02T01:42:40Z	seam-sweep	run	769b40fe	635138f378a94db5	exit 0, 19.5 s	holds
+2027-01-02T01:42:59Z	settings-parity	run	769b40fe	736efb095e02b889	exit 0, 23.5 s	holds
+2027-01-02T01:43:23Z	settings-parity	sync	769b40fe	736efb095e02b889	Merged main (page keys, #293): an approved message keeps its page, pages are named by PageKey. Read both sides, what this row promises holds with both	holds
+2027-01-02T01:43:23Z	settings-parity	run	769b40fe	736efb095e02b889	exit 0, 1.8 s	holds
+2027-01-02T01:43:25Z	task-run-tabs	run	769b40fe	4a241a85e45c2057	exit 0, 1.1 s	holds
+2027-01-02T01:43:26Z	task-run-tabs	sync	769b40fe	4a241a85e45c2057	Merged main (page keys, #293): an approved message keeps its page, pages are named by PageKey. Read both sides, what this row promises holds with both	holds
+2027-01-02T01:43:26Z	task-run-tabs	run	769b40fe	4a241a85e45c2057	exit 0, 0.7 s	holds
+2027-01-02T01:43:27Z	ui-idle-no-work	run	769b40fe	19a169fc583a7f77	exit 0, 4.6 s	holds
+2027-01-02T01:43:32Z	ui-idle-no-work	sync	769b40fe	19a169fc583a7f77	Merged main (page keys, #293): an approved message keeps its page, pages are named by PageKey. Read both sides, what this row promises holds with both	holds
+2027-01-02T01:43:32Z	ui-idle-no-work	run	769b40fe	19a169fc583a7f77	exit 0, 2.1 s	holds
+2027-01-02T01:48:24Z	agent-ask-never-hangs	run	1a4cf053	4a866389bba6ee95	exit 0, 39.1 s	holds
+2027-01-02T01:49:03Z	agent-ask-never-hangs	sync	1a4cf053	4a866389bba6ee95	Merged the approved-message fix and main (page keys, #293). Read both sides, what this row promises holds with both	holds
+2027-01-02T01:49:03Z	agent-ask-never-hangs	run	1a4cf053	4a866389bba6ee95	exit 0, 6.1 s	holds
+2027-01-02T01:49:10Z	agent-held-press	run	1a4cf053	5f6306433f1876f5	exit 0, 4.5 s	holds
+2027-01-02T01:49:14Z	agent-held-press	sync	1a4cf053	5f6306433f1876f5	Merged the approved-message fix and main (page keys, #293). Read both sides, what this row promises holds with both	holds
+2027-01-02T01:49:14Z	agent-held-press	run	1a4cf053	5f6306433f1876f5	exit 0, 0.5 s	holds
+2027-01-02T01:49:15Z	agent-run-tokens	run	1a4cf053	a9a3edd06c1470e6	exit 0, 7.1 s	holds
+2027-01-02T01:49:22Z	agent-run-tokens	sync	1a4cf053	a9a3edd06c1470e6	Merged the approved-message fix and main (page keys, #293). Read both sides, what this row promises holds with both	holds
+2027-01-02T01:49:22Z	agent-run-tokens	run	1a4cf053	a9a3edd06c1470e6	exit 0, 7 s	holds
+2027-01-02T01:49:29Z	agent-security-gates	run	1a4cf053	d6b3d1fcb8665a2f	exit 0, 7.3 s	holds
+2027-01-02T01:49:37Z	agent-security-gates	sync	1a4cf053	d6b3d1fcb8665a2f	Merged the approved-message fix and main (page keys, #293). Read both sides, what this row promises holds with both	holds
+2027-01-02T01:49:37Z	agent-security-gates	run	1a4cf053	d6b3d1fcb8665a2f	exit 0, 7.1 s	holds
+2027-01-02T01:49:44Z	agent-words-kept	run	1a4cf053	a7217dd29869ea44	exit 0, 5 s	holds
+2027-01-02T01:49:49Z	agent-words-kept	sync	1a4cf053	a7217dd29869ea44	Merged the approved-message fix and main (page keys, #293). Read both sides, what this row promises holds with both	holds
+2027-01-02T01:49:49Z	agent-words-kept	run	1a4cf053	a7217dd29869ea44	exit 0, 4.6 s	holds
+2027-01-02T01:49:54Z	cli-space-name-cap	run	1a4cf053	e2fe41de7240b275	exit 0, 0.3 s	holds
+2027-01-02T01:49:54Z	cli-space-name-cap	sync	1a4cf053	e2fe41de7240b275	Merged the approved-message fix and main (page keys, #293). Read both sides, what this row promises holds with both	holds
+2027-01-02T01:49:54Z	cli-space-name-cap	run	1a4cf053	e2fe41de7240b275	exit 0, 0.4 s	holds
+2027-01-02T01:49:55Z	folder-app-flows	run	1a4cf053	ce8fbcf12ae47f87	exit 0, 1.2 s	holds
+2027-01-02T01:49:56Z	folder-app-flows	sync	1a4cf053	ce8fbcf12ae47f87	Merged the approved-message fix and main (page keys, #293). Read both sides, what this row promises holds with both	holds
+2027-01-02T01:49:56Z	folder-app-flows	run	1a4cf053	ce8fbcf12ae47f87	exit 0, 1.3 s	holds
+2027-01-02T01:49:58Z	jar-move-hint	run	1a4cf053	1a9995387204c60f	exit 0, 12.6 s	holds
+2027-01-02T01:50:10Z	jar-move-hint	sync	1a4cf053	1a9995387204c60f	Merged the approved-message fix and main (page keys, #293). Read both sides, what this row promises holds with both	holds
+2027-01-02T01:50:10Z	jar-move-hint	run	1a4cf053	1a9995387204c60f	exit 0, 4.4 s	holds
+2027-01-02T01:50:15Z	page-automation-live-headless	run	1a4cf053	502d1e8bef871e1f	exit 0, 4 s	holds
+2027-01-02T01:50:19Z	page-automation-live-headless	sync	1a4cf053	502d1e8bef871e1f	Merged the approved-message fix and main (page keys, #293). Read both sides, what this row promises holds with both	holds
+2027-01-02T01:50:19Z	page-automation-live-headless	run	1a4cf053	502d1e8bef871e1f	exit 0, 4.1 s	holds
+2027-01-02T01:50:23Z	page-lifecycle-app	run	1a4cf053	f8a0ba596a571180	exit 0, 0.7 s	holds
+2027-01-02T01:50:24Z	page-lifecycle-app	sync	1a4cf053	f8a0ba596a571180	Merged the approved-message fix and main (page keys, #293). Read both sides, what this row promises holds with both	holds
+2027-01-02T01:50:24Z	page-lifecycle-app	run	1a4cf053	f8a0ba596a571180	exit 0, 0.7 s	holds
+2027-01-02T01:50:25Z	seam-sweep	run	1a4cf053	8e405e21c5aa443c	exit 0, 21.7 s	holds
+2027-01-02T01:50:47Z	seam-sweep	sync	1a4cf053	8e405e21c5aa443c	Merged the approved-message fix and main (page keys, #293). Read both sides, what this row promises holds with both	holds
+2027-01-02T01:50:47Z	seam-sweep	run	1a4cf053	8e405e21c5aa443c	exit 0, 21.5 s	holds
+2027-01-02T01:51:08Z	settings-parity	run	1a4cf053	6ddab9d905bb139f	exit 0, 1.2 s	holds
+2027-01-02T01:51:10Z	settings-parity	sync	1a4cf053	6ddab9d905bb139f	Merged the approved-message fix and main (page keys, #293). Read both sides, what this row promises holds with both	holds
+2027-01-02T01:51:10Z	settings-parity	run	1a4cf053	6ddab9d905bb139f	exit 0, 1.1 s	holds
+2027-01-02T01:51:11Z	task-run-tabs	run	1a4cf053	dab437e91177de37	exit 0, 0.5 s	holds
+2027-01-02T01:51:12Z	task-run-tabs	sync	1a4cf053	dab437e91177de37	Merged the approved-message fix and main (page keys, #293). Read both sides, what this row promises holds with both	holds
+2027-01-02T01:51:12Z	task-run-tabs	run	1a4cf053	dab437e91177de37	exit 0, 0.5 s	holds
+2027-01-02T01:51:12Z	ui-idle-no-work	run	1a4cf053	449aa03f0c2a30b0	exit 0, 3.3 s	holds
+2027-01-02T01:51:16Z	ui-idle-no-work	sync	1a4cf053	449aa03f0c2a30b0	Merged the approved-message fix and main (page keys, #293). Read both sides, what this row promises holds with both	holds
+2027-01-02T01:51:16Z	ui-idle-no-work	run	1a4cf053	449aa03f0c2a30b0	exit 0, 1.1 s	holds
+2027-01-02T01:57:55Z	agent-security-gates	mutate	0fa66ad4	d6b3d1fcb8665a2f	killed 56, survived 0, invalid 0. 56 planted. Report in verify/mutation/agent-security-gates.txt	killed 56 of 56
+2027-01-02T01:59:00Z	agent-held-press	mutate	0fa66ad4	5f6306433f1876f5	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/agent-held-press.txt	killed 8 of 8
+2027-01-02T02:04:04Z	agent-run-tokens	mutate	0fa66ad4	a9a3edd06c1470e6	killed 26, survived 0, invalid 0. 26 planted. Report in verify/mutation/agent-run-tokens.txt	killed 26 of 26
+2027-01-02T02:06:21Z	agent-policy-core	mutate	0fa66ad4	7aa4cfda5b935ce7	killed 40, survived 0, invalid 0. 40 planted. Report in verify/mutation/agent-policy-core.txt	killed 40 of 40
+2027-01-02T02:07:36Z	page-op-state-machine	mutate	0fa66ad4	aa2f847107eecf8d	killed 26, survived 0, invalid 0. 26 planted. Report in verify/mutation/page-op-state-machine.txt	killed 26 of 26
 2027-01-01T20:15:39Z	overlay-registry	amend	5c5b2ad7	34eb7956a27088ae	was {"property":"OverlayRegistry holds one private slot per Overlay (all 11, unique keys, one declarative Overlay::policy covering OverlayKind, Stacking, FocusPolicy and HostBinding); the window shown or raised last stays in front, except that the Bar is raised back over every child window and the hover card and toast over the sidebar peek (Overlay::stays_over, restack_over; the peek only marks those two and their own step raises them); PLACE_ORDER with Drag is every child window once with the Bar last; raising the Bar back never asks for its keys, which opening, refocus and a display resync with a confirm open and the app active do; Agent/Report keys are refused, without consuming the request, while a modal is active or the Bar is up; OverlayPlacer unifies lazy creation (respecting can_open), one-time ExcludeFromParent/DressOverlay attachment, HUD placement with window-resize re-placement and zero steady-frame work, child-panel placement with exit-fade keep-alive, pending_show cancellation, hide_panel after unattach, sync_bar with failed-first-place pending_show teardown, step_standalone/hide_standalone for Quick with deduplicated show retries, 64 fast 8ms retries then 250ms slow fallback only while window_number is missing, and idle reclamation closing handles with earliest wake; caller presentation builders preserve exit-fade, shadow deadlines, inline gates and logical activity; register_window/reclaim reset stale state including Bar and shadows; step_shadows ignores non-finite deadlines, is O(1) idle, and expires at clock>=until+later","covers":"crates/app/src/overlay.rs,crates/app/src/lib.rs,crates/app/src/sidebar_peek.rs,crates/app/src/link_status.rs,crates/app/src/report.rs,crates/app/src/state/actions.rs","command":"sh verify/cargo-test.sh -q -p lointain --lib -- overlay:: overlay_caller_tests overlay_window_tests toast_overlay_tests","level":"bounded"} evidence: The registry was cut to the same calls with less: 1,000,000 random steps of the old and the new one gave identical window, host and wake calls. The policy table, the host-effect enum and the kind guards are gone, so the sentence says what the code promises and not how it is laid out.	unchecked
 2027-01-01T20:33:16Z	overlay-registry	mutate	41f28927	34eb7956a27088ae	killed 62, survived 1, invalid 0. 63 planted. Report in verify/mutation/overlay-registry.txt	killed 62 of 63
 2027-01-01T20:40:49Z	cmd-t-bar-overlay-and-battle-invariants	mutate	41f28927	b780170ea8a2b7d1	killed 4, survived 0, invalid 0. 4 planted. Report in verify/mutation/cmd-t-bar-overlay-and-battle-invariants.txt	killed 4 of 4
@@ -10887,6 +11117,21 @@ ts	id	event	commit	hash	note	result
 2027-01-02T05:47:07Z	seam-sweep	sync	df8b664b	a2d9d0fd661a9f06	Merge of main (#289: a yes covers one exact page) into the overlay cleanup: read both diffs; they touch different code and the check passes on the result	holds
 2027-01-02T05:47:07Z	ui-idle-no-work	run	df8b664b	7639e2c5b552c805	exit 0, 10.9 s	holds
 2027-01-02T05:47:18Z	ui-idle-no-work	sync	df8b664b	7639e2c5b552c805	Merge of main (#289: a yes covers one exact page) into the overlay cleanup: read both diffs; they touch different code and the check passes on the result	holds
+2027-01-02T05:57:10Z	agent-words-kept	run	269e9423	af6f6388187e52a0	exit 0, 14.9 s	holds
+2027-01-02T05:57:25Z	agent-words-kept	sync	269e9423	af6f6388187e52a0	Merge of the overlay cleanup (#291), #289 and #294 into one command per tab: read the diff of the covered files, each side's change is as it was proven, no file holds both	holds
+2027-01-02T05:57:25Z	agent-words-kept	run	269e9423	af6f6388187e52a0	exit 0, 4.6 s	holds
+2027-01-02T05:57:29Z	page-automation-live-headless	run	269e9423	b7de9a4e38abe689	exit 0, 25.3 s	holds
+2027-01-02T05:57:55Z	page-automation-live-headless	sync	269e9423	b7de9a4e38abe689	Merge of the overlay cleanup (#291), #289 and #294 into one command per tab: read the diff of the covered files, each side's change is as it was proven, no file holds both	holds
+2027-01-02T05:57:55Z	page-automation-live-headless	run	269e9423	b7de9a4e38abe689	exit 0, 4.2 s	holds
+2027-01-02T05:57:59Z	page-lifecycle-app	run	269e9423	17fde55cdae8b617	exit 0, 1 s	holds
+2027-01-02T05:58:00Z	page-lifecycle-app	sync	269e9423	17fde55cdae8b617	Merge of the overlay cleanup (#291), #289 and #294 into one command per tab: read the diff of the covered files, each side's change is as it was proven, no file holds both	holds
+2027-01-02T05:58:00Z	page-lifecycle-app	run	269e9423	17fde55cdae8b617	exit 0, 1 s	holds
+2027-01-02T05:58:01Z	seam-sweep	run	269e9423	e0716d3b5e51c259	exit 0, 22.3 s	holds
+2027-01-02T05:58:24Z	seam-sweep	sync	269e9423	e0716d3b5e51c259	Merge of the overlay cleanup (#291), #289 and #294 into one command per tab: read the diff of the covered files, each side's change is as it was proven, no file holds both	holds
+2027-01-02T05:58:24Z	seam-sweep	run	269e9423	e0716d3b5e51c259	exit 0, 24.2 s	holds
+2027-01-02T05:58:48Z	ui-idle-no-work	run	269e9423	e8b1671695376169	exit 0, 25.2 s	holds
+2027-01-02T05:59:13Z	ui-idle-no-work	sync	269e9423	e8b1671695376169	Merge of the overlay cleanup (#291), #289 and #294 into one command per tab: read the diff of the covered files, each side's change is as it was proven, no file holds both	holds
+2027-01-02T05:59:13Z	ui-idle-no-work	run	269e9423	e8b1671695376169	exit 0, 1.3 s	holds
 2027-01-01T21:53:44Z	cmd-t-bar-overlay-and-battle-invariants	amend	08c5a53c	d79e993e9a955f59	was {"property":"Rapid Cmd+T spam never races async w.hide() against sync Host::Overlay, re-arms pending_show when window_number is None, self-heals late Panel::hide clobbers, ignores key-repeat on bar.open, never swallows Cmd+T on bar_window while closed, enforces bar-overlay modal exclusivity across bar/find/confirm/switcher/tab_menu/page_menu with clean Find and PageMenuCancel teardown, and handles non-ASCII URLs without UTF-8 slicing panics","covers":"crates/app/src/overlay.rs,crates/app/src/bar.rs,crates/app/src/state/bar.rs,crates/app/src/find.rs,crates/app/src/confirm.rs,crates/app/src/switcher.rs,crates/app/src/tab_menu.rs,crates/app/src/page_menu.rs,crates/core/src/url.rs","command":"sh verify/cargo-test.sh -q -p lointain --lib -- overlay::tests::the_bar overlay::tests::an_open_bar overlay::tests::a_bar_closed && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- command_bar::bar_window_on_key command_bar::rapid_cmd_t command_bar::unicode_and_multibyte command_bar::stale_bar_scopes find:: overlays::modal_collision random_sequences::randomized_rapid","level":"sampled"} evidence: overlays::modal_collision went: the 14 matrix rows test the same six surfaces, and 30 more pairs of them, by a direct call and by every real route.	unchecked
 2027-01-01T21:53:44Z	surface-coordination-matrix	amend	08c5a53c	fe81e6d5d862fd24	was {"property":"Across all 14 primary interactive surfaces (182 ordered transitions / 91 pairs), direct calls and positive-controlled real window/Chromium routes match the empirically classified transition matrix, mandatory Chromium/Host cleanup fires on dismissal, pending-vs-visible phases hold, Escape unwinds every crate::on_key layer in exact order with IME preedit protection, focus restoration vs quiet teardown holds, and a 120-step deterministic real-UI sequence preserves invariants with zero idle redraws","covers":"crates/app/src/lib.rs,crates/app/src/state/bar.rs,crates/app/src/state/actions.rs,crates/app/src/state/folders.rs,crates/app/src/confirm.rs,crates/app/src/switcher.rs,crates/app/src/tab_menu.rs,crates/app/src/page_menu.rs,crates/app/src/site_info.rs,crates/app/src/zoom.rs,crates/app/src/nav_history.rs,crates/app/src/link_preview.rs,crates/app/src/sidebar_keys.rs,crates/app/src/sidebar_peek.rs,crates/app/src/find.rs,crates/app/src/agent_pill.rs,crates/app/src/copy_hint.rs,crates/app/src/hover_preview.rs,crates/app/src/jars.rs","command":"sh verify/cargo-test.sh -q -p lointain --test ui_flows -- surface_matrix:: surface_lifecycle:: overlays::modal_collision","level":"sampled"} evidence: overlays::modal_collision went: the 14 matrix rows test the same six surfaces, and 30 more pairs of them, by a direct call and by every real route.	unchecked
 2027-01-01T21:53:45Z	surface-coordinator-policy	amend	08c5a53c	01dcab011919aacc	was {"property":"Single app-level surface coordinator (policy, decide_open, would_refuse, boundary_reaction, prepare_open, dismiss_for_boundary): late Chromium surface opens refuse under all 6 page-covering modals without blocking app.quit or non-surface shortcuts; Confirm refuses non-modals; Bar/Find refuse NavHistory/ZoomPopover; inline editors and LinkPreview refuse NavHistory hover; LinkPreview coexists with ZoomPopover; SidebarKeys pauses under its 6 targets; DownloadsDrawer coexists; Renaming/FolderEditor commit valid edits into their owning Space via shared helpers on replacement, TabSwitch, and SpaceSwitch (including archive/restore Space, keeping duplicate folder drafts + inline error on same-Space modals/drawers and TabSwitch, and posting an honest notice on SpaceSwitch or competing sidebar popovers) while CreatingSpace cancels quietly with zero phantom Spaces; SpaceSwitch/OpenPrivate/EndPrivate dismiss Confirm and Find with exact cleanup hooks","covers":"crates/app/src/surfaces.rs,crates/app/src/state/tabs.rs,crates/app/src/state/folders.rs","command":"sh verify/cargo-test.sh -q -p lointain --lib surfaces:: && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- surface_matrix:: surface_lifecycle:: overlays::modal_collision","level":"sampled"} evidence: surfaces.rs was cut to its two tables: all 450 answers of policy and 60 of boundary_reaction are the same, and the phase enum, the masks and the plan that carried them are gone.	unchecked
@@ -10950,3 +11195,11 @@ ts	id	event	commit	hash	note	result
 2027-01-02T06:04:19Z	surface-coordination-matrix	sync	0fe1a9a9	f79644431eab0192	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the merged code	holds
 2027-01-02T06:04:19Z	ui-idle-no-work	run	0fe1a9a9	7639e2c5b552c805	exit 0, 4 s	holds
 2027-01-02T06:04:23Z	ui-idle-no-work	sync	0fe1a9a9	7639e2c5b552c805	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the merged code	holds
+2027-01-02T06:20:34Z	agent-words-kept	run	fa9a0841	af6f6388187e52a0	exit 0, 77.5 s	holds
+2027-01-02T06:21:52Z	agent-words-kept	sync	fa9a0841	af6f6388187e52a0	Merge of main (#297: two tables say what opens over what) into the one-command fix: read both diffs; they touch different code and the check passes on the result	holds
+2027-01-02T06:21:52Z	page-lifecycle-app	run	fa9a0841	17fde55cdae8b617	exit 0, 1.7 s	holds
+2027-01-02T06:21:53Z	page-lifecycle-app	sync	fa9a0841	17fde55cdae8b617	Merge of main (#297: two tables say what opens over what) into the one-command fix: read both diffs; they touch different code and the check passes on the result	holds
+2027-01-02T06:21:54Z	seam-sweep	run	fa9a0841	9a202165741d6f3e	exit 0, 23.8 s	holds
+2027-01-02T06:22:17Z	seam-sweep	sync	fa9a0841	9a202165741d6f3e	Merge of main (#297: two tables say what opens over what) into the one-command fix: read both diffs; they touch different code and the check passes on the result	holds
+2027-01-02T06:22:18Z	ui-idle-no-work	run	fa9a0841	e8b1671695376169	exit 0, 22.1 s	holds
+2027-01-02T06:22:40Z	ui-idle-no-work	sync	fa9a0841	e8b1671695376169	Merge of main (#297: two tables say what opens over what) into the one-command fix: read both diffs; they touch different code and the check passes on the result	holds

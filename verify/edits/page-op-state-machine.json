@@ -85,8 +85,8 @@
  },
  {
   "file": "crates/core/src/page_op.rs",
-  "find": "if tab != 0 && self.tab() == tab {\n                    return (None, vec![OpEffect::Complete(IpcResponse::err(\"tab went to sleep: try again\"))]);",
-  "replace": "if false && tab != 0 && self.tab() == tab {\n                    return (None, vec![OpEffect::Complete(IpcResponse::err(\"tab went to sleep: try again\"))]);",
+  "find": "if tab != 0 && self.tab() == tab {\n                    return (None, vec![OpEffect::Complete(IpcResponse::err(TAB_SLEPT))]);",
+  "replace": "if false && tab != 0 && self.tab() == tab {\n                    return (None, vec![OpEffect::Complete(IpcResponse::err(TAB_SLEPT))]);",
   "why": "OpEvent::Slept stops failing ops on sleeping tab"
  },
  {
@@ -148,5 +148,11 @@
   "find": "if *id == cdp_id && ok => Some(",
   "replace": "if *id == cdp_id => Some(",
   "why": "the agent is told its text went in when Chromium refused it"
+ },
+ {
+  "file": "crates/core/src/page_op.rs",
+  "find": "(v[\"ok\"] == true && v[\"done\"] != true) || v[\"elsewhere\"] == true",
+  "replace": "v[\"ok\"] == true && v[\"done\"] != true",
+  "why": "a script that did nothing on another page is not told apart from one that found nothing"
  }
 ]

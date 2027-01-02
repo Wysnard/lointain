@@ -290,6 +290,11 @@ pub fn add(s: &mut State, fid: FolderId, words: &str) -> bool {
     let Some(t) = s.b.task_mut(fid) else { return false };
     t.added.push(words);
     s.dirty = true;
+    // It may be "stop, do not send it": what they said yes to before is asked again.
+    if let Some(l) = s.tasks.live.get_mut(&fid) {
+        l.granted = None;
+    }
+    crate::ipc::person_spoke(s, fid);
     true
 }
 

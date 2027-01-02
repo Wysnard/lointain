@@ -48,6 +48,12 @@ pub const TEXT_FALLBACK_ERROR: &str = "text extraction failed";
 /// Canonical actionable error when a tab's renderer crashed (in-flight or already crashed).
 pub const TAB_CRASHED: &str = "tab crashed: run `goto <url>` to load it again";
 
+/// The page was let go, or opened again in another jar, while a command waited on it.
+pub const TAB_SLEPT: &str = "tab went to sleep: try again";
+
+/// A page's script was to act, or looked, at another address than the one it was meant for.
+pub const PAGE_ELSEWHERE: &str = "nothing was done: the page is at another address now; read the page again before trying again";
+
 /// Canonical actionable error when a page command is run with no active tab.
 pub const NO_ACTIVE_TAB: &str = "no active tab; run `goto <url>` first";
 
@@ -310,7 +316,9 @@ impl PageOp {
     pub fn answer_address(&self, ok: bool, raw: &str) -> Option<String> {
         let says = |v: serde_json::Value| v["page"].as_str().unwrap_or_default().to_string();
         match self {
-            PageOp::ClickResolve { .. } | PageOp::TypeFocus { .. } => resolved_target(ok, raw).ok().filter(|v| v["done"] != true).map(says),
+            PageOp::ClickResolve { .. } | PageOp::TypeFocus { .. } => {
+                extract_eval_value(ok, raw).ok().filter(|v| (v["ok"] == true && v["done"] != true) || v["elsewhere"] == true).map(says)
+            }
             PageOp::StateReadback { enter: true, .. } => Some(extract_eval_value(ok, raw).map(says).unwrap_or_default()),
             _ => None,
         }
@@ -319,15 +327,17 @@ impl PageOp {
     /// Starts a [`PageOp`] for `req` on `tab` at monotonic timestamp `now_ms` using default budgets.
     /// Returns `(None, effects)` when the request completes or fails synchronously (e.g. invalid key).
     pub fn start(tab: u64, req: PageRequest, now_ms: u64, next_id: &mut impl FnMut() -> u64) -> (Option<Self>, Vec<OpEffect>) {
-        Self::start_with_timeout(tab, req, None, now_ms, next_id)
+        Self::start_with_timeout(tab, req, None, None, now_ms, next_id)
     }
 
     /// Starts a [`PageOp`] for `req` on `tab` with an optional caller-specified timeout override
-    /// (`timeout_override_ms`, clamped to `[WAIT_MIN_TIMEOUT_MS, MAX_OP_MS]`) for the 8 CDP ops.
+    /// (`timeout_override_ms`, clamped to `[WAIT_MIN_TIMEOUT_MS, MAX_OP_MS]`) for the 8 CDP ops. `only_on`: the only address a
+    /// click or a typing may act on ([`crate::agent_policy::TypeOriginPin::page`]).
     pub fn start_with_timeout(
         tab: u64,
         req: PageRequest,
         timeout_override_ms: Option<u64>,
+        only_on: Option<&str>,
         now_ms: u64,
         next_id: &mut impl FnMut() -> u64,
     ) -> (Option<Self>, Vec<OpEffect>) {
@@ -372,7 +382,7 @@ impl PageOp {
                 (Some(PageOp::Screenshot { cdp_id, tab, deadline_ms }), vec![eff, OpEffect::WakeAfterMs(POLL_WAKE_MS)])
             }
             PageRequest::Click { target } => {
-                let (cdp_id, eff) = eval_cdp(tab, &resolve_target_js(&target), next_id);
+                let (cdp_id, eff) = eval_cdp(tab, &resolve_target_js(&target, only_on), next_id);
                 let deadline_ms = now_ms.saturating_add(cdp_budget(DEFAULT_CDP_TIMEOUT_MS));
                 (
                     Some(PageOp::ClickResolve { cdp_id, tab, target, deadline_ms }),
@@ -380,7 +390,7 @@ impl PageOp {
                 )
             }
             PageRequest::Type { target, text, clear, submit } => {
-                let (cdp_id, eff) = eval_cdp(tab, &focus_target_js(&target, clear), next_id);
+                let (cdp_id, eff) = eval_cdp(tab, &focus_target_js(&target, clear, only_on), next_id);
                 let deadline_ms = now_ms.saturating_add(cdp_budget(DEFAULT_CDP_TIMEOUT_MS));
                 (
                     Some(PageOp::TypeFocus { cdp_id, tab, target, text, submit, deadline_ms }),
@@ -467,7 +477,7 @@ impl PageOp {
             }
             OpEvent::Slept { tab } => {
                 if tab != 0 && self.tab() == tab {
-                    return (None, vec![OpEffect::Complete(IpcResponse::err("tab went to sleep: try again"))]);
+                    return (None, vec![OpEffect::Complete(IpcResponse::err(TAB_SLEPT))]);
                 }
                 (Some(self), Vec::new())
             }
@@ -1386,19 +1396,24 @@ mod tests {
         assert_eq!(completed(&effs).unwrap().error.as_deref(), Some("invalid selector: ###"));
 
         // start_with_timeout overrides CDP op deadline (clamped to [500, 60_000]).
-        let (op_short, _) = PageOp::start_with_timeout(2, PageRequest::Eval { expr: "1".into() }, Some(4_000), 100, &mut next_id);
+        let (op_short, _) = PageOp::start_with_timeout(2, PageRequest::Eval { expr: "1".into() }, Some(4_000), None, 100, &mut next_id);
         assert_eq!(op_short.unwrap().deadline_ms(), 4_100);
-        let (op_long, _) = PageOp::start_with_timeout(2, PageRequest::Eval { expr: "1".into() }, Some(40_000), 100, &mut next_id);
+        let (op_long, _) = PageOp::start_with_timeout(2, PageRequest::Eval { expr: "1".into() }, Some(40_000), None, 100, &mut next_id);
         assert_eq!(op_long.unwrap().deadline_ms(), 40_100);
-        let (op_cap, _) = PageOp::start_with_timeout(2, PageRequest::Press { key: "Enter".into() }, Some(99_000), 100, &mut next_id);
+        let (op_cap, _) = PageOp::start_with_timeout(2, PageRequest::Press { key: "Enter".into() }, Some(99_000), None, 100, &mut next_id);
         assert_eq!(op_cap.unwrap().deadline_ms(), 60_100);
     }
 
     /// Only an answer that leads to a press has to say where it is from; an unreadable page says "".
     #[test]
     fn the_page_says_its_address_before_each_press() {
-        for script in [resolve_target_js("#q"), focus_target_js("#q", true), state_js("#q")] {
+        for script in [resolve_target_js("#q", None), focus_target_js("#q", true, None), state_js("#q"), crate::cli::weigh_target_js("#q", true)] {
             assert_eq!(script.matches("page: location.href").count(), 2, "found or not, the script says where it ran");
+        }
+        // Where a script may act is looked at before it finds, scrolls, clicks or empties anything.
+        for script in [resolve_target_js("#q", Some("https://a.example/\"")), focus_target_js("#q", true, Some("https://a.example/\""))] {
+            let first = script.lines().nth(1).unwrap();
+            assert!(first.starts_with(r#"  if (location.href !== "https://a.example/\"") return { ok: false, elsewhere: true"#), "{first}");
         }
         let mut next_id = id_gen();
         let said = |v: serde_json::Value| eval_json(v);
@@ -1411,6 +1426,8 @@ mod tests {
             assert_eq!(op.answer_address(true, &here).as_deref(), Some("https://a.example/"));
             assert_eq!(op.answer_address(true, &said(serde_json::json!({ "ok": true }))).as_deref(), Some(""));
             assert_eq!(op.answer_address(true, &gone), None, "the command ends here");
+            let elsewhere = said(serde_json::json!({ "ok": false, "elsewhere": true, "page": "https://a.example/b" }));
+            assert_eq!(op.answer_address(true, &elsewhere).as_deref(), Some("https://a.example/b"), "it did nothing, and says where it is");
         }
         assert_eq!(click.answer_address(true, &said(serde_json::json!({ "ok": true, "done": true }))), None, "already pressed");
         let state = |enter| PageOp::StateReadback { cdp_id: 1, tab: 1, enter, data: serde_json::json!({}), deadline_ms: 1 };

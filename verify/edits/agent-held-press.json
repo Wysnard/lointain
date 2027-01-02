@@ -7,14 +7,14 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "            ActiveOp::Weigh { ref caller, .. } | ActiveOp::Held { ref caller, .. } | ActiveOp::HeldEgress { ref caller, .. }\n",
-  "replace": "            ActiveOp::Weigh { ref caller, .. } | ActiveOp::HeldEgress { ref caller, .. }\n",
+  "find": "off the desk.\n            gone if gone.caller_gone() => {}\n",
+  "replace": "off the desk.\n            gone if gone.caller_gone() && !matches!(gone, ActiveOp::Held { .. }) => {}\n",
   "why": "a yes presses behind the back of an agent that left"
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "Ok(r) if r.data.as_ref().is_some_and(|d| d[\"answer\"] == \"yes\") => {\n                    note_wake(Duration::from_millis(50));\n                    next_ops.push(weigh_op",
-  "replace": "Ok(r) if r.ok => {\n                    note_wake(Duration::from_millis(50));\n                    next_ops.push(weigh_op",
+  "find": "Ok(r) if is_yes(&r) => {\n                    note_wake(Duration::from_millis(50));\n                    next_ops.push(weigh_op(s, fid, req, origin_pin, approval, Some(what)",
+  "replace": "Ok(r) if r.ok => {\n                    note_wake(Duration::from_millis(50));\n                    next_ops.push(weigh_op(s, fid, req, origin_pin, approval, Some(what)",
   "why": "a no presses it"
  },
  {
@@ -34,5 +34,17 @@
   "find": "g.step == step && g.page == page &&",
   "replace": "g.step == step && lointain_core::url::host(&g.page) == lointain_core::url::host(page) &&",
   "why": "a yes to the agent's own question covers another page of the same site"
+ },
+ {
+  "file": "crates/app/src/agent_task.rs",
+  "find": "    if let Some(l) = s.tasks.live.get_mut(&fid) {\n        l.granted = None;\n    }\n",
+  "replace": "",
+  "why": "a yes outlives \"stop, do not send it\" typed after it"
+ },
+ {
+  "file": "crates/app/src/ipc.rs",
+  "find": "agreed: agreed || approved,",
+  "replace": "agreed,",
+  "why": "\"stop\" does not stop a press the agent's own question covers"
  }
 ]

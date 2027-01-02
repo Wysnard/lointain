@@ -1627,12 +1627,16 @@ fn js_string(value: &str) -> String {
 
 /// Wraps `body` in a JS function that first finds an `@e1` ref or CSS selector and scrolls it
 /// into view, returning `{ ok: false, error }` when nothing matches. A script whose answer leads to a
-/// press says the `page` it ran on: Chromium reports a new address only later.
-fn target_js(target: &str, body: &str) -> String {
+/// press says the `page` it ran on: Chromium reports a new address only later. With `only_on`, it
+/// does nothing on a page at another address (`elsewhere`).
+fn target_js(target: &str, body: &str, only_on: Option<&str>) -> String {
     let target_json = js_string(target);
+    let stay = only_on.map_or_else(String::new, |url| {
+        format!("  if (location.href !== {}) return {{ ok: false, elsewhere: true, error: {}, page: location.href }};\n", js_string(url), js_string(crate::page_op::PAGE_ELSEWHERE))
+    });
     format!(
         r#"(() => {{
-  const raw = {target_json};
+{stay}  const raw = {target_json};
   let el = null;
   const refName = raw.startsWith('@') ? raw.slice(1) : (/^e\d+$/.test(raw) ? raw : null);
   if (refName) {{
@@ -1657,14 +1661,14 @@ const BOX_JS: &str = r#"  // Itself, or, for a label and the words in one, the f
 "#;
 
 /// Resolves an `@e1` ref or CSS selector in JS, scrolls it into view, and returns its viewport center.
-pub fn resolve_target_js(target: &str) -> String {
-    target_js(target, &[BOX_JS, CLICK_JS].concat())
+pub fn resolve_target_js(target: &str, only_on: Option<&str>) -> String {
+    target_js(target, &[BOX_JS, CLICK_JS].concat(), only_on)
 }
 
 /// What pressing an element would do, before an agent does it ([`crate::agent_risk::Target`]).
 /// `submit`: Return in a field, which presses its form's own button.
 pub fn weigh_target_js(target: &str, submit: bool) -> String {
-    target_js(target, &WEIGH_JS.replace("SUBMIT", if submit { "true" } else { "false" }))
+    target_js(target, &WEIGH_JS.replace("SUBMIT", if submit { "true" } else { "false" }), None)
 }
 
 const WEIGH_JS: &str = r#"  const near = el.closest('button,a,input,summary,label,[role=button],[role=link],[role=menuitem],[onclick]') || el;
@@ -1708,6 +1712,7 @@ const WEIGH_JS: &str = r#"  const near = el.closest('button,a,input,summary,labe
   const totals = few([...(document.body?.innerText || '').matchAll(due)].map((m) => m[1]));
   return {
     ok: true,
+    page: location.href,
     words: says(button),
     prices,
     totals,
@@ -1805,7 +1810,7 @@ const CLICK_JS: &str = r#"  if (el.disabled || box.disabled) return { ok: false,
   };"#;
 
 /// Focuses an `@e1` ref or CSS selector, optionally clearing its value.
-pub fn focus_target_js(target: &str, clear: bool) -> String {
+pub fn focus_target_js(target: &str, clear: bool, only_on: Option<&str>) -> String {
     target_js(
         target,
         &format!(
@@ -1828,6 +1833,7 @@ pub fn focus_target_js(target: &str, clear: bool) -> String {
   const r = el.getBoundingClientRect();
   return {{ ok: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase(), page: location.href }};"#
         ),
+        only_on,
     )
 }
 
@@ -1840,7 +1846,7 @@ pub fn state_js(target: &str) -> String {
     checked: box.type === 'checkbox' || box.type === 'radio' ? box.checked : box.getAttribute('aria-checked') === 'true',
     page: location.href
   };"#;
-    target_js(target, &[BOX_JS, body].concat())
+    target_js(target, &[BOX_JS, body].concat(), None)
 }
 
 /// Shared JS visibility-aware text walker for `text_js`. Strips visually hidden DOM text

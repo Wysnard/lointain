@@ -1,28 +1,29 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --features tooling --test engine_replay -- agent_pages:: page_automation::security_ page_automation::depth_agent_ page_automation::depth_mcp_
-# defect: crates/core/src/agent_policy.rs:686 edit: risky-to-harmless mutation after approval executes without failing closed
+# defect: crates/core/src/agent_policy.rs:736 edit: risky-to-harmless mutation after approval executes without failing closed
 # exit: 101
-# digest: 925943dd2f5d5698
-FAIL  agent-security-gates. a planted defect made the check fail at crates/core/src/agent_policy.rs:686: edit: risky-to-harmless mutation after approval executes without failing closed (exit 101)
-running 28 tests
+# digest: e7d6d36a98cb07ab
+FAIL  agent-security-gates. a planted defect made the check fail at crates/core/src/agent_policy.rs:736: edit: risky-to-harmless mutation after approval executes without failing closed (exit 101)
+running 38 tests
 rune: paint keep (scroll): inline-root/main-layer/sidebar-slot/sidebar/space-pane-area/space-of-1/space-pane/sidebar-scroll/agent-folders/folder-block-4/folder-children-4/tab-cell-6/tab-6/#0/#0 would have copied what differs: instances, drawn rects, inh cold, atlas pages (set RUNE_PAINT_KEEP_STRICT=1 to panic)
-..............rune: unkeyed sibling shift under "inline-root/agent-layer/agent-laid/agent-card/agent-held/agent-face-card/#0/#1/agent-scroll" (2 -> 1 unkeyed children; reused "inline-root/agent-layer/agent-laid/agent-card/agent-held/agent-face-card/#0/#1/agent-scroll/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
-........ 22/28
+.............rune: `poll` blocked 15 ms (CPU 1 ms) on the main thread: move IO off it with `rune::Latest` or a thread. (debug builds only; RUNE_PERF_WARN=0 silences)
+......rune: unkeyed sibling shift under "inline-root/agent-layer/agent-laid/agent-card/agent-held/agent-face-card/#0/#1/agent-scroll" (2 -> 1 unkeyed children; reused "inline-root/agent-layer/agent-laid/agent-card/agent-held/agent-face-card/#0/#1/agent-scroll/#0"): inserting or removing ahead of unkeyed siblings reassigns their identity; give dynamic siblings .key(...) (debug builds only)
+......... 28/38
 page_automation::security_weigh_revalidation_type_submit_url_mutation_and_non_risky_mutation --- FAILED
-.... 27/28
+..... 34/38
 page_automation::security_an_approved_link_is_gone_on_every_path_where_the_press_does_not_happen --- FAILED
-
+...
 failures:
 
 ---- page_automation::security_weigh_revalidation_type_submit_url_mutation_and_non_risky_mutation stdout ----
 
-thread 'page_automation::security_weigh_revalidation_type_submit_url_mutation_and_non_risky_mutation' (56713300) panicked at crates/app/tests/engine_replay/page_automation.rs:2065:33:
+thread 'page_automation::security_weigh_revalidation_type_submit_url_mutation_and_non_risky_mutation' (60947278) panicked at crates/app/tests/engine_replay/page_automation.rs:2089:33:
 mutated-to-harmless fails closed: Empty
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 ---- page_automation::security_an_approved_link_is_gone_on_every_path_where_the_press_does_not_happen stdout ----
 
-thread 'page_automation::security_an_approved_link_is_gone_on_every_path_where_the_press_does_not_happen' (56713285) panicked at crates/app/tests/engine_replay/page_automation.rs:2985:9:
+thread 'page_automation::security_an_approved_link_is_gone_on_every_path_where_the_press_does_not_happen' (60947263) panicked at crates/app/tests/engine_replay/page_automation.rs:3010:9:
 the button is harmless after the second yes: nothing is left in flight
 
 
@@ -30,6 +31,6 @@ failures:
     page_automation::security_an_approved_link_is_gone_on_every_path_where_the_press_does_not_happen
     page_automation::security_weigh_revalidation_type_submit_url_mutation_and_non_risky_mutation
 
-test result: FAILED. 26 passed; 2 failed; 0 ignored; 0 measured; 290 filtered out; finished in 5.00s
+test result: FAILED. 36 passed; 2 failed; 0 ignored; 0 measured; 290 filtered out; finished in 6.81s
 
 error: test failed, to rerun pass `-p lointain --test engine_replay`
