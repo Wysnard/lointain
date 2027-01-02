@@ -4,9 +4,9 @@
 //! waits (`held.rs`), goes back to which tab. ⇧⌘T brings the last thing on it back.
 
 use lointain_core::scope::{BarScope, CommandScope, FollowupItem};
+use lointain_core::HeldPage;
 use lointain_core::shelf::{self, ClosedTab, MAX_CLOSED, ShelfId};
 use lointain_core::{ArchiveId, SpaceId, Tab, TabId, TabKind, session};
-use lointain_engine::TabKey;
 
 use crate::drag::{ClosedTabRestore, UndoKind};
 use crate::state::State;
@@ -151,7 +151,7 @@ impl State {
     /// Remembers a tab that just closed, for ⇧⌘T: `kind` is where it sat, `page` its live page if
     /// one was kept. With `row_stays`, only its page closed and its link is still there: that is
     /// worth remembering only while the page waits.
-    pub(crate) fn note_closed(&mut self, tab: &Tab, kind: TabKind, row_stays: bool, page: Option<TabKey>) {
+    pub(crate) fn note_closed(&mut self, tab: &Tab, kind: TabKind, row_stays: bool, page: Option<HeldPage>) {
         if row_stays && page.is_none() {
             return;
         }

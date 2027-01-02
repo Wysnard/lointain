@@ -7,19 +7,19 @@
  },
  {
   "file": "crates/app/src/find.rs",
-  "find": "        s.engine.send(Command::Find { tab: t.0, text: s.find.searched.clone(), forward: true, next: false });",
+  "find": "        s.engine.send(Command::Find { tab: t.into(), text: s.find.searched.clone(), forward: true, next: false });",
   "replace": "",
   "why": "typing never searches"
  },
  {
   "file": "crates/app/src/find.rs",
-  "find": "    if s.b.current().active.map(|t| t.0) == Some(tab) {",
-  "replace": "    if s.b.current().active.map(|t| t.0) != Some(tab) {",
+  "find": "    if s.b.current().active.map(PageKey::from) == Some(page) {",
+  "replace": "    if s.b.current().active.map(PageKey::from) != Some(page) {",
   "why": "counts from another tab are shown"
  },
  {
   "file": "crates/app/src/find.rs",
-  "find": "    if let Some(t) = s.find.tab.take().or(s.b.current().active) {\n        s.engine.send(Command::StopFinding(t.0));\n    }\n",
+  "find": "    if let Some(t) = s.find.tab.take().or(s.b.current().active) {\n        s.engine.send(Command::StopFinding(t.into()));\n    }\n",
   "replace": "",
   "why": "Esc leaves the highlights on the page"
  }

@@ -1,3 +1,4 @@
+use lointain_engine::tab_page;
 use super::*;
 
 // ---- every way in: clicks, the toolbar, spaces, settings (from the sweep, verify/sweep.py) ---
@@ -12,14 +13,14 @@ fn click_text(rt: &mut Runtime<State>, t: &str) {
 /// the page of the tab that takes its place.
 #[test]
 fn clicking_a_tab_row_and_its_close_button() {
-    let steps = with(started(4, NEXT), &[Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }, Command::FocusPage(3)]);
+    let steps = with(started(4, NEXT), &[Command::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }, Command::FocusPage(tab_page(3))]);
     let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME, NEXT]));
     settle(&mut rt);
     click_key(&mut rt, "tab-3");
     assert_eq!(rt.state.b.current().active, Some(TabId(3)));
     played_to_the_end(&replay, "click-row");
 
-    let steps = with(started(4, NEXT), &[hold(4, 1), Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }]);
+    let steps = with(started(4, NEXT), &[hold(4, 1), Command::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }]);
     let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME, NEXT]));
     settle(&mut rt);
     click_label(&mut rt, "Close tab");
@@ -34,16 +35,16 @@ fn clicking_a_tab_row_and_its_close_button() {
 fn next_previous_close_and_reopen() {
     let (home, next) = (format!("http://{HOME}"), format!("http://{NEXT}"));
     let mut steps = with(started(4, NEXT), &[
-        Command::CreateTab { tab: 3, url: home.clone(), jar: 0 },
-        Command::FocusPage(3),
-        Command::FocusPage(4),
+        Command::CreateTab { tab: tab_page(3), url: home.clone(), jar: 0 },
+        Command::FocusPage(tab_page(3)),
+        Command::FocusPage(tab_page(4)),
         hold(4, 1),
     ]);
     steps.extend(busy_with(1, ""));
     let steps = with(steps, &[
         let_go(1),
-        Command::CreateTab { tab: 5, url: next.clone(), jar: 0 },
-        Command::FocusPage(5),
+        Command::CreateTab { tab: tab_page(5), url: next.clone(), jar: 0 },
+        Command::FocusPage(tab_page(5)),
     ]);
     let (mut rt, replay) = app_with(steps, World::default(), session(&[HOME, NEXT]));
     settle(&mut rt);
@@ -68,15 +69,15 @@ fn going_to_another_space_makes_its_page() {
         s.b.new_tab(personal, &format!("http://{HOME}")).unwrap(); // tab 4, in Personal: active
     };
     // In Work's own cookie jar.
-    let make_work = Command::CreateTab { tab: 3, url: format!("http://{NEXT}"), jar: 1 };
+    let make_work = Command::CreateTab { tab: tab_page(3), url: format!("http://{NEXT}"), jar: 1 };
     for how in ["dot", "bar", "key", "delete"] {
         let more: Vec<Command> = match how {
             // Going there gives its page the keys (FocusPage 3).
-            "dot" | "key" => vec![make_work.clone(), Command::FocusPage(3)],
-            "bar" => vec![Command::ClosePopover, Command::FocusPage(4), make_work.clone(), Command::FocusPage(3)],
+            "dot" | "key" => vec![make_work.clone(), Command::FocusPage(tab_page(3))],
+            "bar" => vec![Command::ClosePopover, Command::FocusPage(tab_page(4)), make_work.clone(), Command::FocusPage(tab_page(3))],
             // Deleting a space moves to the next without a switch: no focus handed over.
             // Personal's logins go with it (the original profile's cookies: jar 0).
-            _ => vec![Command::ClosePopover, Command::FocusPage(4), Command::FocusUi, Command::CloseTab(4), Command::DropJar(0), make_work.clone()],
+            _ => vec![Command::ClosePopover, Command::FocusPage(tab_page(4)), Command::FocusUi, Command::CloseTab(tab_page(4)), Command::DropJar(0), make_work.clone()],
         };
         let (mut rt, replay) = app_with(with(started(4, HOME), &more), World::default(), work_tab);
         settle(&mut rt);
@@ -197,7 +198,7 @@ fn the_bar_opens_and_closes_every_way() {
     assert_eq!(rt.state.b.tab(TabId(TAB)).map(|t| t.title.as_str()), Some(TITLE));
 
     // Then: the address pill opens the bar on the address; Escape closes it.
-    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(TAB), Command::ClosePopover, Command::FocusPage(TAB), Command::ClosePopover, Command::FocusPage(TAB)], |_| {});
+    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(tab_page(TAB)), Command::ClosePopover, Command::FocusPage(tab_page(TAB)), Command::ClosePopover, Command::FocusPage(tab_page(TAB))], |_| {});
     click_text(&mut rt, "gnu.org");
     assert!(rt.state.bar.open && rt.state.bar.mode == lointain::state::BarMode::Edit, "the pill edits the address");
     key(&mut rt, Key::Escape, false);
@@ -214,7 +215,7 @@ fn the_bar_opens_and_closes_every_way() {
 /// The empty page offers recent pages; a click opens one.
 #[test]
 fn a_recent_page_on_the_empty_page_opens() {
-    let steps = vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None)), Step::Sent(Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }), Step::Sent(Command::FocusPage(3))];
+    let steps = vec![Step::Got(Event::Ready), Step::Sent(Command::SetColorScheme(None)), Step::Sent(Command::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }), Step::Sent(Command::FocusPage(tab_page(3)))];
     let (mut rt, replay) = app_with(steps, World::default(), |s| {
         let mut store = lointain::history_store::HistoryStore::in_memory(&[]);
         store.add_visit(&format!("http://{HOME}"), "Lointain test home", 1, lointain_core::JarId::ORIGINAL);
@@ -229,7 +230,7 @@ fn a_recent_page_on_the_empty_page_opens() {
 /// A pinned tab's tile picks it.
 #[test]
 fn a_pinned_tile_picks_its_tab() {
-    let steps = with(started(4, NEXT), &[Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }, Command::FocusPage(3)]);
+    let steps = with(started(4, NEXT), &[Command::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }, Command::FocusPage(tab_page(3))]);
     let (mut rt, replay) = app_with(steps, World::default(), |s| {
         session(&[HOME, NEXT])(s);
         s.b.pin(TabId(3)).unwrap();
@@ -305,8 +306,8 @@ fn the_appearance_command_opens_the_bars_colours_and_transparency() {
 fn download_try_again_and_show_all() {
     use lointain_engine::{Download, DownloadState};
     let url = "https://www.gnu.org/report.zip".to_string();
-    let (mut rt, replay) = after_open_page(&[Command::StartDownload { tab: TAB, url: url.clone() }], |_| {});
-    let d = |id: u32, state| Download { id, tab: TAB, name: format!("file {id}.zip"), path: format!("/tmp/file {id}.zip"), received: 10, total: 10, speed: 0, state, url: url.clone(), private: false };
+    let (mut rt, replay) = after_open_page(&[Command::StartDownload { tab: tab_page(TAB), url: url.clone() }], |_| {});
+    let d = |id: u32, state| Download { id, tab: Some(tab_page(TAB)), name: format!("file {id}.zip"), path: format!("/tmp/file {id}.zip"), received: 10, total: 10, speed: 0, state, url: url.clone(), private: false };
     deliver(&mut rt, &replay, Event::Download(d(1, DownloadState::Failed)));
     click_text(&mut rt, "Retry");
     for i in 2..12 {
@@ -342,7 +343,7 @@ fn compact_downloads_card_opens_drawer() {
     settle(&mut rt);
     let d = |id: u32, received: i64, state| Download {
         id,
-        tab: TAB,
+        tab: Some(tab_page(TAB)),
         name: format!("bundle-{id}.zip"),
         path: format!("/tmp/bundle-{id}.zip"),
         received,
@@ -386,11 +387,11 @@ fn extension_buttons_options_and_a_refused_popup() {
     let o = opts.clone();
     let (mut rt, replay) = after_open_page(
         &[
-            Command::CreateTab { tab: 4, url: opts_url.clone(), jar: 0 },
-            Command::FocusPage(4),
+            Command::CreateTab { tab: tab_page(4), url: opts_url.clone(), jar: 0 },
+            Command::FocusPage(tab_page(4)),
             Command::ClosePopover,
-            Command::FocusPage(4),
-            Command::FocusPage(4),
+            Command::FocusPage(tab_page(4)),
+            Command::FocusPage(tab_page(4)),
         ],
         move |s| s.extensions = vec![o],
     );
@@ -403,7 +404,7 @@ fn extension_buttons_options_and_a_refused_popup() {
     // A popup Chromium refuses opens as a tab; the keys.toml command tries the popup.
     let p = pop.clone();
     let (mut rt, replay) = app_with(
-        then_sent("open-page.jsonl", &[Command::OpenPopover { over: PopoverOver::Page(TAB), url: pop_url.clone() }, Command::CreateTab { tab: 4, url: pop_url.clone(), jar: 0 }, Command::FocusPage(4)]),
+        then_sent("open-page.jsonl", &[Command::OpenPopover { over: PopoverOver::Page(tab_page(TAB)), url: pop_url.clone() }, Command::CreateTab { tab: tab_page(4), url: pop_url.clone(), jar: 0 }, Command::FocusPage(tab_page(4))]),
         World { popover_opens: false, ..World::default() },
         move |s| s.extensions = vec![p],
     );
@@ -446,7 +447,7 @@ fn an_extension_popup_opens_with_no_page_on_screen() {
     assert_eq!(rt.state.b.tabs.len(), tabs, "never a tab");
     played_to_the_end(&replay, "popup-no-page");
 
-    let more = [Command::ClosePopover, Command::FocusUi, over(PopoverOver::Page(TAB))];
+    let more = [Command::ClosePopover, Command::FocusUi, over(PopoverOver::Page(tab_page(TAB)))];
     let (mut rt, replay) = after_open_page(&more, move |s| s.extensions = vec![ext]);
     rt.update(|s, _| {
         s.open_settings();
@@ -461,15 +462,15 @@ fn an_extension_popup_opens_with_no_page_on_screen() {
 
 /// Chromium's own pages from the bar each open in a tab, except its extension manager: Manage
 /// extensions and Load unpacked open Settings → Extensions, whose changes go through Chromium's
-/// manager page loaded hidden (`CreateTab` of `engine::MANAGER`, never focused or shown).
+/// manager page loaded hidden (`CreateTab` of `engine::PageKey::Manager`, never focused or shown).
 /// Downloads opens in-place in the sidebar.
 #[test]
 fn chromium_pages_from_the_bar() {
-    let manager = Command::CreateTab { tab: lointain_engine::MANAGER, url: lointain_core::ext_manage::MANAGER_URL.into(), jar: 0 };
+    let manager = Command::CreateTab { tab: lointain_engine::PageKey::Manager, url: lointain_core::ext_manage::MANAGER_URL.into(), jar: 0 };
     let more = vec![
         // Manage extensions: Settings, and Chromium's manager page asked for, hidden.
         Command::ClosePopover,
-        Command::FocusPage(TAB),
+        Command::FocusPage(tab_page(TAB)),
         Command::ClosePopover,
         Command::FocusUi,
         manager.clone(),
@@ -480,10 +481,10 @@ fn chromium_pages_from_the_bar() {
         // Chromium settings: Chromium's page, in a tab.
         Command::ClosePopover,
         Command::FocusUi,
-        Command::CreateTab { tab: 5, url: "chrome://settings".into(), jar: 0 },
-        Command::FocusPage(5),
+        Command::CreateTab { tab: tab_page(5), url: "chrome://settings".into(), jar: 0 },
+        Command::FocusPage(tab_page(5)),
         Command::ClosePopover,
-        Command::FocusPage(5),
+        Command::FocusPage(tab_page(5)),
     ];
     let (mut rt, replay) = after_open_page(&more, |_| {});
     run_from_bar(&mut rt, "manage extensions");
@@ -496,7 +497,7 @@ fn chromium_pages_from_the_bar() {
     run_from_bar(&mut rt, "downloads");
     assert!(rt.state.downloads_drawer.open, "Downloads command opens in-place sidebar");
     assert_eq!(rt.state.b.current().active, Some(TabId(5)), "website stays visible");
-    assert!(!replay.borrow().sent.iter().any(|c| matches!(c, Command::FocusPage(k) if *k == lointain_engine::MANAGER)), "the manager page never takes focus");
+    assert!(!replay.borrow().sent.iter().any(|c| matches!(c, Command::FocusPage(k) if *k == lointain_engine::PageKey::Manager)), "the manager page never takes focus");
     played_to_the_end(&replay, "chrome-pages");
 }
 
@@ -518,7 +519,7 @@ fn edit_with_no_tab_opens_one() {
 /// A tab picked from the bar's results.
 #[test]
 fn a_tab_picked_from_the_bar() {
-    let steps = with(started(4, NEXT), &[Command::ClosePopover, Command::FocusPage(4), Command::CreateTab { tab: 3, url: format!("http://{HOME}"), jar: 0 }, Command::FocusPage(3)]);
+    let steps = with(started(4, NEXT), &[Command::ClosePopover, Command::FocusPage(tab_page(4)), Command::CreateTab { tab: tab_page(3), url: format!("http://{HOME}"), jar: 0 }, Command::FocusPage(tab_page(3))]);
     let (mut rt, replay) = app_with(steps, World::default(), |s| {
         session(&[HOME, NEXT])(s);
         s.b.tab_mut(TabId(3)).unwrap().title = "Lointain test home".into();
@@ -544,7 +545,7 @@ fn the_dock_scrolls_to_hidden_extensions() {
     let first = exts[0].id.clone();
     let last = exts[11].id.clone();
     let url = format!("chrome-extension://{first}/popup.html");
-    let (mut rt, replay) = after_open_page(&[Command::OpenPopover { over: PopoverOver::Page(TAB), url }, Command::ClosePopover], move |s| s.extensions = exts);
+    let (mut rt, replay) = after_open_page(&[Command::OpenPopover { over: PopoverOver::Page(tab_page(TAB)), url }, Command::ClosePopover], move |s| s.extensions = exts);
     // Out of view, a button is only there to slide in: nothing reaches it.
     let in_view = |rt: &Runtime<State>, id: &str| {
         let key = format!("ext-{id}");
@@ -582,20 +583,20 @@ fn extension_tile_and_bar_open_tab_and_reuse_without_duplicates() {
     let more = [
         // 0. Default ("popover") mode: clicking the tile opens the Arc-style popup over tab 3,
         //    and clicking it again closes the popup.
-        Command::OpenPopover { over: PopoverOver::Page(TAB), url: bw_url.clone() },
+        Command::OpenPopover { over: PopoverOver::Page(tab_page(TAB)), url: bw_url.clone() },
         Command::ClosePopover,
         // 1. In "tab" mode: click Bitwarden tile -> opens tab 4 and focuses it.
-        Command::CreateTab { tab: 4, url: bw_url.clone(), jar: 0 },
-        Command::FocusPage(4),
+        Command::CreateTab { tab: tab_page(4), url: bw_url.clone(), jar: 0 },
+        Command::FocusPage(tab_page(4)),
         // 2. Switch back to page tab 3.
-        Command::FocusPage(TAB),
+        Command::FocusPage(tab_page(TAB)),
         // 3. Click Bitwarden tile again -> reuses tab 4 (no CreateTab!).
-        Command::FocusPage(4),
+        Command::FocusPage(tab_page(4)),
         // 4. Switch back to page tab 3, open bar, type "bit", press Enter -> reuses tab 4.
-        Command::FocusPage(TAB),
+        Command::FocusPage(tab_page(TAB)),
         Command::ClosePopover,
-        Command::FocusPage(TAB),
-        Command::FocusPage(4),
+        Command::FocusPage(tab_page(TAB)),
+        Command::FocusPage(tab_page(4)),
         // 5. Hover tile and click its close × button -> closes tab 4 and focuses tab 3.
         hold(4, 1),
         // 6. Enter Private space -> extension tiles are hidden.
@@ -674,25 +675,25 @@ fn extension_strip_settings_and_edge_paths_reach_the_engine() {
 
     let more = [
         // 1. Collapsed strip click on ext 0 -> opens tab 4.
-        Command::CreateTab { tab: 4, url: url0.clone(), jar: 0 },
-        Command::FocusPage(4),
+        Command::CreateTab { tab: tab_page(4), url: url0.clone(), jar: 0 },
+        Command::FocusPage(tab_page(4)),
         // 2. Collapsed strip "+3" -> opens bar (ClosePopover) in Extensions scope.
         Command::ClosePopover,
         // 3. Close bar -> FocusPage(4).
-        Command::FocusPage(4),
+        Command::FocusPage(tab_page(4)),
         // 4. Open Settings -> ClosePopover + FocusUi; click Ext 1 row in Settings -> opens tab 6 (tab 5 is Settings).
         Command::ClosePopover,
         Command::FocusUi,
-        Command::CreateTab { tab: 6, url: url1.clone(), jar: 0 },
-        Command::FocusPage(6),
+        Command::CreateTab { tab: tab_page(6), url: url1.clone(), jar: 0 },
+        Command::FocusPage(tab_page(6)),
         // 5. Popover mode on options-only Ext 1 -> reuses tab 6 (FocusPage(6)).
-        Command::FocusPage(6),
+        Command::FocusPage(tab_page(6)),
         // 6. Tab mode with an active popover open -> closes popover first, then focuses tab 4.
         Command::ClosePopover,
-        Command::FocusPage(4),
+        Command::FocusPage(tab_page(4)),
         // 7. Uninstalled `ext:` command id fallback -> opens tab 7 directly.
-        Command::CreateTab { tab: 7, url: stale_url.clone(), jar: 0 },
-        Command::FocusPage(7),
+        Command::CreateTab { tab: tab_page(7), url: stale_url.clone(), jar: 0 },
+        Command::FocusPage(tab_page(7)),
     ];
     let (mut rt, replay) = after_open_page(&more, move |s| {
         s.extensions = exts;
@@ -773,7 +774,7 @@ fn a_failed_load_from_chromium_is_marked() {
 /// bar.rs).
 #[test]
 fn a_click_outside_closes_the_bar() {
-    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(TAB)], |_| {});
+    let (mut rt, replay) = after_open_page(&[Command::ClosePopover, Command::FocusPage(tab_page(TAB))], |_| {});
     key(&mut rt, Key::Command('t'), true);
     assert!(rt.state.bar.open);
     click_rect(&mut rt, [1200.0, 780.0, 10.0, 10.0]);

@@ -2,7 +2,7 @@
 //!
 //! Lointain shows one extension manager, its own (Settings → Extensions), but never decides
 //! anything about an extension itself. Chromium's `chrome://extensions` page is loaded once, on
-//! first use, under the reserved key [`lointain_engine::MANAGER`], in a window that is never
+//! first use, under the reserved key [`lointain_engine::PageKey::Manager`], in a window that is never
 //! shown and never takes focus. Each change is a DevTools `Runtime.evaluate` on that page
 //! calling the API Chromium's page itself uses (`chrome.developerPrivate`, `chrome.management`,
 //! built by [`lointain_core::ext_manage::script`]), so Chromium checks it, applies it, saves it
@@ -10,7 +10,7 @@
 //! that read ([`Bridge::snapshot`]), never what the person clicked.
 //!
 //! The flow: [`State::ext_request`] queues an [`ExtOp`]; with no page yet it sends
-//! `CreateTab { tab: MANAGER }`; the page's `Loading { loading: false }` makes it ready; one call
+//! `CreateTab { tab: PageKey::Manager }`; the page's `Loading { loading: false }` makes it ready; one call
 //! runs at a time (`Command::Cdp`), and its `CdpResult` answers the request (a toast, or the
 //! CLI's reply) and runs the next. A page that closes or crashes fails what was waiting, and the
 //! next request opens it again. A call that gets no answer in [`TIMEOUT`] fails too.
@@ -31,7 +31,7 @@ use std::time::{Duration, Instant};
 use lointain_core::cli::IpcResponse;
 use lointain_core::ext_manage::{self, ExtOp, Snapshot};
 use lointain_engine::seam::Host;
-use lointain_engine::{Command, MANAGER};
+use lointain_engine::{Command, PageKey};
 
 use crate::state::State;
 
@@ -159,7 +159,7 @@ fn pump(s: &mut State) {
             }
             s.ext_bridge.page = Page::Loading;
             s.ext_bridge.since = Some(Instant::now());
-            s.engine.send(Command::CreateTab { tab: MANAGER, url: ext_manage::MANAGER_URL.into(), jar: 0 });
+            s.engine.send(Command::CreateTab { tab: PageKey::Manager, url: ext_manage::MANAGER_URL.into(), jar: 0 });
         }
         Page::Loading => {}
         Page::Ready => {
@@ -174,7 +174,7 @@ fn pump(s: &mut State) {
                 s.engine.host(Host::ManagerConsent(true));
             }
             let id = crate::ipc::next_cdp_id();
-            s.engine.send(Command::Cdp { id, tab: MANAGER, method: "Runtime.evaluate".into(), params: ext_manage::eval_params(&req.op) });
+            s.engine.send(Command::Cdp { id, tab: PageKey::Manager, method: "Runtime.evaluate".into(), params: ext_manage::eval_params(&req.op) });
             s.ext_bridge.inflight = Some((id, req));
             s.ext_bridge.since = Some(Instant::now());
         }
@@ -204,7 +204,7 @@ fn fail(s: &mut State, req: Request, msg: &str) {
 }
 
 /// An engine event about the manager page. True when the screen changed. Called by
-/// `State::on_engine` for every event whose tab is [`MANAGER`], which no Lointain tab uses.
+/// `State::on_engine` for every event whose tab is [`PageKey::Manager`], which no Lointain tab uses.
 pub fn on_event(s: &mut State, e: &lointain_engine::Event) -> bool {
     use lointain_engine::Event as E;
     match e {
@@ -377,8 +377,8 @@ pub fn poll(s: &mut State) -> bool {
     }
     if s.ext_bridge.page != Page::Closed {
         // Close the hidden manager page in every state (Loading or Ready, including unanswered
-        // Chromium dialogs) so a timed-out request never leaks a hung MANAGER tab.
-        s.engine.send(Command::CloseTab(MANAGER));
+        // Chromium dialogs) so a timed-out request never leaks a hung PageKey::Manager tab.
+        s.engine.send(Command::CloseTab(PageKey::Manager));
     }
     closed(s, "Chromium's extension manager did not answer in time");
     true
@@ -416,7 +416,7 @@ pub fn check_chromium(engine: &mut dyn lointain_engine::Engine, turn: &mut dyn F
         }
         turn();
     }
-    engine.send(Command::CreateTab { tab: MANAGER, url: ext_manage::MANAGER_URL.into(), jar: 0 });
+    engine.send(Command::CreateTab { tab: PageKey::Manager, url: ext_manage::MANAGER_URL.into(), jar: 0 });
     let until = deadline(30);
     'load: loop {
         if Instant::now() > until {
@@ -424,7 +424,7 @@ pub fn check_chromium(engine: &mut dyn lointain_engine::Engine, turn: &mut dyn F
         }
         turn();
         for e in engine.take_events() {
-            if matches!(e, E::Loading { tab: MANAGER, loading: false, .. }) {
+            if matches!(e, E::Loading { tab: PageKey::Manager, loading: false, .. }) {
                 break 'load;
             }
         }
@@ -542,7 +542,7 @@ impl Probe<'_> {
     fn call(&mut self, params: String, what: &str) -> Result<(bool, String), String> {
         use lointain_engine::Event as E;
         let id = crate::ipc::next_cdp_id();
-        self.engine.send(Command::Cdp { id, tab: MANAGER, method: "Runtime.evaluate".into(), params }); // sweep: allow, the hidden --check-ext-api probe, not the app's seam
+        self.engine.send(Command::Cdp { id, tab: PageKey::Manager, method: "Runtime.evaluate".into(), params }); // sweep: allow, the hidden --check-ext-api probe, not the app's seam
         let until = Instant::now() + Duration::from_secs(20);
         loop {
             if Instant::now() > until {

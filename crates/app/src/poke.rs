@@ -543,7 +543,7 @@ fn wait_ready(s: &State, name: &str, arg: &str) -> WaitCheck {
         if loading {
             return WaitCheck::Pending;
         }
-        if let Some(err) = engine::last_load_error(id.0) {
+        if let Some(err) = engine::last_load_error(id.into()) {
             return WaitCheck::Failed(format!("load error {err}"));
         }
         let ok = s.b.tab(id).is_some_and(|t| !t.url.is_empty() && (arg.is_empty() || t.url.contains(arg)));
@@ -552,7 +552,7 @@ fn wait_ready(s: &State, name: &str, arg: &str) -> WaitCheck {
     let ok = match name {
         "wait-url" => s.b.active_tab().is_some_and(|t| t.url.contains(arg)),
         "wait-title" => s.b.active_tab().is_some_and(|t| t.title.contains(arg)),
-        "wait-rect" => s.b.current().active.is_some_and(|t| engine::page_rect(t.0).is_some()),
+        "wait-rect" => s.b.current().active.is_some_and(|t| engine::page_rect(t.into()).is_some()),
         "wait-popover" => engine::popover_place().is_some(),
         "wait-no-popover" => engine::popover_place().is_none(),
         "wait-download-done" => s.downloads.iter().any(|d| {
@@ -577,7 +577,7 @@ fn describe_wait_state(s: &State) -> String {
             t.title,
             t.loading,
             s.pages.has_pending(t.id),
-            engine::page_rect(t.id.0).is_some(),
+            engine::page_rect(t.id.into()).is_some(),
             s.pages.is_failed(t.id),
         ),
     );
@@ -751,7 +751,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             if arg.eq_ignore_ascii_case("esc") || arg.eq_ignore_ascii_case("escape") {
                 if let Some(t) = s.b.current().active {
                     eprintln!("[poke] press esc into the page");
-                    engine::send_key(t.0, 53, '\x1b', 0, 0);
+                    engine::send_key(t.into(), 53, '\x1b', 0, 0);
                 }
             } else {
                 match lointain_core::keys::Chord::parse(arg) {
@@ -764,7 +764,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
                         let mac = MAC.find(ch).map(|i| i as u16).unwrap_or(0);
                         if let Some(t) = s.b.current().active {
                             eprintln!("[poke] {name} {} into the page", c.text());
-                            engine::send_key(t.0, mac, ch, c.flags(), if name == "hold" { 5 } else { 0 });
+                            engine::send_key(t.into(), mac, ch, c.flags(), if name == "hold" { 5 } else { 0 });
                         }
                     }
                     Err(e) => {
@@ -821,7 +821,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
                 return;
             };
             if let Some(t) = s.b.current().active {
-                engine::hold_modifiers(t.0, flags, letter);
+                engine::hold_modifiers(t.into(), flags, letter);
             }
         }
         // "numbers?=WHEN" names the moment in the line it prints.
@@ -832,7 +832,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             "[poke] sidebar-keys row={:?} focused={:?} page_is_key={} sidebar={} tabs={} kept={}",
             s.sidebar_keys.row(),
             tx.focused(),
-            s.b.current().active.is_some_and(|t| engine::page_is_key(t.0)),
+            s.b.current().active.is_some_and(|t| engine::page_is_key(t.into())),
             s.sidebar,
             s.b.current().tabs.len(),
             s.b.current().kept.len()
@@ -874,14 +874,14 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             const MAC: &str = "asdfhgzxcv_bqweryt123465=97-80]ou[ip_lj'k;\\,/nm.";
             if let Some(t) = s.b.current().active {
                 for ch in arg.chars() {
-                    engine::send_key(t.0, MAC.find(ch).map(|i| i as u16).unwrap_or(0), ch, 0, 0);
+                    engine::send_key(t.into(), MAC.find(ch).map(|i| i as u16).unwrap_or(0), ch, 0, 0);
                 }
             }
         }
         // A real click in the middle of the page, through AppKit.
         "click-page" => {
             if let Some(t) = s.b.current().active {
-                engine::click_page(t.0);
+                engine::click_page(t.into());
             }
         }
         // Scrolls the page like a trackpad for SECS (the live perf check, scripts/perf-live.sh).
@@ -898,7 +898,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
                 return;
             };
             if let Some(t) = s.b.current().active {
-                engine::drive_scroll(t.0, secs);
+                engine::drive_scroll(t.into(), secs);
             }
         }
         // Moves the pointer over the sidebar's tab list, as far as the browser window knows.
@@ -929,7 +929,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             "[poke] space {} dx={} key_page={} active={:?} on_screen={:?}",
             s.b.current().name,
             s.space_swipe.dx,
-            s.b.current().active.is_some_and(|t| engine::page_is_key(t.0)),
+            s.b.current().active.is_some_and(|t| engine::page_is_key(t.into())),
             s.b.current().active.map(|t| t.0),
             engine::visible_pages()
         ),
@@ -939,7 +939,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         // page a quick run of switches could leave).
         "stray" => {
             if let Some(t) = s.b.spaces.iter().find(|sp| sp.name == arg).and_then(|sp| sp.active) {
-                engine::stray_page(t.0);
+                engine::stray_page(t.into());
             } else {
                 *outcome = StepOutcome::Err(format!("stray {arg:?}: no such Space with an active tab"));
             }
@@ -967,21 +967,21 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         }
         // Prints whether the active tab's page has the keys (its window is key).
         "focus?" => {
-            let t = s.b.current().active.map(|t| t.0);
-            eprintln!("[poke] focus tab={t:?} page_is_key={}", t.is_some_and(engine::page_is_key));
+            let t = s.b.current().active;
+            eprintln!("[poke] focus tab={:?} page_is_key={}", t.map(|t| t.0), t.is_some_and(|t| engine::page_is_key(t.into())));
         }
         // Toggles macOS native Full Screen on Lointain's main browser window (live check only).
         "toggle-fs" => engine::toggle_parent_fullscreen(),
         // Prints parent/HTML5 fullscreen state and traffic-light button visibility.
         "fs?" => {
-            let t = s.b.current().active.map(|t| t.0);
-            eprintln!("[poke] fs {}", engine::fullscreen_diagnostics(t));
+            let t = s.b.current().active;
+            eprintln!("[poke] fs {}", engine::fullscreen_diagnostics(t.map(Into::into)));
         }
         // Gives macOS's full-screen strip back, as if Lointain had not hidden it (the live check's
         // proof that it can tell).
         "strip-back" => engine::give_strip_back(),
         // The row the browser UI has under the pointer, and who has the keys.
-        "hover?" => eprintln!("[poke] hover row={:?} page_is_key={}", s.hovered, s.b.current().active.is_some_and(|t| engine::page_is_key(t.0))),
+        "hover?" => eprintln!("[poke] hover row={:?} page_is_key={}", s.hovered, s.b.current().active.is_some_and(|t| engine::page_is_key(t.into()))),
         // Moves the real cursor to "x;y", points from the browser window's top-left.
         "point-at" => {
             if !allow_real_pointer() {
@@ -1075,7 +1075,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
                 *outcome = StepOutcome::Err("open-ext: no extension with a popup page is loaded".into());
             }
         }
-        "popup-place" => eprintln!("[poke] popup-place {:?} page {:?} state={:?} tabs={}", engine::popover_place().map(|(k, r)| (k, r.map(f64::round))), s.b.current().active.and_then(|t| engine::page_rect(t.0)).map(|r| r.map(f64::round)), s.popover, s.b.tabs.len()),
+        "popup-place" => eprintln!("[poke] popup-place {:?} page {:?} state={:?} tabs={}", engine::popover_place().map(|(k, r)| (k.and_then(engine::PageKey::tab).map_or(0, |t| t.0), r.map(f64::round))), s.b.current().active.and_then(|t| engine::page_rect(t.into())).map(|r| r.map(f64::round)), s.popover, s.b.tabs.len()),
         "downloads" => {
             for d in &s.downloads {
                 eprintln!("[poke] download {:?} {} {}/{} {:?}", d.name, d.path, d.received, d.total, d.state);
@@ -1088,7 +1088,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         "probe" => {
             if let Some(t) = s.b.current().active {
                 engine::eval(
-                    t.0,
+                    t.into(),
                     "document.title = (document.getElementById('lointain-hello') ? 'EXTENSION-MARKER:present' : 'EXTENSION-MARKER:absent')",
                 );
             }
@@ -1103,7 +1103,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
                 *outcome = StepOutcome::Err("find-next: no active find query".into());
                 return;
             }
-            s.engine.send(engine::Command::Find { tab: t.0, text: s.find.searched.clone(), forward: true, next: true });
+            s.engine.send(engine::Command::Find { tab: t.into(), text: s.find.searched.clone(), forward: true, next: true });
         }
         // ---- Page navigation, drags & splits ----
         "go" => {
@@ -1172,7 +1172,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         // A real click in the middle of the split's other page, through AppKit.
         "click-partner" => {
             if let Some(p) = s.b.active_split().zip(s.b.current().active).and_then(|(sp, a)| sp.partner(a)) {
-                engine::click_page(p.0);
+                engine::click_page(p.into());
             } else {
                 *outcome = StepOutcome::Err("click-partner: no active split".into());
             }
@@ -1183,12 +1183,12 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
                 "[poke] split axis={:?} a={} {:?} b={} {:?} active={:?}",
                 sp.axis,
                 sp.a.0,
-                engine::page_rect(sp.a.0).map(|r| r.map(f64::round)),
+                engine::page_rect(sp.a.into()).map(|r| r.map(f64::round)),
                 sp.b.0,
-                engine::page_rect(sp.b.0).map(|r| r.map(f64::round)),
+                engine::page_rect(sp.b.into()).map(|r| r.map(f64::round)),
                 s.b.current().active.map(|t| t.0)
             ),
-            None => eprintln!("[poke] split none active={:?} {:?}", s.b.current().active.map(|t| t.0), s.b.current().active.and_then(|t| engine::page_rect(t.0)).map(|r| r.map(f64::round))),
+            None => eprintln!("[poke] split none active={:?} {:?}", s.b.current().active.map(|t| t.0), s.b.current().active.and_then(|t| engine::page_rect(t.into())).map(|r| r.map(f64::round))),
         },
         // Space cookie jars (jars.rs), for the live checks: go to a Space by name, move the active
         // tab there as the tab menu does, answer the confirm, run the toast's action, and print
@@ -1258,7 +1258,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
                     let msg = format!("{role} tab {} {url} FAILED: {:?} {:?}", tid.0, rec.kind, rec.heading());
                     eprintln!("[poke] {msg}");
                     failed_msgs.push(msg);
-                } else if let Some(err) = engine::last_load_error(tid.0)
+                } else if let Some(err) = engine::last_load_error(tid.into())
                     && !loading
                     && !pending
                 {
@@ -1306,7 +1306,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             }
         }
         // What the pill is, where its window is, and who has the keys.
-        "pill?" => eprintln!("[poke] pill {} key={:?} page_is_key={}", crate::agent_pill::describe(s), s.pills.key, s.b.current().active.is_some_and(|t| engine::page_is_key(t.0))),
+        "pill?" => eprintln!("[poke] pill {} key={:?} page_is_key={}", crate::agent_pill::describe(s), s.pills.key, s.b.current().active.is_some_and(|t| engine::page_is_key(t.into()))),
         // The crash report's card (`report.rs`): how it stands, opened, written on and sent.
         "report?" => eprintln!("[poke] report {}", crate::report::describe(s)),
         "report-read" => {
@@ -1404,7 +1404,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
                 return;
             }
             if let Some(t) = s.b.current().active {
-                engine::eval(t.0, &format!("document.title = 'PAGE:' + (({arg}) || 'none')"));
+                engine::eval(t.into(), &format!("document.title = 'PAGE:' + (({arg}) || 'none')"));
             } else {
                 *outcome = StepOutcome::Err("title-from: no active tab".into());
             }
@@ -1430,7 +1430,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
                 && h <= 20_000.0
             {
                 if let Some(t) = s.b.current().active {
-                    engine::show(Some(t.0), [x, y, w, h], None);
+                    engine::show(Some(t.into()), [x, y, w, h], None);
                 }
             } else {
                 *outcome = StepOutcome::Err(format!("place {arg:?}: want x;y;w;h within display bounds (w,h in 0..=20000)"));
@@ -1438,7 +1438,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
         }
         "page-rect" => {
             if let Some(t) = s.b.current().active {
-                eprintln!("[poke] page-rect {:?}", engine::page_rect(t.0).map(|r| r.map(f64::round)));
+                eprintln!("[poke] page-rect {:?}", engine::page_rect(t.into()).map(|r| r.map(f64::round)));
             }
         }
         // Real mouse input into the browser window's own UI at window points "x;y" (the sidebar,
@@ -1486,7 +1486,7 @@ fn run_checked(s: &mut State, step: &str, tx: &mut Tx, outcome: &mut StepOutcome
             }
             let active = s.b.current().active;
             let partner = s.b.active_split().zip(active).and_then(|(sp, a)| sp.partner(a));
-            let want: Vec<u64> = active.into_iter().chain(partner).map(|t| t.0).collect();
+            let want: Vec<engine::PageKey> = active.into_iter().chain(partner).map(Into::into).collect();
             let shown = engine::visible_pages();
             for k in &shown {
                 if !want.contains(k) {

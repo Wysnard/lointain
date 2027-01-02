@@ -78,7 +78,7 @@ fn find_clears_highlights_on_original_tab_when_switching_tabs() {
     type_text(&mut rt, "hello");
     rt.frame(1.0 / 60.0);
     assert!(
-        replay.borrow().sent.iter().any(|c| matches!(c, Command::Find { tab, text, .. } if *tab == t1.0 && text == "hello")),
+        replay.borrow().sent.iter().any(|c| matches!(c, Command::Find { tab, text, .. } if *tab == t1.into() && text == "hello")),
         "Find started on t1"
     );
 
@@ -86,14 +86,14 @@ fn find_clears_highlights_on_original_tab_when_switching_tabs() {
     rt.state.select(t2);
     rt.frame(1.0 / 60.0);
     assert!(
-        replay.borrow().sent.iter().any(|c| matches!(c, Command::Find { tab, text, .. } if *tab == t2.0 && text == "hello")),
+        replay.borrow().sent.iter().any(|c| matches!(c, Command::Find { tab, text, .. } if *tab == t2.into() && text == "hello")),
         "switching to t2 while Find is open must re-run Find on t2 instead of sticking on Searching"
     );
     send_key(&mut rt, Key::Escape, Mods::default());
     rt.frame(1.0 / 60.0);
 
     assert!(
-        replay.borrow().sent.iter().any(|c| matches!(c, Command::StopFinding(tab) if *tab == t1.0)),
+        replay.borrow().sent.iter().any(|c| matches!(c, Command::StopFinding(tab) if *tab == t1.into())),
         "StopFinding must be sent to t1 (where Find was active), not only to t2: {:?}",
         replay.borrow().sent
     );

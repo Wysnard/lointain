@@ -25,26 +25,26 @@
  },
  {
   "file": "crates/app/src/state/events.rs",
-  "find": "if let Some(t) = self.b.tab_mut(id) {\n                    t.loading = loading;\n                }\n                crate::ipc::on_loading(self, tab, loading);",
+  "find": "if let Some(t) = self.b.tab_mut(id) {\n                    t.loading = loading;\n                }\n                crate::ipc::on_loading(self, id, loading);",
   "replace": "if let Some(t) = self.b.tab_mut(id) {\n                    t.loading = loading;\n                }",
   "why": "live State::on_engine stops forwarding Event::Loading to ipc"
  },
  {
   "file": "crates/app/src/state/events.rs",
-  "find": "crate::ipc::on_load_failed(self, k, &err_label);",
+  "find": "crate::ipc::on_load_failed(self, id, &err_label);",
   "replace": "let _ = &err_label;",
   "why": "live State::on_engine stops forwarding LoadFailed to ipc"
  },
  {
   "file": "crates/app/src/state/events.rs",
-  "find": "crate::ipc::on_load_failed_detail(self, tab, &url, code, &error);",
-  "replace": "let _ = (tab, &url, code, &error);",
+  "find": "crate::ipc::on_load_failed_detail(self, id, &url, code, &error);",
+  "replace": "let _ = (id, &url, code, &error);",
   "why": "live State::on_engine stops forwarding LoadFailedDetail to ipc"
  },
  {
   "file": "crates/app/src/state/events.rs",
-  "find": "crate::ipc::on_crashed(self, k);",
-  "replace": "let _ = k;",
+  "find": "crate::ipc::on_crashed(self, id);",
+  "replace": "let _ = id;",
   "why": "live State::on_engine stops forwarding Crashed to ipc"
  },
  {
@@ -61,7 +61,7 @@
  },
  {
   "file": "crates/app/src/cli.rs",
-  "find": "let id = self.alloc_tab(url.clone(), foreground);\n                    engine.send(Command::CreateTab { tab: id, url, jar: 0 });",
+  "find": "let id = self.alloc_tab(url.clone(), foreground);\n                    engine.send(Command::CreateTab { tab: TabId(id).into(), url, jar: 0 });",
   "replace": "let _ = (url, foreground);",
   "why": "HeadlessWorld::drain_into drops Event::OpenTab (Drift 18)"
  },
@@ -85,7 +85,7 @@
  },
  {
   "file": "crates/app/src/cli.rs",
-  "find": "engine.send(Command::Navigate { tab: id, url });",
+  "find": "engine.send(Command::Navigate { tab: TabId(id).into(), url });",
   "replace": "let _ = (id, url);",
   "why": "HeadlessWorld::navigate_existing drops Command::Navigate"
  },
@@ -97,7 +97,7 @@
  },
  {
   "file": "crates/app/src/cli.rs",
-  "find": "engine.send(Command::CloseTab(id));",
+  "find": "engine.send(Command::CloseTab(TabId(id).into()));",
   "replace": "let _ = id;",
   "why": "HeadlessWorld Close fails to send Command::CloseTab"
  },
@@ -139,7 +139,7 @@
  },
  {
   "file": "crates/app/src/state/events.rs",
-  "find": "if !self.has_live_page(id) || self.is_stale_load_failure(id, &url) {",
+  "find": "if self.is_stale_load_failure(id, &url) {",
   "replace": "if !self.has_live_page(id) {",
   "why": "live LoadFailedDetail skips stale-failure check and fails active goto B (F5)"
  },
