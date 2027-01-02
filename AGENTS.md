@@ -23,7 +23,9 @@ A new rule about one folder goes in that folder's file, with a `CLAUDE.md` besid
 
 1. **Make the smallest change that removes the cause.** First run `git log --grep='^fix' -- <file>`: if the same mechanism was fixed before, test what those fixes assumed, then fix the model. If that outgrows the task, say so before doing it.
 2. **Don't hide a state that should be impossible** behind a default or a silent return. Fail in a debug build; in a release, log it and refuse the action.
-3. **For new state, prefer an enum or a table over another boolean,** and keep it inside the thing it belongs to, so it goes away with it.
+3. **Make illegal states unrepresentable.** Prefer a data-carrying enum or a table over another boolean or parallel `Option`s, and keep state inside the phase it belongs to so transitions clear it automatically (no co-dependent `Option`/`bool` soup or multi-field reset tuples).
+4. **Take `T`, not `Option<T>`, when `None` is a no-op.** Branch at the call site (`if let Some(x) = ...`) instead of passing `Option<T>` just to `let Some(x) = x else { return };`, so leaf functions stay single-purpose and don't force tests to cover a dead `None` path.
+5. **Guard preconditions once at the top; `match` enums exhaustively.** Unpack and validate `Option`/boolean preconditions up front with early-return guard clauses (`let Some(x) = ... else { return };`, `if !cond { return; }`) so the body stays flat instead of scattering repeated checks. For multi-variant enums, prefer exhaustive `match` over `if let` or wildcard guards so the compiler catches every call site when a variant is added.
 
 ## Finding your way
 
