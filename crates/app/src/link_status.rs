@@ -257,10 +257,9 @@ fn current_card_rect(s: &State) -> Option<[f32; 4]> {
     None
 }
 
-/// Computes the unified [`HudPresentation`] for `Overlay::Status` without touching native windows.
-pub(crate) fn hud_presentation(s: &State, has_active_pane: bool) -> crate::overlay::HudPresentation {
-    let want_overlay = (has_active_pane || crate::poke::overlay_forced(crate::Overlay::Status)) && !s.bar_inline;
-    crate::overlay::HudPresentation::visible(want_overlay)
+/// Whether its overlay window shows, when a page on screen has an address to show or not.
+pub(crate) fn overlay_visible(s: &State, has_active_pane: bool) -> bool {
+    (has_active_pane || crate::poke::overlay_forced(crate::Overlay::Status)) && !s.bar_inline
 }
 
 /// Updates the live click-through status overlay window and bottom-left dodge zone via the engine
@@ -281,7 +280,8 @@ pub fn place_overlay(s: &mut State, tx: &mut rune::Tx) {
         s.engine.host(Host::StatusDodgeZone(want_zone));
     }
 
-    crate::place_hud_overlay(s, crate::Overlay::Status, hud_presentation(s, active_pane.is_some()), tx);
+    let shown = crate::overlay::Hud::when(overlay_visible(s, active_pane.is_some()));
+    crate::place_hud_overlay(s, crate::Overlay::Status, shown, tx);
 }
 
 #[derive(Clone, Copy)]

@@ -385,6 +385,24 @@ fn a_yes_the_agent_asked_for_covers_the_one_press_it_was_about() {
         assert!(!t.pressed() && t.rt.state.agent_rows.desk.on(t.fid).is_some(), "typed: {typed}");
     }
 
+    // So do words typed while the agent works: they may say "stop".
+    let mut t = task();
+    ask_and_yes(&mut t, "Send the message to Alice?");
+    assert!(lointain::agent_task::add(&mut t.rt.state, t.fid, "Stop, do not send it"));
+    let _rx = t.press();
+    t.page_says(button("Send"));
+    assert!(!t.pressed() && t.rt.state.agent_rows.desk.on(t.fid).is_some());
+
+    // Also once the press it covers is under way.
+    let mut t = task();
+    ask_and_yes(&mut t, "Send the message to Alice?");
+    let rx = t.press();
+    t.page_says(button("Send"));
+    assert!(t.pressed(), "their yes covers it");
+    assert!(lointain::agent_task::add(&mut t.rt.state, t.fid, "Stop, do not send it"));
+    t.page_says(serde_json::json!({ "ok": true, "x": 1, "y": 1, "page": "https://hall.example/" }));
+    assert!(rx.try_recv().unwrap().error.unwrap().starts_with("not done"));
+
     // A yes to something else covers nothing.
     let mut t = task();
     ask_and_yes(&mut t, "Check the return ferry too?");

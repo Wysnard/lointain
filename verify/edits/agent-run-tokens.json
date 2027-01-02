@@ -61,8 +61,8 @@
  },
  {
   "file": "crates/app/src/ipc.rs",
-  "find": "                Some((token, Some(tab))) => s.runs.reaches_tab(token, *tab, &s.b),",
-  "replace": "                Some((_, Some(_))) => true,",
+  "find": "Some(Tag { token, tab: Some(tab), .. }) => s.runs.reaches_tab(token, *tab, &s.b),",
+  "replace": "Some(Tag { tab: Some(_), .. }) => true,",
   "why": "a page step in flight outlives its run"
  },
  {
@@ -70,12 +70,6 @@
   "find": "        let before = self.0.take();\n        SERVING.with(|r| *r.borrow_mut() = before);",
   "replace": "        let _ = self.0.take();",
   "why": "the run's tag stays for the person's next command"
- },
- {
-  "file": "crates/app/src/ipc.rs",
-  "find": "let _serving = Serving::start(token.0, tab);\n                    // G1: Reject dangerous explicit schemes before `resolve_url`.\n                    let nav_url = match agent_policy::resolve_agent_url_normalized(&url, &s.config().search.url) {",
-  "replace": "let _serving = Serving::start(token.0, tab);\n                    // G1: Reject dangerous explicit schemes before `resolve_url`.\n                    let nav_url = match Ok::<String, &str>(resolve_url(&url, &s.config().search.url)) {",
-  "why": "goto takes an agent to any address"
  },
  {
   "file": "crates/core/src/agent_policy.rs",

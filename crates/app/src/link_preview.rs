@@ -327,7 +327,7 @@ fn demo_body(l: &Look, p: &Palette, demo: &DemoPreviewContent, private: bool) ->
     body
 }
 
-/// Floating card + scrim rendered inside the live in-app overlay window (`overlay::PREVIEW_KEY`).
+/// Floating card + scrim rendered inside the live in-app overlay window (`Overlay::Preview`).
 pub fn overlay_view(s: &State, cx: &mut Cx<State>) -> El {
     crate::motion::still(cx);
     let Some(preview) = &s.link_preview else {
@@ -411,7 +411,7 @@ fn render_in_app(s: &State, preview: &LinkPreview, area: [f64; 4], window_w: f64
 }
 
 /// Standalone lightweight browser window view for external macOS HTTP(S) Open URLs
-/// (`overlay::QUICK_WINDOW_KEY`). Always Air light look, isolated from Private Night.
+/// (`Overlay::Quick`). Always Air light look, isolated from Private Night.
 pub fn quick_window_view(s: &State, cx: &mut Cx<State>) -> El {
     crate::motion::still(cx);
     let Some(quick) = &s.quick_preview else {
