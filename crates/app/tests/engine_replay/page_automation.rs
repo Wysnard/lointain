@@ -2013,12 +2013,12 @@ fn security_weigh_revalidation_type_submit_url_mutation_and_non_risky_mutation()
     let (focus_id, _, method, params) = latest_cdp(&t.replay);
     assert_eq!(method, "Runtime.evaluate");
     assert!(params["expression"].as_str().unwrap().contains("activeElement"), "TypeFocus runs after matching re-weigh");
-    deliver_cdp(&mut t.rt, &t.replay, focus_id, t.tab, true, eval_result(serde_json::json!({ "ok": true, "tag": "textarea" })));
+    deliver_cdp(&mut t.rt, &t.replay, focus_id, t.tab, true, eval_result(serde_json::json!({ "ok": true, "tag": "textarea", "page": "https://hall.example/" })));
     let (ins_id, _, method, _) = latest_cdp(&t.replay);
     assert_eq!(method, "Input.insertText");
     deliver_cdp(&mut t.rt, &t.replay, ins_id, t.tab, true, "{}".into());
     let (state_id, _, _, _) = latest_cdp(&t.replay);
-    deliver_cdp(&mut t.rt, &t.replay, state_id, t.tab, true, eval_result(serde_json::json!({ "ok": true, "value": "hi" })));
+    deliver_cdp(&mut t.rt, &t.replay, state_id, t.tab, true, eval_result(serde_json::json!({ "ok": true, "value": "hi", "page": "https://hall.example/" })));
     let (enter_id, _, _, _) = latest_cdp(&t.replay);
     deliver_cdp(&mut t.rt, &t.replay, enter_id, t.tab, true, "{}".into());
     assert!(rx.try_recv().unwrap().ok);
@@ -2751,7 +2751,7 @@ fn depth_agent_policy_edge_cases() {
     let (res_id, _, method, params) = latest_cdp(&t_link.replay);
     assert_eq!(method, "Runtime.evaluate");
     assert!(params["expression"].as_str().unwrap().contains("elementFromPoint"), "ClickResolve starts after both approvals");
-    deliver_cdp(&mut t_link.rt, &t_link.replay, res_id, t_link.tab, true, eval_result(serde_json::json!({ "ok": true, "x": 10, "y": 10, "done": false })));
+    deliver_cdp(&mut t_link.rt, &t_link.replay, res_id, t_link.tab, true, eval_result(serde_json::json!({ "ok": true, "x": 10, "y": 10, "done": false, "page": "https://hall.example/" })));
     let (up_id, _, method, _) = latest_cdp(&t_link.replay);
     assert_eq!(method, "Input.dispatchMouseEvent");
     deliver_cdp(&mut t_link.rt, &t_link.replay, up_id, t_link.tab, true, "{}".into());
@@ -3256,6 +3256,83 @@ fn security_a_page_on_its_way_elsewhere_takes_no_click_or_typing() {
     t.reply_latest_eval(serde_json::json!({ "ok": true, "tag": "input" }));
     assert_eq!(acted(&t), 2);
     drop(rx);
+}
+
+/// A yes to sending a message is to the page it was asked on. Moved to another page of the same site
+/// before the text goes in, or after it and before Enter, the message is not sent, also when only the
+/// page's own answer says so: Chromium reports an address changed on focus after that answer. Typing
+/// nobody was asked about goes on: a search changes its address as it is typed.
+#[test]
+fn security_an_approved_message_stays_on_the_page_it_was_approved_on() {
+    use lointain_core::agent_policy::{TYPE_APPROVED_PAGE_MOVED, TYPE_SUBMIT_APPROVED_PAGE_MOVED};
+    const ALICE: &str = "https://hall.example/chat/alice";
+    const BOB: &str = "https://hall.example/chat/bob";
+    fn go(t: &mut TaskHarness, url: &str) {
+        t.replay.borrow_mut().deliver(Event::Url(tab_page(t.tab), url.into()));
+        settle(&mut t.rt);
+    }
+    let field = |message: bool| serde_json::json!({
+        "ok": true, "words": "", "link": false, "href": "", "card": false, "search": !message, "message": message, "prices": [], "totals": []
+    });
+    let sent = |t: &TaskHarness| cdp_calls(&t.replay).iter().filter(|c| c.2.starts_with("Input.")).map(|c| c.2.clone()).collect::<Vec<_>>();
+    // `approved`: a message the person is asked about, or a search. The page goes to `BOB` before it
+    // answers `when`; `told`: Chromium says so at once, not only the page in its answers.
+    let type_and_move = |approved: bool, when: &str, told: bool| {
+        let mut t = TaskHarness::new();
+        // The command comes in on another page than the one the person is shown.
+        go(&mut t, "https://hall.example/chat");
+        let rx = t.send_agent(IpcRequest::Type { tab: Some(t.tab), target: "#m".into(), text: "hi".into(), clear: true, submit: true });
+        go(&mut t, ALICE);
+        t.reply_latest_eval(field(approved));
+        if approved {
+            assert_eq!(question(&t), "Send this message on hall.example?");
+            t.answer_yes_no(true);
+            t.reply_latest_eval(field(true));
+        }
+        let mut page = ALICE;
+        for step in ["focus", "text", "state", "enter"] {
+            if step == when {
+                page = BOB;
+                if told {
+                    go(&mut t, BOB);
+                }
+            }
+            let answer = match step {
+                "focus" => serde_json::json!({ "ok": true, "tag": "textarea", "page": page }),
+                "state" => serde_json::json!({ "ok": true, "value": "hi", "page": page }),
+                _ => serde_json::json!({}),
+            };
+            if let Ok(resp) = rx.try_recv() {
+                return (resp.error, sent(&t));
+            }
+            let (id, tab, _, _) = latest_cdp(&t.replay);
+            deliver_cdp(&mut t.rt, &t.replay, id, tab, true, eval_result(answer));
+        }
+        (rx.try_recv().expect("answered").error, sent(&t))
+    };
+    let (text, enter) = ("Input.insertText", "Input.dispatchKeyEvent");
+    for told in [true, false] {
+        assert_eq!(type_and_move(true, "focus", told), (Some(TYPE_APPROVED_PAGE_MOVED.into()), vec![]), "told: {told}");
+        for when in ["text", "state"] {
+            assert_eq!(type_and_move(true, when, told), (Some(TYPE_SUBMIT_APPROVED_PAGE_MOVED.into()), vec![text.into()]), "{when}, told: {told}");
+        }
+        for when in ["focus", "text", "state"] {
+            assert_eq!(type_and_move(false, when, told), (None, vec![text.into(), enter.into(), enter.into()]), "a search goes on: {when}");
+        }
+    }
+    // Text Chromium could not put in is not said to be there.
+    let mut t = TaskHarness::new();
+    let rx = t.send_agent(IpcRequest::Type { tab: Some(t.tab), target: "#m".into(), text: "hi".into(), clear: true, submit: true });
+    t.reply_latest_eval(field(true));
+    t.answer_yes_no(true);
+    t.reply_latest_eval(field(true));
+    t.reply_latest_eval(serde_json::json!({ "ok": true, "tag": "textarea", "page": "https://hall.example/" }));
+    let (id, tab, _, _) = latest_cdp(&t.replay);
+    go(&mut t, BOB);
+    deliver_cdp(&mut t.rt, &t.replay, id, tab, false, "target navigated".into());
+    assert_eq!(rx.try_recv().unwrap().error.as_deref(), Some("type failed: target navigated"));
+    assert_eq!(sent(&t), vec![text]);
+    assert_eq!(type_and_move(true, "never", true), (None, vec![text.into(), enter.into(), enter.into()]), "it holds on the page shown");
 }
 
 #[test]

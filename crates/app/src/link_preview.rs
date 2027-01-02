@@ -45,6 +45,33 @@ pub struct DemoPreviewContent {
     pub paragraphs: Vec<String>,
 }
 
+/// The page both previews show, as it says itself while the person goes on inside it.
+#[derive(Clone, Debug, Default)]
+pub struct PreviewPage {
+    /// The cookie jar it was made in: that of the Space it would become a tab in (unused when
+    /// private). It becomes a tab only in a Space with the same jar; anywhere else its address
+    /// opens afresh.
+    pub jar: u64,
+    pub url: String,
+    pub title: String,
+    pub loading: bool,
+    pub secure: bool,
+    pub failed: bool,
+    /// Optional content rendered in headless scenes (`s.bar_inline`) with no live CEF.
+    pub demo: Option<DemoPreviewContent>,
+}
+
+impl PreviewPage {
+    /// The page at `url`, just asked for.
+    pub(crate) fn opening(jar: u64, url: String) -> Self {
+        Self { jar, secure: url.starts_with("https://"), url, loading: true, ..Default::default() }
+    }
+
+    pub fn host_label(&self) -> String {
+        display_host(&self.url)
+    }
+}
+
 /// Active in-app floating Link Preview state.
 #[derive(Clone, Debug)]
 pub struct LinkPreview {
@@ -56,81 +83,18 @@ pub struct LinkPreview {
     pub source_space: SpaceId,
     /// True when opened from a private tab: uses the private RequestContext and Private Night UI.
     pub private: bool,
-    /// The cookie jar of the space it opened from (unused when private). It becomes a tab only
-    /// in a space with the same jar; anywhere else its address opens afresh.
-    pub jar: u64,
-    /// Current destination URL (updated live as the user navigates inside the preview).
-    pub url: String,
-    /// Current destination page title (updated live for seamless promotion).
-    pub title: String,
-    pub loading: bool,
-    pub secure: bool,
-    pub failed: bool,
-    /// Optional content rendered in headless scenes (`s.bar_inline`) with no live CEF.
-    pub demo: Option<DemoPreviewContent>,
+    pub page: PreviewPage,
 }
 
-/// Active standalone lightweight window for external macOS HTTP(S) Open URL events.
+/// Active standalone lightweight window for external macOS HTTP(S) Open URL events, always in a
+/// normal Space's jar.
 #[derive(Clone, Debug)]
 pub struct QuickPreview {
-    /// Ephemeral engine key ([`lointain_engine::PageKey::Preview`]), always created in a normal space's jar:
-    /// the one of the space it would become a tab in.
+    /// Ephemeral engine key ([`lointain_engine::PageKey::Preview`]).
     pub key: PageKey,
-    /// That cookie jar (see [`LinkPreview::jar`]).
-    pub jar: u64,
-    /// Current destination URL (updated live as the user navigates inside the window).
-    pub url: String,
-    /// Current destination page title.
-    pub title: String,
-    pub loading: bool,
-    pub secure: bool,
-    pub failed: bool,
     /// Top-left screen frame `[x, y, w, h]` of the lightweight window.
     pub frame: [f64; 4],
-    /// Optional content rendered in headless scenes (`s.bar_inline`) with no live CEF.
-    pub demo: Option<DemoPreviewContent>,
-}
-
-/// Mutable view over the shared page-state fields of an active ephemeral preview
-/// (`LinkPreview` inside the main window, or `QuickPreview` in its own lightweight window).
-pub(crate) struct PreviewPageMut<'a> {
-    pub url: &'a mut String,
-    pub title: &'a mut String,
-    pub loading: &'a mut bool,
-    pub secure: &'a mut bool,
-    pub failed: &'a mut bool,
-}
-
-impl LinkPreview {
-    pub fn host_label(&self) -> String {
-        display_host(&self.url)
-    }
-
-    pub(crate) fn page_mut(&mut self) -> PreviewPageMut<'_> {
-        PreviewPageMut {
-            url: &mut self.url,
-            title: &mut self.title,
-            loading: &mut self.loading,
-            secure: &mut self.secure,
-            failed: &mut self.failed,
-        }
-    }
-}
-
-impl QuickPreview {
-    pub fn host_label(&self) -> String {
-        display_host(&self.url)
-    }
-
-    pub(crate) fn page_mut(&mut self) -> PreviewPageMut<'_> {
-        PreviewPageMut {
-            url: &mut self.url,
-            title: &mut self.title,
-            loading: &mut self.loading,
-            secure: &mut self.secure,
-            failed: &mut self.failed,
-        }
-    }
+    pub page: PreviewPage,
 }
 
 /// Content area covered by the in-app Link Preview scrim (`[x, y, w, h]` in main-window coords).
@@ -394,7 +358,7 @@ fn render_in_app(s: &State, preview: &LinkPreview, area: [f64; 4], window_w: f64
     let p = palette(s, &l, preview.private);
     let compact = window_w <= 680.0;
     let [_, _, cw, ch] = card_rect(area, window_w);
-    let host = preview.host_label();
+    let host = preview.page.host_label();
 
     let header = preview_header(
         &l,
@@ -411,7 +375,7 @@ fn render_in_app(s: &State, preview: &LinkPreview, area: [f64; 4], window_w: f64
         },
     );
 
-    let body = if inline_body && let Some(demo) = &preview.demo {
+    let body = if inline_body && let Some(demo) = &preview.page.demo {
         demo_body(&l, &p, demo, preview.private)
     } else {
         el().grow(1.0).w_full().min_h(0.0).fill(p.card_bg)
@@ -457,7 +421,7 @@ pub fn quick_window_view(s: &State, cx: &mut Cx<State>) -> El {
     let l = Look::new(&s.theme, s.theme.space_color(lointain_core::theme::DEFAULT_SPACE_HUE));
     let p = palette(s, &l, false);
     let compact = (vw as f64) <= 520.0;
-    let host = quick.host_label();
+    let host = quick.page.host_label();
 
     let header = preview_header(
         &l,
@@ -474,7 +438,7 @@ pub fn quick_window_view(s: &State, cx: &mut Cx<State>) -> El {
         },
     );
 
-    let body = if s.bar_inline && let Some(demo) = &quick.demo {
+    let body = if s.bar_inline && let Some(demo) = &quick.page.demo {
         demo_body(&l, &p, demo, false)
     } else {
         el().grow(1.0).w_full().min_h(0.0).fill(p.card_bg)

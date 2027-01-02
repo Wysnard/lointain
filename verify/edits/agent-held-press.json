@@ -28,5 +28,11 @@
   "find": "let Some(risk) = agent_risk::risk(&what.target) else {",
   "replace": "let Some(risk) = agent_risk::risk(&what.target).filter(|_| false) else {",
   "why": "nothing is held"
+ },
+ {
+  "file": "crates/app/src/agent_task.rs",
+  "find": "g.step == step && g.page == page &&",
+  "replace": "g.step == step && lointain_core::url::host(&g.page) == lointain_core::url::host(page) &&",
+  "why": "a yes to the agent's own question covers another page of the same site"
  }
 ]

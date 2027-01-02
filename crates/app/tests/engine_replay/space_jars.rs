@@ -137,7 +137,7 @@ fn a_link_preview_opens_in_its_spaces_jar() {
     settle(&mut rt);
     deliver(&mut rt, &replay, Event::LinkPreview { from: tab_page(3), url: next, private: false });
     deliver(&mut rt, &replay, Event::Loading { tab: key, loading: false, back: false, forward: false, secure: true });
-    assert_eq!(rt.state.link_preview.as_ref().map(|p| p.jar), Some(1));
+    assert_eq!(rt.state.link_preview.as_ref().map(|p| p.page.jar), Some(1));
     rt.update(|s, tx| {
         s.promote_link_preview(tx);
     });
@@ -723,7 +723,7 @@ fn quick_preview_promoted_into_space_with_different_jar_closes_preview_and_opens
 
     deliver(&mut rt, &replay, Event::OpenUrl(ext_url));
     deliver(&mut rt, &replay, Event::Loading { tab: key, loading: false, back: false, forward: false, secure: true });
-    assert_eq!(rt.state.quick_preview.as_ref().map(|q| q.jar), Some(0));
+    assert_eq!(rt.state.quick_preview.as_ref().map(|q| q.page.jar), Some(0));
 
     let work = rt.state.b.spaces[1].id;
     rt.update(move |s, _| s.switch_space(work));
@@ -1009,35 +1009,12 @@ fn rehome_pages_detaches_stale_popovers_on_visible_rehomed_tab() {
             1,
         );
         s.sync_nav_history_host();
-        s.site_info = Some(lointain::site_info::SiteInfo {
-            tab: vis,
-            origin: "https://work-vis.example".into(),
-            url: "https://work-vis.example/".into(),
-            host: "work-vis.example".into(),
-            private: false,
-            secure: true,
-            req: 1,
-            step: lointain::site_info::Step::Overview,
-            open_perm: None,
-            options: Default::default(),
-            permissions: None,
-            cookies: None,
-            storage_bytes: None,
-            clearing: false,
-            cleared: false,
-            error: None,
-            space: None,
-        });
+        s.site_info = Some(lointain::site_info::SiteInfo::demo(vis, "https://work-vis.example/"));
     });
     settle(&mut rt);
     // Set link_status right before clear_space_logins (after settle, since reconcile hides link
     // status while popovers are open) so we prove rehome_pages itself clears link_status synchronously.
-    rt.state.link_status.active = Some(lointain::link_status::ActiveStatus {
-        tab: vis,
-        raw_url: "https://old-jar-hover.example/".into(),
-        formatted: lointain_core::link_status::format_link_url("https://old-jar-hover.example/").unwrap(),
-        dodge_right: false,
-    });
+    rt.state.link_status.set_demo(vis, "https://old-jar-hover.example/", false);
     assert!(rt.state.site_info.is_some() && rt.state.zoom_popover.is_some() && rt.state.nav_history.open.is_some());
     assert!(rt.state.link_status.active.is_some());
 

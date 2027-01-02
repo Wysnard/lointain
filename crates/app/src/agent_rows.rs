@@ -22,13 +22,13 @@ use rune::Tx;
 
 use crate::state::State;
 
-/// The caller of a `folders ask`: where its answer goes, whether it is still there, and the host
-/// the agent was on when it asked (so an approval stays bound to that site even if the agent
-/// navigates before the person clicks Yes).
+/// The caller of a `folders ask`: where its answer goes, whether it is still there, and the address
+/// of the page the agent was on when it asked (so an approval stays bound to that page even if the
+/// agent navigates before the person clicks Yes).
 struct Waiting {
     reply: mpsc::Sender<IpcResponse>,
     gone: Arc<AtomicBool>,
-    host: Option<String>,
+    page: Option<String>,
 }
 
 #[derive(Default)]
@@ -376,16 +376,17 @@ pub fn ask(s: &mut State, fid: FolderId, question: &str, yes: Option<&str>, no: 
     let wait_secs = if is_task(s, fid) { agent_row::MAX_WAIT_SECS } else { wait_secs };
     let question = s.runs.scrub(question);
     let (yes, no) = (yes.map(|w| s.runs.scrub(w)), no.map(|w| s.runs.scrub(w)));
-    let host = s
+    let page = s
         .runs
         .log(fid)
         .and_then(|l| l.last)
         .and_then(|(_, tab, _)| s.b.tab(tab))
-        .and_then(|t| lointain_core::url::host(&t.url));
+        .filter(|t| url::host(&t.url).is_some())
+        .map(|t| t.url.clone());
     match s.agent_rows.desk.ask(fid, &question, yes.as_deref(), no.as_deref(), ms(clock), wait_secs.saturating_mul(1000)) {
         Ok(id) => {
             s.agent_rows.now_ms = s.agent_rows.now_ms.max(ms(clock));
-            s.agent_rows.waiting.insert(id, Waiting { reply, gone, host });
+            s.agent_rows.waiting.insert(id, Waiting { reply, gone, page });
             s.agent_rows.asked_in.insert(id, fid);
         }
         Err(AskRefused::AlreadyOpen) => {
@@ -436,7 +437,7 @@ fn hold_ours(s: &mut State, fid: FolderId, question: &str, sent: Option<&str>, c
         s.agent_rows.desk.explain(fid, id, d);
     }
     s.agent_rows.now_ms = s.agent_rows.now_ms.max(ms(clock));
-    s.agent_rows.waiting.insert(id, Waiting { reply, gone, host: None });
+    s.agent_rows.waiting.insert(id, Waiting { reply, gone, page: None });
     s.agent_rows.asked_in.insert(id, fid);
     true
 }
@@ -450,10 +451,10 @@ pub fn answer(s: &mut State, fid: FolderId, id: u64, yes: bool, clock: f64) -> b
     // A yes to a question that asks to pay, send or delete covers the press it is about.
     let covers = s.agent_rows.desk.on(fid).filter(|q| yes && !q.ours).and_then(|q| lointain_core::agent_risk::asked_for(&q.text, &q.yes));
     let told = s.agent_rows.desk.on(fid).map(|q| lointain_core::agent_risk::amounts(&format!("{} {}", q.text, q.details.as_deref().unwrap_or_default()))).unwrap_or_default();
-    let asked_host = s.agent_rows.waiting.get(&id).and_then(|w| w.host.clone());
+    let asked_on = s.agent_rows.waiting.get(&id).and_then(|w| w.page.clone());
     let Some(ending) = s.agent_rows.desk.answer(fid, id, yes, ms(clock)) else { return false };
     s.agent_rows.now_ms = ms(clock);
-    crate::agent_task::grant(s, fid, covers, told, asked_host, ms(clock));
+    crate::agent_task::grant(s, fid, covers, told, asked_on, ms(clock));
     if let Some(label) = &label {
         s.agent_rows.answered.insert(fid, (label.clone(), ms(clock)));
     }
@@ -476,6 +477,8 @@ pub fn answer_words(s: &mut State, fid: FolderId, id: u64, words: &str, clock: f
     let Some(ending) = s.agent_rows.desk.say(fid, id, ms(clock)) else { return false };
     s.agent_rows.now_ms = ms(clock);
     s.agent_rows.answered.insert(fid, (agent_row::agent_text(&words, agent_row::MAX_STEP), ms(clock)));
+    // Words are no yes, and end an older one, as the No button does.
+    crate::agent_task::grant(s, fid, None, vec![], None, ms(clock));
     tell(s, id, ending, Some(words));
     true
 }

@@ -293,17 +293,25 @@ impl PageOp {
     /// Classifies an incoming `CdpResult` on a `Click` or `Type` state machine step so the live
     /// agent policy layer can enforce origin/URL pinning and caller liveness immediately before
     /// `Input.dispatchMouseEvent` (`ClickResolve`), `Input.insertText` (`TypeFocus`), and `Enter`
-    /// (`TypeInsert { submit: true }` / `StateReadback { enter: true }`).
-    pub fn action_guard_stage(&self, cdp_id: u64) -> Option<ActionGuardStage> {
+    /// (`TypeInsert { submit: true }` / `StateReadback { enter: true }`). Text Chromium could not put in
+    /// (`ok` false) ends the command by itself, and no Enter follows.
+    pub fn action_guard_stage(&self, cdp_id: u64, ok: bool) -> Option<ActionGuardStage> {
         match self {
             PageOp::ClickResolve { cdp_id: id, .. } if *id == cdp_id => Some(ActionGuardStage::BeforeClickDispatch),
             PageOp::TypeFocus { cdp_id: id, .. } if *id == cdp_id => Some(ActionGuardStage::BeforeInsertText),
-            PageOp::TypeInsert { cdp_id: id, submit: true, .. }
-            | PageOp::StateReadback { cdp_id: id, enter: true, .. }
-                if *id == cdp_id =>
-            {
-                Some(ActionGuardStage::BeforeSubmitEnter)
-            }
+            PageOp::TypeInsert { cdp_id: id, submit: true, .. } if *id == cdp_id && ok => Some(ActionGuardStage::BeforeSubmitEnter),
+            PageOp::StateReadback { cdp_id: id, enter: true, .. } if *id == cdp_id => Some(ActionGuardStage::BeforeSubmitEnter),
+            _ => None,
+        }
+    }
+
+    /// The address the page gave with the answer that leads to a mouse event, text or Enter (empty:
+    /// it gave none). `None` when it was not asked, or when nothing follows its answer.
+    pub fn answer_address(&self, ok: bool, raw: &str) -> Option<String> {
+        let says = |v: serde_json::Value| v["page"].as_str().unwrap_or_default().to_string();
+        match self {
+            PageOp::ClickResolve { .. } | PageOp::TypeFocus { .. } => resolved_target(ok, raw).ok().filter(|v| v["done"] != true).map(says),
+            PageOp::StateReadback { enter: true, .. } => Some(extract_eval_value(ok, raw).map(says).unwrap_or_default()),
             _ => None,
         }
     }
@@ -1384,6 +1392,34 @@ mod tests {
         assert_eq!(op_long.unwrap().deadline_ms(), 40_100);
         let (op_cap, _) = PageOp::start_with_timeout(2, PageRequest::Press { key: "Enter".into() }, Some(99_000), 100, &mut next_id);
         assert_eq!(op_cap.unwrap().deadline_ms(), 60_100);
+    }
+
+    /// Only an answer that leads to a press has to say where it is from; an unreadable page says "".
+    #[test]
+    fn the_page_says_its_address_before_each_press() {
+        for script in [resolve_target_js("#q"), focus_target_js("#q", true), state_js("#q")] {
+            assert_eq!(script.matches("page: location.href").count(), 2, "found or not, the script says where it ran");
+        }
+        let mut next_id = id_gen();
+        let said = |v: serde_json::Value| eval_json(v);
+        let here = said(serde_json::json!({ "ok": true, "page": "https://a.example/" }));
+        let gone = said(serde_json::json!({ "ok": false, "error": "element not found: #q", "page": "https://a.example/" }));
+        let mut start = |req| PageOp::start(1, req, 0, &mut next_id).0.unwrap();
+        let typing = start(PageRequest::Type { target: "#q".into(), text: "a".into(), clear: true, submit: true });
+        let click = start(PageRequest::Click { target: "#q".into() });
+        for op in [&typing, &click] {
+            assert_eq!(op.answer_address(true, &here).as_deref(), Some("https://a.example/"));
+            assert_eq!(op.answer_address(true, &said(serde_json::json!({ "ok": true }))).as_deref(), Some(""));
+            assert_eq!(op.answer_address(true, &gone), None, "the command ends here");
+        }
+        assert_eq!(click.answer_address(true, &said(serde_json::json!({ "ok": true, "done": true }))), None, "already pressed");
+        let state = |enter| PageOp::StateReadback { cdp_id: 1, tab: 1, enter, data: serde_json::json!({}), deadline_ms: 1 };
+        assert_eq!(state(true).answer_address(true, &gone).as_deref(), Some("https://a.example/"));
+        assert_eq!(state(true).answer_address(false, "context destroyed").as_deref(), Some(""));
+        assert_eq!(state(false).answer_address(true, &here), None, "no Enter follows");
+        let insert = PageOp::TypeInsert { cdp_id: 1, tab: 1, target: "#q".into(), submit: true, tag: String::new(), deadline_ms: 1 };
+        assert_eq!(insert.action_guard_stage(1, true), Some(ActionGuardStage::BeforeSubmitEnter));
+        assert_eq!(insert.action_guard_stage(1, false), None, "text that did not go in ends the command by itself");
     }
 
     #[test]

@@ -180,13 +180,7 @@ fn escape_precedence_chain_unwinds_every_on_key_layer_in_exact_order() {
             source_tab: Some(tab),
             source_space: sp,
             private: false,
-            jar: 0,
-            url: "https://example.org/p".into(),
-            title: "P".into(),
-            loading: false,
-            secure: true,
-            failed: false,
-            demo: None,
+            page: Default::default(),
         });
         rt.state.renaming = Some((sp, rune::TextEdit::new("Personal")));
         // 1st Esc closes `link_preview` before `agent_pill`.
@@ -239,13 +233,7 @@ fn escape_precedence_chain_unwinds_every_on_key_layer_in_exact_order() {
         source_tab: Some(active_tab),
         source_space: active_space,
         private: false,
-        jar: 0,
-        url: "https://example.org/p".into(),
-        title: "Preview".into(),
-        loading: false,
-        secure: true,
-        failed: false,
-        demo: None,
+        page: Default::default(),
     });
     rt.state.open_tab_menu_at(active_tab, TabMenuSection::Root, [10.0, 120.0, 200.0, 28.0], format!("tab-{}", active_tab.0), true);
     rt.state.page_menu = Some(lointain::page_menu::PageMenu {
@@ -268,25 +256,7 @@ fn escape_precedence_chain_unwinds_every_on_key_layer_in_exact_order() {
     rt.state.welcome.open = true;
     rt.state.settings.recording_key = Some("bar.open".into());
     rt.state.ext_manager.recording_shortcut = Some(("ext-demo".into(), "_execute_action".into()));
-    rt.state.site_info = Some(lointain::site_info::SiteInfo {
-        tab: active_tab,
-        origin: "https://example.com".into(),
-        url: "https://example.com".into(),
-        host: "example.com".into(),
-        private: false,
-        secure: true,
-        req: 1,
-        step: lointain::site_info::Step::Overview,
-        open_perm: None,
-        options: Default::default(),
-        permissions: None,
-        cookies: None,
-        storage_bytes: None,
-        clearing: false,
-        cleared: false,
-        error: None,
-        space: None,
-    });
+    rt.state.site_info = Some(lointain::site_info::SiteInfo::demo(active_tab, "https://example.com"));
     rt.state.seed_zoom(125, true, true, true);
     rt.state.pages.set_nav(active_tab, lointain::state::Nav { back: true, ..rt.state.pages.nav(active_tab).unwrap_or_default() });
     rt.state.nav_history.open = Some(nav_history::OpenNavMenu {
