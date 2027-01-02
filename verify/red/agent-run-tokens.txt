@@ -2,23 +2,23 @@
 # command: sh verify/cargo-test.sh -q -p lointain-core --lib agent_run && sh verify/cargo-test.sh -q -p lointain-core --lib cli:: && sh verify/cargo-test.sh -q -p lointain-core --test cli_parse && sh verify/cargo-test.sh -q -p lointain --test whole_app -- cli_ipc:: && sh verify/cargo-test.sh -q -p lointain --test ui_flows -- folders:: sleeping_tabs::working_set && sh verify/cargo-test.sh -q -p lointain-core --lib agent_policy::
 # defect: crates/core/src/agent_run.rs:188 edit: a tab the person drags into the folder is reached
 # exit: 101
-# digest: 4376fb75d9ab8bfb
+# digest: bb08c833ea575582
 FAIL  agent-run-tokens. a planted defect made the check fail at crates/core/src/agent_run.rs:188: edit: a tab the person drags into the folder is reached (exit 101)
 running 13 tests
-............ 12/13
+..... 5/13
 agent_run::tests::a_tab_the_person_puts_in_the_folder_stays_theirs --- FAILED
-
+.......
 failures:
 
 ---- agent_run::tests::a_tab_the_person_puts_in_the_folder_stays_theirs stdout ----
 
-thread 'agent_run::tests::a_tab_the_person_puts_in_the_folder_stays_theirs' (61068858) panicked at crates/core/src/agent_run.rs:428:9:
+thread 'agent_run::tests::a_tab_the_person_puts_in_the_folder_stays_theirs' (64669037) panicked at crates/core/src/agent_run.rs:428:9:
 the person's tab, though in the folder
 
 
 failures:
     agent_run::tests::a_tab_the_person_puts_in_the_folder_stays_theirs
 
-test result: FAILED. 12 passed; 1 failed; 0 ignored; 0 measured; 463 filtered out; finished in 0.00s
+test result: FAILED. 12 passed; 1 failed; 0 ignored; 0 measured; 470 filtered out; finished in 0.00s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

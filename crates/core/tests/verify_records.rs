@@ -25,7 +25,7 @@ fn every_planted_defect_still_names_one_place() {
     ];
     // Wrong already when this check came in, in lists then being changed elsewhere: delete each
     // line with its repair.
-    const KNOWN: [&str; 3] = ["agent-card-stays 13:", "agent-words-kept 11:", "agent-spawn: its command"];
+    const KNOWN: [&str; 2] = ["agent-words-kept 11:", "agent-spawn: its command"];
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let ledger = std::fs::read_to_string(root.join("verify/ledger.tsv")).unwrap();
     let rows: HashMap<&str, Vec<&str>> = ledger.lines().skip(1).map(|l| l.split('\t').collect::<Vec<_>>()).map(|r| (r[0], r)).collect();

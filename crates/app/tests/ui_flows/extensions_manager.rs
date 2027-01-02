@@ -166,14 +166,16 @@ fn every_manager_address_and_button_opens_settings_extensions_never_chromium() {
     back_to_a_page(&mut rt);
 
     // A page sent to chrome://extensions gives way to Settings; its tab goes.
-    let tabs_before = rt.state.b.tabs.len();
+    rt.update(|s, _| {
+        s.open_tab("https://store.example/");
+    });
+    let page = rt.state.b.current().active.unwrap();
     rt.update(|s, tx| {
-        let page = s.b.current().active.unwrap();
         s.on_engine(Event::Url(page.into(), "chrome://extensions/".into()), tx);
     });
     rt.frame(1.0);
     in_settings(&rt, "a page that landed on chrome://extensions");
-    assert!(rt.state.b.tabs.len() <= tabs_before, "the page's tab went");
+    assert!(rt.state.b.tab(page).is_none(), "the page's tab went");
 
     // The popup's Site access goes to that extension's details in Settings.
     back_to_a_page(&mut rt);

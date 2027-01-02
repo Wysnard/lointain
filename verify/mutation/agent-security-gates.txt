@@ -1,11 +1,11 @@
 $ sh verify/cargo-test.sh -q -p lointain --features tooling --test engine_replay -- agent_pages:: page_automation::security_ page_automation::depth_agent_ page_automation::depth_mcp_
 mutate agent-security-gates
 files crates/core/src/agent_policy.rs, crates/app/src/ipc.rs, crates/core/src/agent_run.rs, crates/core/src/agent_risk.rs, crates/core/src/agent_egress.rs
-planted 56 edits from the list you wrote.
-killed    56. The check failed on a planted defect.
+planted 58 edits from the list you wrote.
+killed    58. The check failed on a planted defect.
 survived  0. The check passed with the defect in place.
 invalid   0. The edit left code that does not parse, so it was not run.
-score     56 of 56 caught of the defects that ran, 100%.
+score     58 of 58 caught of the defects that ran, 100%.
 
 What this cannot show. A survivor is a defect the check did not notice, or an edit that changes nothing a person could see (an equivalent defect). Only a reader can tell which.
 A count is about the defects planted and says nothing about the ones that were not.
@@ -13,59 +13,61 @@ Edits are single and come from a fixed list, so a defect that needs two is not m
 The automatic edits read JavaScript and TypeScript. --edits takes a list of edits for any other language.
 
 every defect
-  killed    crates/core/src/agent_policy.rs:736  edit: risky-to-harmless mutation after approval executes without failing closed. exit 101
-  killed    crates/core/src/agent_policy.rs:479  edit: G4 Type origin drift recheck across HeldEgress/Weigh/TypeFocus is bypassed. exit 101
-  killed    crates/app/src/ipc.rs:698  edit: on_session_cookies drops HttpOnly cookie probe results. exit 101
-  killed    crates/app/src/ipc.rs:978  edit: snapshot returned URL fails to taint EgressGuard on mid-read navigation. exit 101
-  killed    crates/app/src/ipc.rs:1634  edit: agent Type bypasses cross-origin egress check before weighing/typing. exit 101
-  killed    crates/app/src/ipc.rs:1378  edit: caller disconnect fails to cancel HeldEgress and release Asked. exit 101
-  killed    crates/app/src/ipc.rs:1378  edit: G5 caller disconnect during ActiveOp::Weigh is ignored in tick_ops. exit 101
-  killed    crates/app/src/ipc.rs:1529  edit: G3 ipc.rs skips check_task_allowed and permits raw Press on bar tasks. exit 101
-  killed    crates/app/src/ipc.rs:970  edit: G2 mid-read navigation during Eval/Text fails to re-taint EgressGuard on completion. exit 101
-  killed    crates/app/src/ipc.rs:1439  edit: a link yes is left in the run's guard, where another click can spend it. exit 101
-  killed    crates/core/src/agent_policy.rs:316  edit: G1 resolve_agent_url bypasses forbidden-scheme rejection before url::interpret. exit 101
-  killed    crates/core/src/agent_policy.rs:324  edit: an agent address that is no web page (a bare path) passes the may_visit allowlist. exit 101
+  killed    crates/core/src/agent_policy.rs:712  edit: risky-to-harmless mutation after approval executes without failing closed. exit 101
+  killed    crates/core/src/agent_policy.rs:455  edit: G4 Type origin drift recheck across HeldEgress/Weigh/TypeFocus is bypassed. exit 101
+  killed    crates/app/src/ipc.rs:696  edit: on_session_cookies drops HttpOnly cookie probe results. exit 101
+  killed    crates/app/src/ipc.rs:968  edit: snapshot returned URL fails to taint EgressGuard on mid-read navigation. exit 101
+  killed    crates/app/src/ipc.rs:1493  edit: agent Type bypasses cross-origin egress check before weighing/typing. exit 101
+  killed    crates/app/src/ipc.rs:1339  edit: caller disconnect fails to cancel HeldEgress and release Asked. exit 101
+  killed    crates/app/src/ipc.rs:1339  edit: G5 caller disconnect during ActiveOp::Weigh is ignored in tick_ops. exit 101
+  killed    crates/app/src/ipc.rs:1392  edit: G3 ipc.rs skips check_task_allowed and permits raw Press on bar tasks. exit 101
+  killed    crates/app/src/ipc.rs:960  edit: G2 mid-read navigation during Eval/Text fails to re-taint EgressGuard on completion. exit 101
+  killed    crates/app/src/ipc.rs:1285  edit: a link yes is left in the run's guard, where another click can spend it. exit 101
+  killed    crates/core/src/agent_policy.rs:293  edit: G1 resolve_agent_url bypasses forbidden-scheme rejection before url::interpret. exit 101
+  killed    crates/core/src/agent_policy.rs:301  edit: an agent address that is no web page (a bare path) passes the may_visit allowlist. exit 101
   killed    crates/core/src/agent_run.rs:176  edit: agent token reaches folder inside a Private space. exit 101
   killed    crates/core/src/agent_risk.rs:308  edit: Type submit in a message box bypasses risk hold. exit 101
   killed    crates/core/src/agent_egress.rs:127  edit: mid-run HttpOnly cookie discovery fails to invalidate prior egress confirmations. exit 101
-  killed    crates/app/src/ipc.rs:1480  edit: the link yes is lost at the risk question, so a risky link asks for ever. exit 101
-  killed    crates/app/src/ipc.rs:976  edit: a finished snapshot no longer probes again on the same origin, missing a sign-in during the read. exit 101
-  killed    crates/core/src/agent_policy.rs:524  edit: a link yes survives a newly sensitive read. exit 101
-  killed    crates/core/src/agent_policy.rs:204  edit: a bar task runs its own script past every gate. exit 101
-  killed    crates/app/src/ipc.rs:968  edit: a click, typing or wait answer is not counted as a read. exit 101
-  killed    crates/app/src/ipc.rs:895  edit: a press allowed by a yes serves no run, so its answer is not a read. exit 101
-  killed    crates/app/src/ipc.rs:1627  edit: typing is sent to a page on its way to another origin. exit 101
-  killed    crates/app/src/ipc.rs:1660  edit: a click is weighed on a page on its way to another origin. exit 101
-  killed    crates/app/src/ipc.rs:1067  edit: the mouse, text and Enter checkpoints ignore a navigation under way. exit 101
-  killed    crates/app/src/ipc.rs:1265  edit: the weigh ignores a navigation under way. exit 101
-  killed    crates/core/src/agent_policy.rs:492  edit: the second question no longer says which site the tab left. exit 101
-  killed    crates/app/src/ipc.rs:733  edit: a click answered by the weighing without being carried out is not a read. exit 101
-  killed    crates/app/src/ipc.rs:1274  edit: a click that finds nothing tells the agent so without counting as a read. exit 101
-  killed    crates/app/src/ipc.rs:1093  edit: a press refused after the page moved does not count the page the element was found on. exit 101
-  killed    crates/app/src/ipc.rs:1095  edit: a press refused after the page moved does not count the page the tab shows now. exit 101
-  killed    crates/app/src/ipc.rs:1073  edit: an address changed on focus is missed: Chromium reports it after the page's answer. exit 101
-  killed    crates/app/src/ipc.rs:1536  edit: two commands act on one page at once: the second moves the focus before the first one's Enter. exit 101
-  killed    crates/app/src/ipc.rs:779  edit: a tab stays taken by a command that is out of time or whose caller left. exit 101
-  killed    crates/app/src/ipc.rs:1357  edit: a goto whose caller left keeps the tab until it times out. exit 101
-  killed    crates/app/src/ipc.rs:1128  edit: a press waits for an answer, or a yes, on a page that crashed. exit 101
-  killed    crates/app/src/ipc.rs:1077  edit: the agent is told a click was not made when the page had made it. exit 101
-  killed    crates/app/src/ipc.rs:778  edit: an approved typing gets the time limit of the command that came after it. exit 101
-  killed    crates/app/src/ipc.rs:1303  edit: an approved message may go to any page of the site. exit 101
-  killed    crates/app/src/ipc.rs:1303  edit: an approved message is held to the page the command came in on, not the one the person was shown. exit 101
-  killed    crates/app/src/ipc.rs:1020  edit: a weighed press clicks or empties a field inside another page. exit 101
+  killed    crates/app/src/ipc.rs:1357  edit: the link yes is lost at the risk question, so a risky link asks for ever. exit 101
+  killed    crates/app/src/ipc.rs:966  edit: a finished snapshot no longer probes again on the same origin, missing a sign-in during the read. exit 101
+  killed    crates/core/src/agent_policy.rs:500  edit: a link yes survives a newly sensitive read. exit 101
+  killed    crates/core/src/agent_policy.rs:181  edit: a bar task runs its own script past every gate. exit 101
+  killed    crates/app/src/ipc.rs:958  edit: a click, typing or wait answer is not counted as a read. exit 101
+  killed    crates/app/src/ipc.rs:885  edit: a press allowed by a yes serves no run, so its answer is not a read. exit 101
+  killed    crates/app/src/ipc.rs:1488  edit: typing is sent to a page on its way to another origin. exit 101
+  killed    crates/app/src/ipc.rs:1512  edit: a click is weighed on a page on its way to another origin. exit 101
+  killed    crates/app/src/ipc.rs:1057  edit: the mouse, text and Enter checkpoints ignore a navigation under way. exit 101
+  killed    crates/app/src/ipc.rs:1188  edit: the weigh ignores a navigation under way. exit 101
+  killed    crates/core/src/agent_policy.rs:468  edit: the second question no longer says which site the tab left. exit 101
+  killed    crates/app/src/ipc.rs:731  edit: a click answered by the weighing without being carried out is not a read. exit 101
+  killed    crates/app/src/ipc.rs:1197  edit: a click that finds nothing tells the agent so without counting as a read. exit 101
+  killed    crates/app/src/ipc.rs:1083  edit: a press refused after the page moved does not count the page the element was found on. exit 101
+  killed    crates/app/src/ipc.rs:1089  edit: a press refused after the page moved does not count the page the tab shows now. exit 101
+  killed    crates/app/src/ipc.rs:1063  edit: an address changed on focus is missed: Chromium reports it after the page's answer. exit 101
+  killed    crates/app/src/ipc.rs:1399  edit: two commands act on one page at once: the second moves the focus before the first one's Enter. exit 101
+  killed    crates/app/src/ipc.rs:777  edit: a tab stays taken by a command that is out of time or whose caller left. exit 101
+  killed    crates/app/src/ipc.rs:1321  edit: a goto whose caller left keeps the tab until it times out. exit 101
+  killed    crates/app/src/ipc.rs:1117  edit: a press waits for an answer, or a yes, on a page that crashed. exit 101
+  killed    crates/app/src/ipc.rs:1067  edit: the agent is told a click was not made when the page had made it. exit 101
+  killed    crates/app/src/ipc.rs:776  edit: an approved typing gets the time limit of the command that came after it. exit 101
+  killed    crates/app/src/ipc.rs:1214  edit: an approved message may go to any page of the site. exit 101
+  killed    crates/app/src/ipc.rs:1214  edit: an approved message is held to the page the command came in on, not the one the person was shown. exit 101
+  killed    crates/app/src/ipc.rs:1010  edit: a weighed press clicks or empties a field inside another page. exit 101
   killed    crates/app/src/ipc.rs:794  edit: "stop" typed after a yes does not stop a press being weighed. exit 101
-  killed    crates/app/src/ipc.rs:825  edit: "stop" stops only a yes to the press, not one to where its words or link go. exit 101
-  killed    crates/app/src/ipc.rs:825  edit: words added while the agent works stop a press nobody was asked about. exit 101
-  killed    crates/app/src/ipc.rs:798  edit: a yes to a link outlives words typed while the press is asked about. exit 101
-  killed    crates/app/src/ipc.rs:835  edit: a yes and "stop" in one frame: the press is made. exit 101
-  killed    crates/app/src/ipc.rs:853  edit: the agent is told to follow words it is not given. exit 101
-  killed    crates/app/src/ipc.rs:1440  edit: "stop" does not stop a link the person let out. exit 101
-  killed    crates/app/src/ipc.rs:1443  edit: "stop" does not stop a message the person let out to another site. exit 101
-  killed    crates/app/src/ipc.rs:793  edit: words typed as the agent hangs up are lost. exit 101
-  killed    crates/app/src/ipc.rs:802  edit: a yes to where the words go outlives words typed while the press is asked about. exit 101
-  killed    crates/app/src/ipc.rs:794  edit: words to one agent stop another's press as it is weighed. exit 101
-  killed    crates/app/src/ipc.rs:824  edit: words to one agent stop another's press under way. exit 101
-  killed    crates/app/src/ipc.rs:798  edit: words to one agent end a yes given to another's press. exit 101
-  killed    crates/app/src/ipc.rs:814  edit: words to one agent end a yes to what another's sends. exit 101
-  killed    crates/app/src/ipc.rs:794  edit: a press stopped by words does not count as a read. exit 101
-  killed    crates/app/src/ipc.rs:1596  edit: goto takes an agent to any address. exit 101
+  killed    crates/app/src/ipc.rs:812  edit: "stop" stops only a yes to the press, not one to where its words or link go. exit 101
+  killed    crates/app/src/ipc.rs:812  edit: words added while the agent works stop a press nobody was asked about. exit 101
+  killed    crates/app/src/ipc.rs:801  edit: a yes to a link outlives words typed while the press is asked about. exit 101
+  killed    crates/app/src/ipc.rs:822  edit: a yes and "stop" in one frame: the press is made. exit 101
+  killed    crates/app/src/ipc.rs:843  edit: the agent is told to follow words it is not given. exit 101
+  killed    crates/app/src/ipc.rs:1249  edit: "stop" does not stop a link the person let out. exit 101
+  killed    crates/app/src/ipc.rs:1249  edit: "stop" does not stop a message the person let out to another site. exit 101
+  killed    crates/app/src/ipc.rs:791  edit: words typed as the agent hangs up are lost. exit 101
+  killed    crates/app/src/ipc.rs:797  edit: a yes to where the words go outlives words typed while the press is asked about. exit 101
+  killed    crates/app/src/ipc.rs:792  edit: words to one agent stop another's press as it is weighed. exit 101
+  killed    crates/app/src/ipc.rs:811  edit: words to one agent stop another's press under way. exit 101
+  killed    crates/app/src/ipc.rs:792  edit: words to one agent end a yes given to another's press. exit 101
+  killed    crates/app/src/ipc.rs:792  edit: words to one agent end a yes to what another's sends. exit 101
+  killed    crates/app/src/ipc.rs:805  edit: a press stopped by words does not count as a read. exit 101
+  killed    crates/app/src/ipc.rs:1458  edit: goto takes an agent to any address. exit 101
+  killed    crates/app/src/ipc.rs:604  edit: a link the person did not let out does not count as a read. exit 101
+  killed    crates/app/src/ipc.rs:1256  edit: text let out to one site is typed into another the tab went to meanwhile. exit 101

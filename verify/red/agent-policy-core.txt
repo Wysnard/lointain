@@ -1,21 +1,21 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain-core --lib agent_policy::
-# defect: crates/core/src/agent_policy.rs:133 edit: allows_envelope admits non-AsAgent IPC requests in release builds
+# defect: crates/core/src/agent_policy.rs:111 edit: allows_envelope admits non-AsAgent IPC requests in release builds
 # exit: 101
-# digest: 3dbd1ac6252dca42
-FAIL  agent-policy-core. a planted defect made the check fail at crates/core/src/agent_policy.rs:133: edit: allows_envelope admits non-AsAgent IPC requests in release builds (exit 101)
+# digest: 1a20bc32647c4a34
+FAIL  agent-policy-core. a planted defect made the check fail at crates/core/src/agent_policy.rs:111: edit: allows_envelope admits non-AsAgent IPC requests in release builds (exit 101)
 warning: unused variable: `req`
-   --> crates/core/src/agent_policy.rs:132:24
+   --> crates/core/src/agent_policy.rs:110:24
     |
-132 | pub fn allows_envelope(req: &IpcRequest, dev: bool) -> bool {
+110 | pub fn allows_envelope(req: &IpcRequest, dev: bool) -> bool {
     |                        ^^^ help: if this is intentional, prefix it with an underscore: `_req`
     |
     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
 
 warning: unused variable: `dev`
-   --> crates/core/src/agent_policy.rs:132:42
+   --> crates/core/src/agent_policy.rs:110:42
     |
-132 | pub fn allows_envelope(req: &IpcRequest, dev: bool) -> bool {
+110 | pub fn allows_envelope(req: &IpcRequest, dev: bool) -> bool {
     |                                          ^^^ help: if this is intentional, prefix it with an underscore: `_dev`
 
 
@@ -27,7 +27,7 @@ failures:
 
 ---- agent_policy::tests::stage1_envelope_unwrap_shape_before_token_and_boundaries stdout ----
 
-thread 'agent_policy::tests::stage1_envelope_unwrap_shape_before_token_and_boundaries' (61124909) panicked at crates/core/src/agent_policy.rs:798:9:
+thread 'agent_policy::tests::stage1_envelope_unwrap_shape_before_token_and_boundaries' (64728972) panicked at crates/core/src/agent_policy.rs:774:9:
 assertion failed: !allows_envelope(&IpcRequest::Status, false)
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -35,6 +35,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     agent_policy::tests::stage1_envelope_unwrap_shape_before_token_and_boundaries
 
-test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 469 filtered out; finished in 0.00s
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 476 filtered out; finished in 0.02s
 
 error: test failed, to rerun pass `-p lointain-core --lib`

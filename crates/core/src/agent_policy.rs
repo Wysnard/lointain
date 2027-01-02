@@ -1,29 +1,16 @@
-//! Consolidated, pure browser-agent security and validation policy.
+//! What a browser agent may do: every check `crates/app/src/ipc.rs` makes before it acts, with no
+//! Rune, no Chromium and no clock, so that each can be tested here. In this order:
 //!
-//! Single auditable decision layer for every browser-agent IPC request (zero Rune, zero Chromium,
-//! zero wall-clock I/O). `crates/app/src/ipc.rs` delegates all policy checks here and only applies
-//! the resulting state/engine effects:
-//!
-//! 1. **Stage 1 — Outer & Inner Authorization**: release-mode envelope check (`allows_envelope`),
-//!    single-layer `WithTimeout` unwrapping (`unwrap_agent_request`), shape-before-token reach
-//!    checking (`request_shape_tab`, `authorize`), `MAX_RUN_TABS` enforcement (`check_tab_limit`),
-//!    and bar-task `Press` and `Eval` refusal (`check_task_allowed`, closing G3).
-//! 2. **Stage 2 — Scheme-Safe URL Resolution (G1)**: rejects explicit dangerous/non-web schemes
-//!    (including WHATWG control/whitespace obfuscation and arbitrary non-`http(s)` `scheme://`)
-//!    *before* `url::interpret` (`has_forbidden_agent_scheme`, `resolve_agent_url`), while
-//!    preserving `hotel.example`, `localhost:3000`, `example.com:8080`, `site:example.com halls`,
-//!    and `about:blank`.
-//! 3. **Stage 3 — Unified Read Classification & Tab Redaction (G2)**: every `Verb::Read` command
-//!    (`Text`, `Snapshot`, `Screenshot`) taints `EgressGuard` (`is_agent_read`); a `Click`, `Type` or
-//!    `Wait`, whose answer carries the page's words, taints it once answered
-//!    (`answer_carries_page_words`); and unread pre-existing tabs are redacted to origin in
-//!    `folders tabs` (`redact_unread_tab_url`).
-//! 4. **Stage 4 — Outbound Action Gate, Origin Pinning & Weigh Revalidation (G4, G5)**: pins the
-//!    expected origin across `HeldEgress`, `Weigh`, `TypeFocus`, `TypeInsert`, and `StateReadback`
-//!    (`TypeOriginPin`, `check_type_origin_drift`), checks caller disconnect on `Weigh` (`decide_weigh`),
-//!    and preserves every existing `Held` revalidation invariant (target identity, URL, amounts,
-//!    risky-to-harmless fail-closed, `Type { submit: true }` double gate). A yes to a cross-origin
-//!    link belongs to the click that asked for it (`LinkApproval`).
+//! 1. Who asks, and for what ([`authorize`]): the shape of the request before its token, so a refusal
+//!    never says whether a token exists. Then what a bar task may not do at all
+//!    ([`check_task_allowed`]), and whose turn it is in the tab ([`waits_its_turn`]).
+//! 2. Where it may go ([`resolve_agent_url`]): a dangerous scheme is refused before `url::interpret`,
+//!    which would make a search of it.
+//! 3. What it has read ([`is_agent_read`], [`answer_carries_page_words`]): that decides what it is
+//!    asked about before it sends anything elsewhere. Tabs it has not read are named by their origin
+//!    ([`redact_unread_tab_url`]).
+//! 4. What a press is ([`decide_weigh`]) and, right before each of its steps, whether the page is still
+//!    the one it was weighed on ([`check_action_guard`], [`check_answer_address`]).
 //!
 //! ## Honest limits
 //! - **In-page JS timing & `CLICK_JS` synthetic fallback**: `CLICK_JS` runs before mouse-event
@@ -44,7 +31,7 @@
 //!   be on its way to another origin (`is_leaving`), but a navigation a page starts is known only
 //!   once Chromium reports it, and what was sent just before lands where it lands.
 //! - **Unread pre-existing tab titles**: `folders tabs` redacts unread pre-existing tab URLs to
-//!   their origin (M4) while intentionally keeping tab titles so an agent can identify which tab
+//!   their origin while intentionally keeping tab titles so an agent can identify which tab
 //!   the person asked about before reading it. A `Goto` also answers with the title it reached,
 //!   and neither counts as a read.
 
@@ -57,30 +44,22 @@ use crate::model::{Browser, FolderId, TabId};
 use crate::page_op::{ActionGuardStage, PAGE_ELSEWHERE, PageRequest};
 use crate::url::{self, Typed};
 
-/// Error returned when a bar task attempts a raw IPC `Press` (closing G3; matches MCP, which
-/// exposes no `press` tool because `Press` has no target selector and can submit forms or
-/// exfiltrate data one keystroke at a time).
+/// To a bar task's raw key press: it has no target to weigh, and can submit a form or send data out
+/// one key at a time. `lointain mcp` has no such tool either.
 pub const AGENT_PRESS_REFUSED: &str = "raw key presses are not permitted for browser tasks: use `click` or `type` instead";
 
-/// Error returned when a bar task asks to run its own script (`Eval`): one script can read a page and
+/// To a bar task's own script: one script can read a page and
 /// send it, or press anything, inside the one call, past every gate below. `lointain mcp` has no such
 /// tool.
 pub const AGENT_EVAL_REFUSED: &str = "running scripts is not permitted for browser tasks: read the page, click or type instead";
 
-/// Error returned when a tab navigates to another origin mid-flight during `Click` before mouse
-/// events are dispatched.
 pub const CLICK_ORIGIN_MOVED: &str = "not clicked: the page moved to another origin; read the page again before trying again";
 
-/// Error returned when a tab navigates to another URL on the same origin mid-flight during `Click`
-/// before mouse events are dispatched (matching `HeldPress`'s exact-URL guarantee).
 pub const CLICK_URL_MOVED: &str = "not clicked: the page's address changed, is changing, or could not be checked; read the page again before trying again";
 
-/// Error returned when a tab navigates to another origin mid-flight during `Type` before
-/// `Input.insertText` is sent (closing G4).
 pub const TYPE_ORIGIN_MOVED: &str = "not typed: the page moved to another origin; read the page again before trying again";
 
-/// Error returned when a tab navigates to another origin *after* `Input.insertText` was already
-/// sent, stopping `Enter` submission without misleading the agent into typing a second time.
+/// The text is in already: said so, or the agent types it a second time.
 pub const TYPE_SUBMIT_ORIGIN_MOVED: &str = "typed, but not submitted: the page moved to another origin; read the page again before trying again";
 
 /// The page is no longer the one the person said yes to, on the same site, before the text went in
@@ -94,10 +73,9 @@ pub const CLICK_PAGE_LEAVING: &str = "not clicked: the tab is still on its way t
 pub const TYPE_PAGE_LEAVING: &str = "not typed: the tab is still on its way to another page: wait for it, or open an address in this tab";
 pub const TYPE_SUBMIT_PAGE_LEAVING: &str = "typed, but not submitted: the tab is still on its way to another page: wait for it, or open an address in this tab";
 
-/// Error returned when a held risky target mutates into a non-risky element while awaiting approval.
 pub const ELEMENT_CHANGED_HARMLESS: &str = "not pressed: the element changed while the person was being asked; read the page again";
 
-/// Schemes without `://` that an agent must never navigate to or turn into a search query (G1).
+/// Schemes without `://` that an agent must never navigate to or turn into a search query.
 /// `about:` is handled separately so exact `about:blank` remains allowed; `intent://` and other
 /// authority schemes are rejected generically by `has_authority_slashes`. Note: `javascript:` and
 /// `data:` fail closed even with a space after `:` because Chromium executes `javascript: alert(1)`.
@@ -124,7 +102,7 @@ const FORBIDDEN_NON_AUTHORITY_SCHEMES: &[&str] = &[
     "magnet",
 ];
 
-// ---- Stage 1: Outer & Inner Authorization ---------------------------------------------------
+// ---- 1. Who asks, and for what ---------------------------------------------------------------
 
 /// Whether the live IPC socket accepts `req` in a `dev` or release (`!dev`) build.
 /// Released builds admit only `AsAgent` envelopes; inner shape and token scope are then enforced
@@ -196,8 +174,7 @@ pub fn authorize(runs: &Runs, browser: &Browser, token: &str, req: &IpcRequest) 
     Ok(AuthorizedAgent { fid, tab })
 }
 
-/// Pre-execution policy gate for bar tasks (`is_task`): refuses raw IPC `Press` (closing G3) and
-/// `Eval` before any run-log update, download blocking, or CDP emission.
+/// What a bar task (`is_task`) may not do at all: asked before anything is logged, blocked or sent.
 pub fn check_task_allowed(req: &IpcRequest, is_task: bool) -> Result<(), &'static str> {
     match req {
         IpcRequest::Press { .. } if is_task => Err(AGENT_PRESS_REFUSED),
@@ -255,7 +232,7 @@ pub fn verb_of(req: &IpcRequest) -> Option<Verb> {
     })
 }
 
-// ---- Stage 2: Scheme-Safe URL Resolution (G1) -----------------------------------------------
+// ---- 2. Where it may go ----------------------------------------------------------------------
 
 fn is_rfc3986_scheme(s: &str) -> bool {
     let bytes = s.as_bytes();
@@ -309,7 +286,7 @@ pub fn has_forbidden_agent_scheme(raw: &str) -> bool {
 }
 
 /// Resolves a URL supplied by an agent (`FolderCmd::Open`), enforcing scheme safety *before*
-/// `url::interpret` and [`agent_run::may_visit`] after (closing G1) while keeping exact resolved
+/// `url::interpret` and [`agent_run::may_visit`] after, while keeping exact resolved
 /// spelling (e.g. `hotel.example` -> `https://hotel.example`).
 pub fn resolve_agent_url(raw: &str, search_template: &str) -> Result<String, &'static str> {
     let trimmed = raw.trim();
@@ -338,18 +315,17 @@ pub fn resolve_agent_url_normalized(raw: &str, search_template: &str) -> Result<
     Ok(nav_url)
 }
 
-// ---- Stage 3: Unified Read Classification & Tab Redaction (G2) ------------------------------
+// ---- 3. What it has read ---------------------------------------------------------------------
 
 /// True for every agent page-read operation that exposes page content to the agent and must taint
 /// [`EgressGuard`] (and probe `HttpOnly` cookies): `Text`, `Snapshot`, `Screenshot`, and raw IPC
-/// `Eval` (closing G2 — the commands [`verb_of`] calls a read, and [`is_page_request_read`]). A bar
-/// task's `Eval` is refused before it gets here ([`check_task_allowed`]).
+/// `Eval`: the commands [`verb_of`] calls a read, and [`is_page_request_read`]. A bar task's `Eval` is
+/// refused before it gets here ([`check_task_allowed`]).
 pub fn is_agent_read(req: &IpcRequest) -> bool {
     verb_of(req) == Some(Verb::Read)
 }
 
-/// Same read classification as [`is_agent_read`] for lowered [`PageRequest`] values (single source
-/// of truth so `ipc.rs` never keeps a separate hand-written list).
+/// [`is_agent_read`] of a [`PageRequest`].
 pub fn is_page_request_read(req: &PageRequest) -> bool {
     matches!(
         req,
@@ -386,7 +362,7 @@ pub fn should_retaint_on_read_complete(dispatch_origin: Option<&str>, current_ur
 }
 
 /// For bar tasks, redacts path/query/fragment from the person's unread pre-existing tabs in
-/// `folders tabs` so tokens or sensitive URLs never leak before the tab is read (M4).
+/// `folders tabs` so tokens or sensitive URLs never leak before the tab is read.
 /// Returns `Some(redacted_origin)` when `raw_url` should be replaced, or `None` to leave as-is.
 pub fn redact_unread_tab_url(is_task: bool, is_own_tab: bool, egress: Option<&EgressGuard>, raw_url: &str) -> Option<String> {
     if !is_task || is_own_tab {
@@ -397,7 +373,7 @@ pub fn redact_unread_tab_url(is_task: bool, is_own_tab: bool, egress: Option<&Eg
     (!already_read).then_some(origin)
 }
 
-// ---- Stage 4: Outbound Gate, Origin Pinning & Weigh Revalidation (G4, G5) -------------------
+// ---- 4. What it may press --------------------------------------------------------------------
 
 /// The press the person was asked about: a yes covers this button on this page URL at the amounts
 /// shown, and no other.
@@ -409,7 +385,7 @@ pub struct HeldPress {
 
 /// Origin and exact URL pinned at the moment a bar-task `Type` or `Click` passed or received
 /// approval. Carried across `HeldEgress`, `Weigh`, `ClickResolve`, `TypeFocus`, `TypeInsert`, and
-/// `StateReadback` (closing G4 and post-weigh `Click` drift).
+/// `StateReadback`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TypeOriginPin {
     pub expected_origin: Option<String>,
@@ -468,7 +444,7 @@ pub fn check_type_egress(egress: Option<&EgressGuard>, page_url: &str, text: &st
     egress.and_then(|g| g.check(&EgressAction::Type { page_url: page_url.to_string(), text: text.to_string() }))
 }
 
-/// Rechecks `pin` against `current_url` for a bar-task `Type` op (closing G4).
+/// Rechecks `pin` against `current_url` for a bar task's typing.
 pub fn check_type_origin_drift(
     pin: &TypeOriginPin,
     current_url: &str,
@@ -644,7 +620,7 @@ pub fn check_answer_address(stage: ActionGuardStage, pin: &TypeOriginPin, says: 
 /// Pure decision produced by [`decide_weigh`] for an agent `Click` or `Type { submit: true }`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum WeighDecision {
-    /// Caller disconnected while weighing (closing G5): drop silently with 0 action CDP.
+    /// Caller disconnected while weighing: drop silently with 0 action CDP.
     Cancelled,
     /// Fail closed with `String` error and 0 action CDP.
     FailClosed(String),
@@ -660,8 +636,8 @@ pub enum WeighDecision {
 /// Pure post-weigh policy evaluation for `Click` and `Type { submit: true }`.
 ///
 /// Enforces in order:
-/// 1. Caller disconnect check (G5), then a tab on its way to another page.
-/// 2. Mid-weigh `Type` origin drift check (G4).
+/// 1. Caller disconnect check, then a tab on its way to another page.
+/// 2. Mid-weigh `Type` origin drift check.
 /// 3. Strict `Target` JSON parsing (fail-closed on CDP error, missing element, or schema mismatch).
 /// 4. Cross-origin `LinkClick` egress check. A click with a [`LinkApproval`] passes its guard as
 ///    [`LinkApproval::seen_by`], so a risky link is approved in two questions and no loop.
@@ -687,7 +663,7 @@ pub fn decide_weigh(
         return WeighDecision::FailClosed(why.to_string());
     }
 
-    // G4: Recheck origin pinning for `Type` before trusting the weighed target or proceeding.
+    // Recheck origin pinning for `Type` before trusting the weighed target or proceeding.
     if let Some((pin, text)) = type_context {
         match check_type_origin_drift(pin, &current_url, text, egress) {
             OriginDrift::Unchanged => {}
@@ -869,7 +845,7 @@ mod tests {
         runs.bind_space(pfid, priv_sp);
         assert_eq!(authorize(&runs, &b, &ptok, &IpcRequest::Folder { cmd: FolderCmd::Tabs }), Err(agent_run::REFUSED));
 
-        // G3: bar task refuses raw Press; non-task CLI run permits it.
+        // A bar task refuses raw Press; non-task CLI run permits it.
         let press = IpcRequest::Press { tab: Some(tab.0), key: "Enter".into() };
         assert_eq!(check_task_allowed(&press, true), Err(AGENT_PRESS_REFUSED));
         assert_eq!(check_task_allowed(&press, false), Ok(()));
@@ -936,7 +912,7 @@ mod tests {
             assert_eq!(has_forbidden_agent_scheme(blocked), !blocked.starts_with('/'), "{blocked:?}");
         }
 
-        // G1 preservation controls: bare hosts, host:port, IPv6, search operators, web URLs, about:blank.
+        // What must go on working: bare hosts, host:port, IPv6, search operators, web URLs, about:blank.
         assert_eq!(resolve_agent_url("hotel.example", search).as_deref(), Ok("https://hotel.example"));
         for (input, expected) in [
             ("hotel.example", "https://hotel.example/"),
@@ -1074,7 +1050,7 @@ mod tests {
         let weighed_leaving = decide_weigh(false, Ok(strict_btn("Next")), "https://evil.test/form".into(), away, None, None, None, |_, _, _| false);
         assert_eq!(weighed_leaving, WeighDecision::FailClosed(CLICK_PAGE_LEAVING.to_string()));
 
-        // G5: caller disconnected during weigh -> Cancelled even for harmless or previously-approved target!
+        // Caller disconnected during weigh -> Cancelled even for harmless or previously-approved target!
         let decision = decide_weigh(
             true,
             Ok(strict_btn("Next")),
@@ -1087,7 +1063,7 @@ mod tests {
         );
         assert_eq!(decision, WeighDecision::Cancelled);
 
-        // G4 inside decide_weigh: mid-weigh origin drift on Type re-holds when tainted.
+        // Mid-weigh origin drift on Type re-holds when tainted.
         let drift_dec = decide_weigh(
             false,
             Ok(strict_btn("Search")),
