@@ -10764,3 +10764,8 @@ ts	id	event	commit	hash	note	result
 2027-01-02T01:51:12Z	ui-idle-no-work	run	1a4cf053	449aa03f0c2a30b0	exit 0, 3.3 s	holds
 2027-01-02T01:51:16Z	ui-idle-no-work	sync	1a4cf053	449aa03f0c2a30b0	Merged the approved-message fix and main (page keys, #293). Read both sides, what this row promises holds with both	holds
 2027-01-02T01:51:16Z	ui-idle-no-work	run	1a4cf053	449aa03f0c2a30b0	exit 0, 1.1 s	holds
+2027-01-02T01:57:55Z	agent-security-gates	mutate	0fa66ad4	d6b3d1fcb8665a2f	killed 56, survived 0, invalid 0. 56 planted. Report in verify/mutation/agent-security-gates.txt	killed 56 of 56
+2027-01-02T01:59:00Z	agent-held-press	mutate	0fa66ad4	5f6306433f1876f5	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/agent-held-press.txt	killed 8 of 8
+2027-01-02T02:04:04Z	agent-run-tokens	mutate	0fa66ad4	a9a3edd06c1470e6	killed 26, survived 0, invalid 0. 26 planted. Report in verify/mutation/agent-run-tokens.txt	killed 26 of 26
+2027-01-02T02:06:21Z	agent-policy-core	mutate	0fa66ad4	7aa4cfda5b935ce7	killed 40, survived 0, invalid 0. 40 planted. Report in verify/mutation/agent-policy-core.txt	killed 40 of 40
+2027-01-02T02:07:36Z	page-op-state-machine	mutate	0fa66ad4	aa2f847107eecf8d	killed 26, survived 0, invalid 0. 26 planted. Report in verify/mutation/page-op-state-machine.txt	killed 26 of 26

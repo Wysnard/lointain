@@ -18,6 +18,6 @@ every defect
   killed    crates/app/src/ipc.rs:1478  edit: a no presses it. exit 101
   killed    crates/app/src/ipc.rs:608  edit: the question outlives its press. exit 101
   killed    crates/core/src/agent_policy.rs:735  edit: nothing is held. exit 101
-  killed    crates/app/src/agent_task.rs:333  edit: a yes to the agent's own question covers another page of the same site. exit 101
-  killed    crates/app/src/agent_task.rs:296  edit: a yes outlives "stop, do not send it" typed after it. exit 101
+  killed    crates/app/src/agent_task.rs:331  edit: a yes to the agent's own question covers another page of the same site. exit 101
+  killed    crates/app/src/agent_task.rs:294  edit: a yes outlives "stop, do not send it" typed after it. exit 101
   killed    crates/app/src/ipc.rs:1304  edit: "stop" does not stop a press the agent's own question covers. exit 101

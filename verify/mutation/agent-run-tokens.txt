@@ -28,8 +28,8 @@ every defect
   killed    crates/core/src/agent_policy.rs:324  edit: folders open takes an agent to any address. exit 101
   killed    crates/app/src/ipc.rs:92  edit: every run gets the same token. exit 101
   killed    crates/app/src/ipc.rs:2224  edit: an agent run starts in private browsing. exit 101
-  killed    crates/app/src/state/events.rs:309  edit: a tab the agent's page opened is out of its reach. exit 101
-  killed    crates/app/src/state/events.rs:297  edit: what the person opens from the agent's page goes to the agent. exit 101
+  killed    crates/app/src/state/events.rs:302  edit: a tab the agent's page opened is out of its reach. exit 101
+  killed    crates/app/src/state/events.rs:290  edit: what the person opens from the agent's page goes to the agent. exit 101
   killed    crates/app/src/sleep.rs:577  edit: the awake limit puts a running agent's tab to sleep. exit 101
   killed    crates/app/src/sleep.rs:297  edit: the timer puts a running agent's tab to sleep. exit 101
   killed    crates/core/src/model/archive.rs:605  edit: a run comes back from the shelf still going. exit 101
