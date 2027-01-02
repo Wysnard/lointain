@@ -2,14 +2,14 @@
 # command: node verify/docs-sticky-header-check.mjs
 # defect: crates/docs/index.html:33 edit: static #top is hidden (display: none)
 # exit: 1
-# digest: 92ee29ae27fb0672
+# digest: c94f980f6d13f43e
 FAIL  docs-sticky-header. a planted defect made the check fail at crates/docs/index.html:33: edit: static #top is hidden (display: none) (exit 1)
 node:internal/modules/run_main:123
     triggerUncaughtException(
     ^
 
 AssertionError [ERR_ASSERTION]: phone-390: static #top must be visible
-    at file://<project>/verify/docs-sticky-header-check.mjs:108:12 {
+    at file://<project>/verify/docs-sticky-header-check.mjs:104:12 {
   generatedMessage: false,
   code: 'ERR_ASSERTION',
   actual: 'none',
