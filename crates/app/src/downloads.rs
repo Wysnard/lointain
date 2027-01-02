@@ -1338,7 +1338,7 @@ mod tests {
         for t in personal_tabs {
             let _ = s.b.close_tab(t);
         }
-        s.pages.clear_live();
+        s.pages.retain_live(|_| false);
         let work_tab = s.b.new_tab(work, "https://work.example/").unwrap();
         s.pages.attach_live(work_tab, s.b.tab_jar(work_tab));
         s.b.switch_space(personal).unwrap();

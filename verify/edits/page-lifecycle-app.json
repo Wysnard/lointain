@@ -61,8 +61,8 @@
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",
-    "find": "        if self.b.tab_jar(id) == made_in {\n            self.note_page_jar(id, made_in);\n            self.pages.set_secure(id, secure);\n            self.engine.send(Command::PromoteTab { from, to: id.into() });\n        } else {",
-    "replace": "        if true {\n            self.note_page_jar(id, made_in);\n            self.pages.set_secure(id, secure);\n            self.engine.send(Command::PromoteTab { from, to: id.into() });\n        } else {",
+    "find": "        if self.b.tab_jar(id) == made_in {\n            self.note_page_jar(id, made_in);\n            self.pages.set_secure(id, page.secure);\n            self.engine.send(Command::PromoteTab { from, to: id.into() });\n        } else {",
+    "replace": "        if true {\n            self.note_page_jar(id, made_in);\n            self.pages.set_secure(id, page.secure);\n            self.engine.send(Command::PromoteTab { from, to: id.into() });\n        } else {",
     "why": "promote_preview_page ignores jar mismatch"
   },
   {
@@ -103,9 +103,9 @@
   },
   {
     "file": "crates/app/src/pages.rs",
-    "find": "        let page = match occ.remove() {\n            PageEntry::Live(page) => page,\n            PageEntry::Detached(_) => unreachable!(\"checked is_live above\"),\n        };\n        self.purge_hints(id);\n        Some(page)",
-    "replace": "        let page = match occ.remove() {\n            PageEntry::Live(page) => page,\n            PageEntry::Detached(_) => unreachable!(\"checked is_live above\"),\n        };\n        Some(page)",
-    "why": "take_live leaves pending hint_questions behind when a page sleeps or is held"
+    "find": "        self.entries.remove(&id).map(|e| LivePage { jar, meta: e.meta })",
+    "replace": "        self.entries.get_mut(&id).map(|e| {\n            e.live = None;\n            LivePage { jar, meta: e.meta.clone() }\n        })",
+    "why": "a page that sleeps or is kept leaves what was known of it on its tab"
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",
@@ -133,7 +133,7 @@
   },
   {
     "file": "crates/app/src/page_lifecycle.rs",
-    "find": "            self.note_page_jar(id, made_in);\n            self.pages.set_secure(id, secure);\n            self.engine.send(Command::PromoteTab { from, to: id.into() });",
+    "find": "            self.note_page_jar(id, made_in);\n            self.pages.set_secure(id, page.secure);\n            self.engine.send(Command::PromoteTab { from, to: id.into() });",
     "replace": "            self.note_page_jar(id, made_in);\n            self.engine.send(Command::PromoteTab { from, to: id.into() });",
     "why": "promote_preview_page drops promoted preview's secure lock"
   },
@@ -214,5 +214,35 @@
     "find": "        if !self.keys_to_link_preview() {\n            self.focus_tab_surface(id);\n        }",
     "replace": "        self.focus_tab_surface(id);",
     "why": "a split drop gives the keys to the page behind an open LinkPreview"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        let view = crate::sleep::in_view(self);\n        for id in view.into_iter().flatten().filter(|id| moved.contains(id)) {\n            self.ensure_engine_tab(id);\n            self.engine.send(Command::FocusPage(id.into()));\n        }",
+    "replace": "        for &id in &moved {\n            self.ensure_engine_tab(id);\n            self.engine.send(Command::FocusPage(id.into()));\n        }",
+    "why": "rehome_pages wakes background tabs instead of leaving them asleep"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "                if self.preview_page_mut(key).is_some() {\n                    self.record_page_crash",
+    "replace": "                if false {\n                    self.record_page_crash",
+    "why": "a preview's crash is missing from the report"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "        if private {\n            self.private_pages += 1;",
+    "replace": "        if false {\n            self.private_pages += 1;",
+    "why": "a private preview opened in a tab is not counted among the session's pages"
+  },
+  {
+    "file": "crates/app/src/page_lifecycle.rs",
+    "find": "            if !page.title.is_empty() {\n                t.title = page.title.clone();\n            }\n",
+    "replace": "",
+    "why": "a preview opened in a tab loses its title"
+  },
+  {
+    "file": "crates/app/src/find.rs",
+    "find": "    if s.bar.open && s.bar.mode == BarMode::Find {\n        s.find.searched.clear();\n    }\n}",
+    "replace": "    s.find.searched.clear();\n}",
+    "why": "the words typed in Find are lost when the page searched sleeps with Find closed"
   }
 ]
