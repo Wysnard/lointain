@@ -60,12 +60,6 @@
   "why": "late additions are cut to the first"
  },
  {
-  "file": "crates/app/src/agent_pill.rs",
-  "find": "    matches!(list[i], CardRow::Tab(_)).then(|| list[..=i].iter().filter(|r| matches!(r, CardRow::Tab(_))).count())",
-  "replace": "    (i < list.len()).then_some(i + 1)",
-  "why": "⌘1 answers a question"
- },
- {
   "file": "crates/app/src/agent_task.rs",
   "find": " && now < g.until_ms && target.agreed(&g.told)",
   "replace": " && now < g.until_ms",

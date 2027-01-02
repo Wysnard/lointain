@@ -21,6 +21,17 @@ esac
 set -- --config profile.dev.package.lointain-core.opt-level=0 \
   --config profile.test.package.lointain-core.opt-level=0 "$@"
 
+# A build that fails and a test that fails both exit 101, and `100x verify mutate` counts any
+# failure as caught. A planted defect that does not compile proves nothing, so it is built first and
+# left uncaught: it shows among the survivors.
+run() {
+  if ! cargo test --no-run "$@"; then
+    echo "verify/cargo-test.sh: the planted defect does not compile, so nothing caught it" >&2
+    exit 0
+  fi
+  exec cargo test "$@"
+}
+
 # The project: LOINTAIN_ROOT, else the working folder of the `100x` process that made the copy.
 root="${LOINTAIN_ROOT:-}"
 if [ -z "$root" ]; then
@@ -37,7 +48,7 @@ if [ -z "$root" ]; then
 fi
 if [ -z "$root" ]; then
   echo "verify/cargo-test.sh: project not found (set LOINTAIN_ROOT); building this copy from scratch" >&2
-  exec cargo test "$@"
+  run "$@"
 fi
 
 # One build folder per copy slot (copy-0, copy-1, ...), kept between runs.
@@ -54,11 +65,4 @@ export TMPDIR="/tmp/lointain-verify-$(id -u)-$(printf %s "$target" | cksum | cut
 mkdir -p "$TMPDIR"
 # CEF_PATH comes from the copy's .cargo/config.toml: one absolute path, the same as the project's,
 # so CEF's build script does not rerun.
-# A build that fails and a test that fails both exit 101, and `100x verify mutate` counts any
-# failure as caught. A planted defect that does not compile proves nothing, so it is built first and
-# left uncaught: it shows among the survivors.
-if ! cargo test --no-run "$@"; then
-  echo "verify/cargo-test.sh: the planted defect does not compile, so nothing caught it" >&2
-  exit 0
-fi
-exec cargo test "$@"
+run "$@"

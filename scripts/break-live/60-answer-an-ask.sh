@@ -1,8 +1,8 @@
 # shellcheck shell=bash disable=SC2034,SC2016  # sourced by scripts/break-live.sh; the hook is expanded later
 # An agent's question from `folders ask`, answered while the app runs: it is on the agent's pill, an answer before
 # the 1.5 s wait is over is not taken, a later one is, and the waiting command prints it. A press on the pill would
-# bring the app forward (`check-live-focus.sh` run 10 makes one), so `reply=` answers as its buttons do, and
-# `answers-seen` says they are on screen, which a covered window never draws.
+# bring the app forward, so `reply=` answers as its buttons do, and `answers-seen` says they are on screen, which a
+# covered window never draws. No live check presses an answer button itself.
 NAME=60-answer-an-ask; SECS=18; URL="$PAGES/home.html"
 export BIN="$PWD/dist/Lointain.app/Contents/MacOS/lointain"
 # The run's token stays in the hook's variables: nothing prints it.

@@ -26,7 +26,7 @@
  {
   "file": "crates/app/src/toast.rs",
   "find": "    colors(l, glass)\n}",
-  "replace": "    let c = colors(l, glass);\n    Colors { ink: c.fill, ..c }\n}",
-  "why": "the notice's words take the colour of its ground"
+  "replace": "    let c = colors(l, glass);\n    Colors { ink: crate::look::color(\"#6B6971\"), ..c }\n}",
+  "why": "the notice's words fade to a grey just under 4.5:1 on its ground"
  }
 ]

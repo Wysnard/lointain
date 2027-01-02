@@ -23,9 +23,6 @@ fn every_planted_defect_still_names_one_place() {
         ("seam-sweep-sample", &["seam-sweep"]),
         ("ui-idle", &["ui-idle-no-work"]),
     ];
-    // Wrong already when this check came in, in lists then being changed elsewhere: delete each
-    // line with its repair.
-    const KNOWN: [&str; 2] = ["agent-words-kept 11:", "agent-spawn: its command"];
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let ledger = std::fs::read_to_string(root.join("verify/ledger.tsv")).unwrap();
     let rows: HashMap<&str, Vec<&str>> = ledger.lines().skip(1).map(|l| l.split('\t').collect::<Vec<_>>()).map(|r| (r[0], r)).collect();
@@ -56,6 +53,5 @@ fn every_planted_defect_still_names_one_place() {
             }
         }
     }
-    wrong.retain(|w| !KNOWN.iter().any(|k| w.starts_with(k)));
     assert!(wrong.is_empty(), "planted defects in verify/edits that prove nothing (re-aim each, or drop it where the code is gone):\n{}", wrong.join("\n"));
 }
