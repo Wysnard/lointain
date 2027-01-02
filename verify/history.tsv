@@ -10920,3 +10920,33 @@ ts	id	event	commit	hash	note	result
 2027-01-02T01:43:24Z	surface-coordinator-policy	sync	53c0b6ed	8b99b6e4052486b2	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the new code	holds
 2027-01-02T01:43:24Z	surface-escape-focus	run	53c0b6ed	81540353c743be62	exit 0, 19.4 s	holds
 2027-01-02T01:43:43Z	surface-escape-focus	sync	53c0b6ed	81540353c743be62	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the new code	holds
+2027-01-02T06:02:10Z	surface-coordination-matrix	mutate	0fe1a9a9	f79644431eab0192	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/surface-coordination-matrix.txt	killed 8 of 8
+2027-01-02T06:02:29Z	agent-words-kept	run	0fe1a9a9	94292bc2c88d9be0	exit 0, 58.6 s	holds
+2027-01-02T06:03:28Z	agent-words-kept	sync	0fe1a9a9	94292bc2c88d9be0	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the merged code	holds
+2027-01-02T06:03:28Z	app-page-lifecycle	run	0fe1a9a9	ab44ccbca5c587bf	exit 0, 18.3 s	holds
+2027-01-02T06:03:46Z	app-page-lifecycle	sync	0fe1a9a9	ab44ccbca5c587bf	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the merged code	holds
+2027-01-02T06:03:46Z	dark-follows-the-mac	run	0fe1a9a9	2f1affd118ccda00	exit 0, 0.6 s	holds
+2027-01-02T06:03:47Z	dark-follows-the-mac	sync	0fe1a9a9	2f1affd118ccda00	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the merged code	holds
+2027-01-02T06:03:47Z	overlay-registry	run	0fe1a9a9	6e049163ea34156c	exit 0, 0.4 s	holds
+2027-01-02T06:03:48Z	overlay-registry	sync	0fe1a9a9	6e049163ea34156c	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the merged code	holds
+2027-01-02T06:03:48Z	page-lifecycle-app	run	0fe1a9a9	87bc847e860935b8	exit 101, 0.8 s	broken
+2027-01-02T06:03:49Z	page-lifecycle-app	run	0fe1a9a9	87bc847e860935b8	exit 0, 1.7 s	holds
+2027-01-02T06:03:51Z	page-lifecycle-app	sync	0fe1a9a9	87bc847e860935b8	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the merged code	holds
+2027-01-02T06:03:51Z	private-flow	run	0fe1a9a9	133e29c1ce576488	exit 0, 0.4 s	holds
+2027-01-02T06:03:51Z	private-flow	sync	0fe1a9a9	133e29c1ce576488	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the merged code	holds
+2027-01-02T06:03:51Z	seam-app-side	run	0fe1a9a9	2239d2f78a568eaf	exit 0, 0.4 s	holds
+2027-01-02T06:03:52Z	seam-app-side	sync	0fe1a9a9	2239d2f78a568eaf	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the merged code	holds
+2027-01-02T06:03:52Z	seam-events	run	0fe1a9a9	3e5a4555fb9f2e94	exit 0, 0.5 s	holds
+2027-01-02T06:03:53Z	seam-events	sync	0fe1a9a9	3e5a4555fb9f2e94	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the merged code	holds
+2027-01-02T06:03:53Z	seam-flows	run	0fe1a9a9	73a363fb2a3c5f62	exit 0, 0.6 s	holds
+2027-01-02T06:03:54Z	seam-flows	sync	0fe1a9a9	73a363fb2a3c5f62	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the merged code	holds
+2027-01-02T06:03:54Z	seam-open-page	run	0fe1a9a9	d5bafb43c74b0d87	exit 0, 0.3 s	holds
+2027-01-02T06:03:54Z	seam-open-page	sync	0fe1a9a9	d5bafb43c74b0d87	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the merged code	holds
+2027-01-02T06:03:54Z	seam-sweep	run	0fe1a9a9	1e4847a7fe376760	exit 0, 22.4 s	holds
+2027-01-02T06:04:17Z	seam-sweep	sync	0fe1a9a9	1e4847a7fe376760	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the merged code	holds
+2027-01-02T06:04:17Z	split-flows	run	0fe1a9a9	f4212dfbb9f2fad8	exit 0, 0.4 s	holds
+2027-01-02T06:04:17Z	split-flows	sync	0fe1a9a9	f4212dfbb9f2fad8	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the merged code	holds
+2027-01-02T06:04:17Z	surface-coordination-matrix	run	0fe1a9a9	f79644431eab0192	exit 0, 1.4 s	holds
+2027-01-02T06:04:19Z	surface-coordination-matrix	sync	0fe1a9a9	f79644431eab0192	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the merged code	holds
+2027-01-02T06:04:19Z	ui-idle-no-work	run	0fe1a9a9	7639e2c5b552c805	exit 0, 4 s	holds
+2027-01-02T06:04:23Z	ui-idle-no-work	sync	0fe1a9a9	7639e2c5b552c805	surfaces.rs was cut to its two tables with the same answers; what this row covers behaves as before, and its check is green on the merged code	holds

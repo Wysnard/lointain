@@ -2,19 +2,19 @@
 # command: sh verify/cargo-test.sh -q -p lointain --test ui_flows -- surface_matrix:: surface_lifecycle::
 # defect: crates/app/src/zoom.rs:172 edit: a quiet close of the zoom popover leaves the sidebar it brought out
 # exit: 101
-# digest: bc033c276dfcb4e2
+# digest: 99e9721736d02625
 FAIL  surface-coordination-matrix. a planted defect made the check fail at crates/app/src/zoom.rs:172: edit: a quiet close of the zoom popover leaves the sidebar it brought out (exit 101)
 running 57 tests
-..................... 21/57
+............. 13/57
 surface_lifecycle::dismissal_vs_cancellation_cleanup_and_queued_moves --- FAILED
-rune: `.align(..)` at crates/app/src/switcher.rs:611:18 was ignored because this element has no text: `.align(..)` aligns text inside `text(..)`, `rich(..)`, or `text_input(..)` and does not propagate to children; to align flex children, use `.items_center()` (cross axis), `.justify_center()` (main axis), `.center()` (both), or `.self_center()` on the child. (debug builds only; RUNE_PERF_WARN=0 silences)
+....rune: `.align(..)` at crates/app/src/switcher.rs:611:18 was ignored because this element has no text: `.align(..)` aligns text inside `text(..)`, `rich(..)`, or `text_input(..)` and does not propagate to children; to align flex children, use `.items_center()` (cross axis), `.justify_center()` (main axis), `.center()` (both), or `.self_center()` on the child. (debug builds only; RUNE_PERF_WARN=0 silences)
 rune: `.align(..)` at crates/app/src/switcher.rs:544:10 was ignored because this element has no text: `.align(..)` aligns text inside `text(..)`, `rich(..)`, or `text_input(..)` and does not propagate to children; to align flex children, use `.items_center()` (cross axis), `.justify_center()` (main axis), `.center()` (both), or `.self_center()` on the child. (debug builds only; RUNE_PERF_WARN=0 silences)
-...................................
+.......................................
 failures:
 
 ---- surface_lifecycle::dismissal_vs_cancellation_cleanup_and_queued_moves stdout ----
 
-thread 'surface_lifecycle::dismissal_vs_cancellation_cleanup_and_queued_moves' (58565026) panicked at crates/app/tests/ui_flows/surface_lifecycle.rs:664:9:
+thread 'surface_lifecycle::dismissal_vs_cancellation_cleanup_and_queued_moves' (64068336) panicked at crates/app/tests/ui_flows/surface_lifecycle.rs:634:9:
 assertion failed: !rt.state.peek.is_visible()
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
@@ -22,6 +22,6 @@ note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 failures:
     surface_lifecycle::dismissal_vs_cancellation_cleanup_and_queued_moves
 
-test result: FAILED. 56 passed; 1 failed; 0 ignored; 0 measured; 637 filtered out; finished in 2.66s
+test result: FAILED. 56 passed; 1 failed; 0 ignored; 0 measured; 635 filtered out; finished in 0.94s
 
 error: test failed, to rerun pass `-p lointain --test ui_flows`
