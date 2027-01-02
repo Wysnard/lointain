@@ -42,7 +42,7 @@ Sessions here lose the most time to exploration: many small `sed -n` slices of t
 - A new source file gets a clause in the code map: `scripts/code-map-gaps.sh` lists the files it does not name (zero today), and the test `every_source_file_is_named_in_the_code_map` (`crates/app/src/lib.rs`, run by `cargo test`) fails on one.
 
 **Slow commands: run them only when needed**
-- Mutation sweeps (`100x verify mutate`, minutes each; the full `seam-sweep` runs hundreds of edits). While iterating, run a sample (`--max 20`) or only what you touched (`--file`, `--lines`). Run the full sweep once, at the end, in the background.
+- Mutation testing (`100x verify mutate`, `seam-sweep`, cargo-mutants and the workspace runner). Use at most **10 mutants total per task** across properties, retries, rounds, helpers and hand-planted defects. Count invalid edits too. Only mutate changed lines and run relevant tests. Choose a focused property and pass `--file <path> --lines <start>-<end> --max <remaining>` for each changed range. For `--edits`, check the targets and list length first. If no focused check fits or the budget runs out, report the gap and stop mutation testing. Only an explicit user request for that scope permits `--all`, a workspace run, a full sweep, a larger edit list or more than 10 mutants. This applies in the background and at task completion too.
 - Run long commands with the Bash tool's `run_in_background` and wait with `t3_background_wait`, not `sleep`/`until pgrep` loops.
 
 ## Worktrees

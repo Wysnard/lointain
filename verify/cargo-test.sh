@@ -9,6 +9,14 @@
 # with the project's CEF, so only the lointain crates rebuild. Outside a copy this is plain `cargo test`.
 set -eu
 
+# The workspace sweep has one fixed selection. Outside a copy, run it with
+# ordinary Cargo so the same command can also check an unmodified checkout.
+workspace=0
+if [ "$#" -eq 1 ] && [ "$1" = "--mutation-workspace" ]; then
+  workspace=1
+  set -- -q --workspace --locked --features lointain/tooling --lib --tests -- --skip rank_perf
+fi
+
 case "$PWD" in
 */verify-mutate-*/copy-*) ;;
 *) exec cargo test "$@" ;;
@@ -25,6 +33,9 @@ set -- --config profile.dev.package.lointain-core.opt-level=0 \
 # failure as caught. A planted defect that does not compile proves nothing, so it is built first and
 # left uncaught: it shows among the survivors.
 run() {
+  if [ "$workspace" = 1 ]; then
+    exec python3 -I verify/workspace-tests.py "$@"
+  fi
   if ! cargo test --no-run "$@"; then
     echo "verify/cargo-test.sh: the planted defect does not compile, so nothing caught it" >&2
     exit 0
@@ -61,7 +72,8 @@ fi
 export CARGO_TARGET_DIR="$target"
 # Tests make folders with fixed names in the temp folder. Copies run side by side, and a test whose
 # folder another copy just emptied would fail and count as a caught defect: each has its own.
-export TMPDIR="/tmp/lointain-verify-$(id -u)-$(printf %s "$target" | cksum | cut -d' ' -f1)"
+TMPDIR="/tmp/lointain-verify-$(id -u)-$(printf %s "$target" | cksum | cut -d' ' -f1)"
+export TMPDIR
 mkdir -p "$TMPDIR"
 # CEF_PATH comes from the copy's .cargo/config.toml: one absolute path, the same as the project's,
 # so CEF's build script does not rerun.
