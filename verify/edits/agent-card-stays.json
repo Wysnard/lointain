@@ -73,8 +73,8 @@
  },
  {
   "file": "crates/app/src/agent_pill.rs",
-  "find": "crate::files::save_agent_place(&s.dir, place);",
-  "replace": "",
+  "find": "                saver.save_agent_place(place);\n",
+  "replace": "                let _ = (saver, place);\n",
   "why": "it is forgotten at the next start"
  },
  {

@@ -2108,14 +2108,14 @@ mod tests {
             s.bar_inline = false;
             s.pills.place = place;
             let at = page(&s);
-            s.overlays.set_rect(crate::Overlay::Agent, overlay_rect(&s, at));
+            s.overlays.seed(crate::Overlay::Agent, overlay_rect(&s, at));
             // Laid out once, for its size.
             let mut rt = rune::Runtime::new(s, overlay_view, (700.0, 480.0), rune::Env::new(true, 1.0));
             rt.frame(0.1);
             rt.frame(0.1);
             let mut s = std::mem::replace(&mut rt.state, State::demo());
             let rect = overlay_rect(&s, at).unwrap();
-            s.overlays.set_rect(crate::Overlay::Agent, Some(rect));
+            s.overlays.seed(crate::Overlay::Agent, Some(rect));
             let mut rt = rune::Runtime::new(s, overlay_view, (rect[2] as f32, rect[3] as f32), rune::Env::new(true, 1.0));
             rt.frame(0.1);
             rt.frame(0.1);
@@ -2185,7 +2185,7 @@ mod tests {
                         let want = overlay_rect(s, on);
                         // As `place_agent` and the app's own `poll` do.
                         let was = s.overlays.rect(crate::Overlay::Agent);
-                        s.overlays.set_rect(crate::Overlay::Agent, want);
+                        s.overlays.seed(crate::Overlay::Agent, want);
                         if was != want || changed {
                             tx.animated();
                         } else {

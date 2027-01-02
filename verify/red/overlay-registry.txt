@@ -1,44 +1,27 @@
 # made by 100x verify mutate
 # command: sh verify/cargo-test.sh -q -p lointain --lib -- overlay:: overlay_caller_tests overlay_window_tests toast_overlay_tests
-# defect: crates/app/src/overlay.rs:282 edit: Treat standalone Quick window as a child overlay
+# defect: crates/app/src/overlay.rs:75 edit: the external links' window is a child of the browser window
 # exit: 101
-# digest: 394c03cf21223fb8
-FAIL  overlay-registry. a planted defect made the check fail at crates/app/src/overlay.rs:282: edit: Treat standalone Quick window as a child overlay (exit 101)
-running 40 tests
-.............. 14/40
-overlay::tests::placer_attach_windows_adopts_preallocated_tracks_latency_and_emits_exclude_and_dress_once --- FAILED
-............. 28/40
-overlay::tests::registry_overlay_classifications_and_indices_are_consistent --- FAILED
-........ 37/40
-toast_overlay_tests::place_page_switch_unattaches_all_child_overlays_and_preserves_quick --- FAILED
-..
+# digest: 04790989d1f12277
+FAIL  overlay-registry. a planted defect made the check fail at crates/app/src/overlay.rs:75: edit: the external links' window is a child of the browser window (exit 101)
+running 26 tests
+................... 19/26
+overlay::tests::a_new_window_is_kept_out_of_the_pages_group_once --- FAILED
+......
 failures:
 
----- overlay::tests::placer_attach_windows_adopts_preallocated_tracks_latency_and_emits_exclude_and_dress_once stdout ----
+---- overlay::tests::a_new_window_is_kept_out_of_the_pages_group_once stdout ----
 
-thread 'overlay::tests::placer_attach_windows_adopts_preallocated_tracks_latency_and_emits_exclude_and_dress_once' (48764819) panicked at crates/app/src/overlay.rs:2504:9:
-assertion `left == right` failed
-  left: [AttachEffect { overlay: Hover, window_number: 501, dress_overlay: true }, AttachEffect { overlay: Toast, window_number: 502, dress_overlay: true }, AttachEffect { overlay: Quick, window_number: 503, dress_overlay: true }]
- right: [AttachEffect { overlay: Hover, window_number: 501, dress_overlay: true }, AttachEffect { overlay: Toast, window_number: 502, dress_overlay: true }, AttachEffect { overlay: Quick, window_number: 503, dress_overlay: false }]
-
----- overlay::tests::registry_overlay_classifications_and_indices_are_consistent stdout ----
-
-thread 'overlay::tests::registry_overlay_classifications_and_indices_are_consistent' (48764835) panicked at crates/app/src/overlay.rs:1898:17:
-assertion `left == right` failed: Bar stays over Quick
-  left: true
- right: false
-
----- toast_overlay_tests::place_page_switch_unattaches_all_child_overlays_and_preserves_quick stdout ----
-
-thread 'toast_overlay_tests::place_page_switch_unattaches_all_child_overlays_and_preserves_quick' (48764854) panicked at crates/app/src/lib.rs:1899:17:
-Quick must stay attached during sidebar slide
+thread 'overlay::tests::a_new_window_is_kept_out_of_the_pages_group_once' (57093089) panicked at crates/app/src/overlay.rs:1071:9:
+assertion `left == right` failed: Quick is no child; the bar waits to be placed
+  left: [Told(ExcludeFromParent(104)), Told(DressOverlay(104)), Told(ExcludeFromParent(107)), Told(DressOverlay(107))]
+ right: [Told(ExcludeFromParent(104)), Told(DressOverlay(104)), Told(ExcludeFromParent(107))]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
 failures:
-    overlay::tests::placer_attach_windows_adopts_preallocated_tracks_latency_and_emits_exclude_and_dress_once
-    overlay::tests::registry_overlay_classifications_and_indices_are_consistent
-    toast_overlay_tests::place_page_switch_unattaches_all_child_overlays_and_preserves_quick
+    overlay::tests::a_new_window_is_kept_out_of_the_pages_group_once
 
-test result: FAILED. 37 passed; 3 failed; 0 ignored; 0 measured; 331 filtered out; finished in 0.03s
+test result: FAILED. 25 passed; 1 failed; 0 ignored; 0 measured; 338 filtered out; finished in 0.04s
 
 error: test failed, to rerun pass `-p lointain --lib`
