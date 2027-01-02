@@ -14,8 +14,8 @@ The automatic edits read JavaScript and TypeScript. --edits takes a list of edit
 
 every defect
   killed    crates/core/src/agent_policy.rs:718  edit: a yes presses whatever is there by then. exit 101
-  killed    crates/app/src/ipc.rs:1338  edit: a yes presses behind the back of an agent that left. exit 101
-  killed    crates/app/src/ipc.rs:1348  edit: a no presses it. exit 101
+  killed    crates/app/src/ipc.rs:1339  edit: a yes presses behind the back of an agent that left. exit 101
+  killed    crates/app/src/ipc.rs:1349  edit: a no presses it. exit 101
   killed    crates/app/src/ipc.rs:614  edit: the question outlives its press. exit 101
   killed    crates/core/src/agent_policy.rs:711  edit: nothing is held. exit 101
   killed    crates/app/src/agent_task.rs:331  edit: a yes to the agent's own question covers another page of the same site. exit 101

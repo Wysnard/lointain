@@ -11255,3 +11255,9 @@ ts	id	event	commit	hash	note	result
 2027-01-02T06:19:27Z	ui-idle-no-work	run	d162934a	e95eda4cffc3fdc7	exit 0, 3.7 s	holds
 2027-01-02T06:19:31Z	ui-idle-no-work	sync	d162934a	e95eda4cffc3fdc7	Merge of one command per tab and the overlay cleanup (#291): the merged code is the page command cleanup plus the diff of #291, no file holds both	holds
 2027-01-02T06:19:31Z	ui-idle-no-work	run	d162934a	e95eda4cffc3fdc7	exit 0, 1 s	holds
+2027-01-02T06:21:56Z	agent-held-press	mutate	ebbacff8	76aa56b1a5d6fb0b	killed 8, survived 0, invalid 0. 8 planted. Report in verify/mutation/agent-held-press.txt	killed 8 of 8
+2027-01-02T06:29:59Z	agent-security-gates	mutate	ebbacff8	cc5c4c24079a4276	killed 58, survived 0, invalid 0. 58 planted. Report in verify/mutation/agent-security-gates.txt	killed 58 of 58
+2027-01-02T06:35:57Z	page-automation-live-headless	mutate	ebbacff8	ba61acdb6da07c2c	killed 45, survived 0, invalid 0. 45 planted. Report in verify/mutation/page-automation-live-headless.txt	killed 45 of 45
+2027-01-02T06:37:18Z	page-op-state-machine	mutate	ebbacff8	5f68ddf30caef7e6	killed 39, survived 0, invalid 0. 39 planted. Report in verify/mutation/page-op-state-machine.txt	killed 39 of 39
+2027-01-02T06:41:31Z	agent-run-tokens	mutate	ebbacff8	dc8f24171f0828e4	killed 26, survived 0, invalid 0. 26 planted. Report in verify/mutation/agent-run-tokens.txt	killed 26 of 26
+2027-01-02T06:42:59Z	agent-policy-core	mutate	ebbacff8	fccc333c765640c4	killed 40, survived 0, invalid 0. 40 planted. Report in verify/mutation/agent-policy-core.txt	killed 40 of 40
